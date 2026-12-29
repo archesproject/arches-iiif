@@ -1,0 +1,90 @@
+from django.test import TestCase
+
+from arches_iiif import ordering
+from arches_iiif.models import Section, Service, ServiceImage
+
+from tests.test_models import add_images, check_deferred_constraints, make_service
+
+
+def positions(service):
+    return [
+        (image.file_name, image.position)
+        for image in ServiceImage.objects.filter(service=service).order_by("position")
+    ]
+
+
+class OrderingTests(TestCase):
+    def setUp(self):
+        self.service = make_service()
+        self.images = add_images(self.service, 4)
+        for index, image in enumerate(self.images):
+            image.file_name = "abcd"[index]
+            image.save()
+
+    def assertOrder(self, expected):
+        check_deferred_constraints()
+        self.assertEqual(
+            positions(self.service),
+            [(name, position) for position, name in enumerate(expected, start=1)],
+        )
+
+    def new_image(self, name):
+        return ServiceImage(
+            service=self.service,
+            file_name=name,
+            image_service_url=f"http://localhost:8182/iiif/3/{name}",
+            width=10,
+            height=10,
+        )
+
+    def test_insert_at_the_end_by_default(self):
+        ordering.insert_image(self.new_image("e"))
+        self.assertOrder("abcde")
+
+    def test_insert_in_the_middle_shifts_later_images(self):
+        ordering.insert_image(self.new_image("e"), position=2)
+        self.assertOrder("aebcd")
+
+    def test_insert_past_the_end_goes_last(self):
+        ordering.insert_image(self.new_image("e"), position=99)
+        self.assertOrder("abcde")
+
+    def test_move_earlier_and_later(self):
+        ordering.move_image(self.images[3], 1)
+        self.assertOrder("dabc")
+        ordering.move_image(ServiceImage.objects.get(file_name="d"), 3)
+        self.assertOrder("abdc")
+
+    def test_move_out_of_range_is_refused(self):
+        with self.assertRaises(ordering.OrderingError):
+            ordering.move_image(self.images[0], 5)
+
+    def test_reorder_sets_the_whole_order(self):
+        ordering.reorder_images(
+            self.service, [image.pk for image in reversed(self.images)]
+        )
+        self.assertOrder("dcba")
+
+    def test_reorder_must_list_every_image_once(self):
+        ids = [image.pk for image in self.images]
+        for bad in (ids[:3], ids + ids[:1], ids[:3] + ids[:1]):
+            with self.subTest(bad=bad), self.assertRaises(ordering.OrderingError):
+                ordering.reorder_images(self.service, bad)
+
+    def test_delete_closes_the_gap(self):
+        ordering.delete_image(self.images[1])
+        self.assertOrder("acd")
+
+    def test_an_image_on_a_section_edge_is_not_deleted(self):
+        Section.objects.create(
+            service=self.service,
+            first_image=self.images[1],
+            last_image=self.images[2],
+        )
+        with self.assertRaises(ordering.OrderingError):
+            ordering.delete_image(self.images[1])
+        self.assertOrder("abcd")
+
+    def test_delete_service(self):
+        ordering.delete_service(self.service)
+        self.assertFalse(Service.objects.filter(pk=self.service.pk).exists())

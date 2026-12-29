@@ -1,0 +1,108 @@
+import copy
+
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.translation import gettext as _
+from rest_framework import serializers
+
+from arches_iiif.models import ImageServer, Service, ServiceImage
+
+DESCRIPTIVE_FIELDS = [
+    "label",
+    "summary",
+    "rights",
+    "required_statement",
+    "nav_date",
+    "behavior",
+]
+
+
+class ModelCleanMixin:
+    """Run the model's clean() during validation.
+
+    DRF runs field validators but not Model.clean(), which holds the checks
+    that span several fields (for example, "the image must be in this
+    service"). Extra attributes the view sets on save are passed in context.
+    """
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        instance = copy.copy(self.instance) if self.instance else self.Meta.model()
+        for name, value in {
+            **self.context.get("instance_attrs", {}),
+            **attrs,
+        }.items():
+            setattr(instance, name, value)
+        try:
+            instance.clean()
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(
+                error.message_dict if hasattr(error, "error_dict") else error.messages
+            )
+        return attrs
+
+
+class ImageServerSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ImageServer
+        fields = ["id", "name", "kind", "base_url", "api_version", "is_default"]
+
+
+class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
+    image_count = serializers.IntegerField(read_only=True)
+    cover_image_service_url = serializers.CharField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = Service
+        fields = [
+            "id",
+            *DESCRIPTIVE_FIELDS,
+            "provider",
+            "viewing_direction",
+            "image_server",
+            "thumbnail_image",
+            "start_image",
+            "image_count",
+            "cover_image_service_url",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class ServiceImageSerializer(ModelCleanMixin, serializers.ModelSerializer):
+    position = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        help_text=_("1-based. On create, omit to add at the end."),
+    )
+
+    class Meta:
+        model = ServiceImage
+        fields = [
+            "id",
+            "position",
+            *DESCRIPTIVE_FIELDS,
+            "canvas_id",
+            "image_service_url",
+            "image_server",
+            "file_name",
+            "width",
+            "height",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["canvas_id", "created_at", "updated_at"]
+
+    def validate_image_service_url(self, value):
+        if self.instance is not None and value != self.instance.image_service_url:
+            raise serializers.ValidationError(
+                _(
+                    "An image's service ID can't change: annotations refer to "
+                    "images by it."
+                )
+            )
+        return value
+
+
+class ReorderSerializer(serializers.Serializer):
+    image_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=True)

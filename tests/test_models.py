@@ -29,9 +29,12 @@ def check_deferred_constraints():
     """Check deferred constraints now, as a commit would.
 
     TestCase never commits, so deferred constraints are otherwise never checked.
+    Setting them IMMEDIATE checks what is pending; setting them DEFERRED again
+    restores normal behaviour for the rest of the test.
     """
     with connection.cursor() as cursor:
         cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
 
 
 def add_images(service, count):

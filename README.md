@@ -52,7 +52,16 @@ Design decisions are recorded in [docs/decisions](docs/decisions). The screens b
     )
     ```
 
-3. Add the package to your project's `package.json` dependencies (once a release is tagged):
+3. Include the application's URLs in your project's `urls.py`, above core's:
+
+    ```
+    urlpatterns.append(path("", include("arches_iiif.urls")))
+
+    # Ensure Arches core urls are superseded by project-level urls
+    urlpatterns.append(path("", include("arches.urls")))
+    ```
+
+4. Add the package to your project's `package.json` dependencies (once a release is tagged):
 
     ```
     "arches-iiif": "archesproject/arches-iiif#semver:^0.1.0"
@@ -60,17 +69,17 @@ Design decisions are recorded in [docs/decisions](docs/decisions). The screens b
 
     For local development this isn't needed: the webpack build finds the editable install through Python.
 
-4. Run the migrations. They register the "IIIF images" page:
+5. Run the migrations. They register the "IIIF images" page:
 
     ```
     python manage.py migrate arches_iiif
     ```
 
-5. Restart the Django server and the webpack dev server (`npm start`). Webpack only discovers a new application when it starts.
+6. Restart the Django server and the webpack dev server (`npm start`). Webpack only discovers a new application when it starts.
 
-6. Open **IIIF images** in the side navigation (`/plugins/arches-iiif`). Core's Image Service Manager stays available until arches-iiif can replace it.
+7. Open **IIIF images** in the side navigation (`/plugins/arches-iiif`). Core's Image Service Manager stays available until arches-iiif can replace it.
 
-The application has no URLs of its own yet. When the API arrives (Phase 1), step 2 will also add `urlpatterns.append(path("", include("arches_iiif.urls")))` to your project's `urls.py`, above `arches.urls`.
+The REST API the screens use is described in [docs/api.md](docs/api.md).
 
 ## Developing
 
@@ -107,12 +116,16 @@ arches_iiif/
 │                                    mounts the Vue application in the Arches page
 ├── templates/views/components/plugins/arches-iiif.htm
 │                                    the element the Vue application mounts into
+├── models.py, validators.py         services, images, sections, fields, versions
+├── ordering.py                      keeps image positions contiguous
+├── api/                             REST API (Django REST framework)
 └── src/arches_iiif/
     ├── IiifApp.vue                  application shell (router view)
     ├── routes.ts                    vue-router routes under /plugins/arches-iiif
     └── LibraryPage/                 one folder per component, with its tests
 tests/                               Python tests
 docs/
+├── api.md                           REST API reference
 ├── PLAN.md                          phased delivery plan
 ├── decisions/                       architecture decision records
 └── design/                          screen inventory and component map

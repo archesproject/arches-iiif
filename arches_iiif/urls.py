@@ -3,8 +3,39 @@ from django.conf.urls.static import static
 from django.conf.urls.i18n import i18n_patterns
 from django.urls import include, path
 
+from arches_iiif.api import views as api
+
 urlpatterns = [
-    # project-level urls
+    path(
+        "api/iiif/image-servers",
+        api.ImageServerListView.as_view(),
+        name="api_image_servers",
+    ),
+    path(
+        "api/iiif/services",
+        api.ServiceListCreateView.as_view(),
+        name="api_services",
+    ),
+    path(
+        "api/iiif/services/<uuid:pk>",
+        api.ServiceDetailView.as_view(),
+        name="api_service",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/images",
+        api.ServiceImageListCreateView.as_view(),
+        name="api_service_images",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/images/reorder",
+        api.ServiceImageReorderView.as_view(),
+        name="api_service_images_reorder",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/images/<uuid:pk>",
+        api.ServiceImageDetailView.as_view(),
+        name="api_service_image",
+    ),
 ]
 
 handler400 = "arches.app.views.main.custom_400"
