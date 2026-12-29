@@ -10,6 +10,7 @@ Short records of decisions that shape the code: what was decided, why, and what 
 | [0004](0004-coexist-with-core.md) | Run next to core's Image Service Manager and keep its data working | Accepted |
 | [0005](0005-openseadragon-viewer.md) | OpenSeadragon for the main image; our own thumbnails | Accepted |
 | [0006](0006-theme.md) | Theme: core default now, shared navy palette later | Proposed |
+| [0007](0007-language-maps.md) | Store multilingual text as IIIF language maps | Proposed |
 
 ## Template
 
