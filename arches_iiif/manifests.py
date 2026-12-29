@@ -1,15 +1,18 @@
 """Generate IIIF manifests from a service's tables.
 
-build_v3() writes Presentation 3, the version we edit in
-(docs/decisions/0003-presentation-3-first.md).
+build_v3() writes Presentation 3, the version we edit in; build_v2() writes a
+Presentation 2.1 copy for older viewers and for core's iiif_manifests table
+(docs/decisions/0003-presentation-3-first.md, 0004-coexist-with-core.md).
 
-It reads the database and returns a plain dict, so the caller decides where
-it goes (an API response, a PublishedVersion row).
+Both read the database and return plain dicts, so the caller decides where
+they go (an API response, a PublishedVersion row, core's table). Both use the
+same canvas and range IDs, so annotations and links work with either.
 
 IDs: a canvas or range keeps the ID it was imported with (canvas_id,
 range_id); otherwise it gets one under base_url, the service's public root:
 
     {base_url}/manifest                  Presentation 3 manifest
+    {base_url}/manifest/v2               Presentation 2.1 manifest
     {base_url}/canvas/{image id}         canvas
     {base_url}/canvas/{image id}/page    annotation page (3)
     {base_url}/canvas/{image id}/annotation
@@ -19,6 +22,8 @@ range_id); otherwise it gets one under base_url, the service's public root:
 from collections import defaultdict
 from datetime import timezone
 
+from django.conf import settings
+
 from arches_iiif.models import (
     FieldDefinition,
     FieldValue,
@@ -27,9 +32,17 @@ from arches_iiif.models import (
 )
 
 PRESENTATION_3_CONTEXT = "http://iiif.io/api/presentation/3/context.json"
+PRESENTATION_2_CONTEXT = "http://iiif.io/api/presentation/2/context.json"
+IMAGE_2_CONTEXT = "http://iiif.io/api/image/2/context.json"
+IMAGE_3_CONTEXT = "http://iiif.io/api/image/3/context.json"
+IMAGE_2_LEVEL_2 = "http://iiif.io/api/image/2/level2.json"
 
 THUMBNAIL_SIZE = "!300,300"
 IMAGE_FORMAT = "image/jpeg"
+
+# Presentation 2.1 viewingHint values that have a Presentation 3 behavior of
+# the same name. Other behaviors have no 2.1 equivalent and are dropped.
+V2_VIEWING_HINTS = ("individuals", "paged", "continuous", "non-paged", "facing-pages")
 
 
 class ServiceData:
@@ -67,8 +80,8 @@ class ServiceData:
             }[level]
             self.metadata[(level, target)].append(value)
 
-    def manifest_id(self):
-        return f"{self.base_url}/manifest"
+    def manifest_id(self, version=3):
+        return f"{self.base_url}/manifest" + ("/v2" if version == 2 else "")
 
     def canvas_id(self, image):
         return image.canvas_id or f"{self.base_url}/canvas/{image.pk}"
@@ -291,3 +304,162 @@ def build_v3(service, base_url):
     if structures:
         manifest["structures"] = structures
     return with_extra(manifest, service)
+
+
+# --- Presentation 2.1 -----------------------------------------------------
+
+
+def plain(value, language):
+    """One string from a language map, for Presentation 2.1.
+
+    Uses the requested language, then "none" (no language), then the first
+    language present. Several strings in that language are joined with "; ".
+    """
+    cleaned = {key: strings for key, strings in value.items() if strings}
+    for key in (language, "none"):
+        if key in cleaned:
+            return "; ".join(cleaned[key])
+    return "; ".join(next(iter(cleaned.values()), []))
+
+
+def v2_image_service(image):
+    if api_version(image) == "2":
+        return {
+            "@context": IMAGE_2_CONTEXT,
+            "@id": image.image_service_url,
+            "profile": IMAGE_2_LEVEL_2,
+        }
+    return {
+        "@context": IMAGE_3_CONTEXT,
+        "@id": image.image_service_url,
+        "profile": "level2",
+    }
+
+
+def v2_thumbnail(image):
+    return {
+        "@id": image_url(image, THUMBNAIL_SIZE),
+        "service": v2_image_service(image),
+    }
+
+
+def v2_descriptive(described, values, language):
+    properties = {}
+    if plain(described.summary, language):
+        properties["description"] = plain(described.summary, language)
+    metadata = [
+        {
+            "label": plain(value.definition.label, language),
+            "value": plain(value.value, language),
+        }
+        for value in values
+        if plain(value.value, language)
+    ]
+    if metadata:
+        properties["metadata"] = metadata
+    if described.required_statement:
+        properties["attribution"] = plain(
+            described.required_statement["value"], language
+        )
+    if described.rights:
+        properties["license"] = described.rights
+    if described.nav_date:
+        properties["navDate"] = iso_date(described.nav_date)
+    hints = [hint for hint in described.behavior if hint in V2_VIEWING_HINTS]
+    if hints:
+        properties["viewingHint"] = hints[0]
+    return properties
+
+
+def v2_canvas(image, data, language):
+    canvas_id = data.canvas_id(image)
+    return {
+        "@id": canvas_id,
+        "@type": "sc:Canvas",
+        "label": plain(image.label, language) or str(image.position),
+        "width": image.width,
+        "height": image.height,
+        **v2_descriptive(
+            image, data.field_values(FieldDefinition.Level.IMAGE, image.pk), language
+        ),
+        "thumbnail": v2_thumbnail(image),
+        "images": [
+            {
+                "@id": data.annotation_id(image),
+                "@type": "oa:Annotation",
+                "motivation": "sc:painting",
+                "on": canvas_id,
+                # Core's annotations find an image by resource.service["@id"].
+                "resource": {
+                    "@id": image_url(image, full_size(image)),
+                    "@type": "dctypes:Image",
+                    "format": IMAGE_FORMAT,
+                    "width": image.width,
+                    "height": image.height,
+                    "service": v2_image_service(image),
+                },
+            }
+        ],
+    }
+
+
+def v2_ranges(section, data, language):
+    """The section and every section inside it, as a flat list of 2.1 ranges."""
+    children = data.children[section.pk]
+    entry = {
+        "@id": data.range_id(section),
+        "@type": "sc:Range",
+        "label": plain(section.label, language),
+        **v2_descriptive(
+            section,
+            data.field_values(FieldDefinition.Level.SECTION, section.pk),
+            language,
+        ),
+    }
+    if children:
+        entry["ranges"] = [data.range_id(child) for child in children]
+    entry["canvases"] = [data.canvas_id(image) for image in data.images_in(section)]
+    ranges = [entry]
+    for child in children:
+        ranges.extend(v2_ranges(child, data, language))
+    return ranges
+
+
+def build_v2(service, base_url, language=None):
+    """The service as a IIIF Presentation 2.1 manifest, in one language.
+
+    Presentation 2.1 labels are plain strings, so each language map gives
+    up one string (see plain()). language defaults to the site's language.
+    """
+    language = language or settings.LANGUAGE_CODE
+    data = ServiceData(service, base_url)
+    manifest = {
+        "@context": PRESENTATION_2_CONTEXT,
+        "@id": data.manifest_id(2),
+        "@type": "sc:Manifest",
+        "label": plain(service.label, language),
+        **v2_descriptive(
+            service, data.field_values(FieldDefinition.Level.SERVICE), language
+        ),
+    }
+    if service.viewing_direction != ViewingDirection.LEFT_TO_RIGHT:
+        manifest["viewingDirection"] = service.viewing_direction
+    cover = data.cover_image()
+    if cover is not None:
+        manifest["thumbnail"] = v2_thumbnail(cover)
+    sequence = {
+        "@id": f"{data.base_url}/sequence/normal",
+        "@type": "sc:Sequence",
+        "canvases": [v2_canvas(image, data, language) for image in data.images],
+    }
+    if service.start_image_id is not None:
+        sequence["startCanvas"] = data.canvas_id(service.start_image)
+    manifest["sequences"] = [sequence]
+    structures = [
+        entry
+        for section in data.children[None]
+        for entry in v2_ranges(section, data, language)
+    ]
+    if structures:
+        manifest["structures"] = structures
+    return manifest

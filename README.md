@@ -119,7 +119,7 @@ arches_iiif/
 ├── models.py, validators.py         services, images, sections, fields, versions
 ├── ordering.py                      keeps image positions contiguous
 ├── sections.py                      indent, outdent and delete in the section tree
-├── manifests.py                     generates IIIF Presentation 3 manifests
+├── manifests.py                     generates IIIF manifests (Presentation 3 and 2.1)
 ├── api/                             REST API (Django REST framework)
 └── src/arches_iiif/
     ├── api.ts, types.ts             API client and the types it returns

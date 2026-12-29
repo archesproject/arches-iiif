@@ -1,4 +1,4 @@
-"""Manifest generation: golden files and IIIF's own models.
+"""Manifest generation: golden files, the IIIF validators and core's needs.
 
 The golden files in tests/fixtures/manifests/ are the reviewed output for the
 fixture below. After an intended change to the generator, rewrite them with
@@ -15,7 +15,8 @@ import os
 import uuid
 from pathlib import Path
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from iiif_prezi.loader import ManifestReader
 from iiif_prezi3 import Manifest
 
 from arches_iiif import manifests
@@ -41,6 +42,15 @@ def fixed_id(number):
 def validate_v3(manifest):
     """Raises pydantic.ValidationError unless IIIF's Presentation 3 models accept it."""
     Manifest(**manifest)
+
+
+def validate_v2(manifest):
+    """Raises iiif_prezi's errors unless its Presentation 2.1 reader accepts it."""
+    ManifestReader(manifest, version="2.1").read()
+
+
+def canvases_v2(manifest):
+    return manifest["sequences"][0]["canvases"]
 
 
 def build_ledger():
@@ -195,14 +205,25 @@ class GoldenFileTests(TestCase):
             manifests.build_v3(self.service, BASE_URL), "ledger.v3.json"
         )
 
-    def test_passes_iiif_prezi3s_models(self):
-        validate_v3(manifests.build_v3(self.service, BASE_URL))
+    def test_presentation_2_matches_the_golden_file(self):
+        self.assertMatchesGolden(
+            manifests.build_v2(self.service, BASE_URL), "ledger.v2.json"
+        )
 
-    def test_the_models_catch_a_broken_manifest(self):
+    def test_both_pass_the_iiif_validators(self):
+        validate_v3(manifests.build_v3(self.service, BASE_URL))
+        validate_v2(manifests.build_v2(self.service, BASE_URL))
+
+    def test_the_validators_catch_a_broken_manifest(self):
         broken_v3 = manifests.build_v3(self.service, BASE_URL)
         broken_v3["behavior"] = ["not-a-behavior"]
         with self.assertRaises(Exception):
             validate_v3(broken_v3)
+
+        broken_v2 = manifests.build_v2(self.service, BASE_URL)
+        del canvases_v2(broken_v2)[0]["width"]
+        with self.assertRaises(Exception):
+            validate_v2(broken_v2)
 
     def test_imported_ids_are_kept(self):
         v3 = manifests.build_v3(self.service, BASE_URL)
@@ -215,6 +236,30 @@ class GoldenFileTests(TestCase):
     def test_takes_a_fixed_number_of_queries(self):
         with self.assertNumQueries(3):
             manifests.build_v3(self.service, BASE_URL)
+
+
+class CoreCompatibilityTests(TestCase):
+    """Core's annotations and viewer read the Presentation 2.1 copy."""
+
+    def setUp(self):
+        self.service, self.images, _ = build_ledger()
+        self.v3 = manifests.build_v3(self.service, BASE_URL)
+        self.v2 = manifests.build_v2(self.service, BASE_URL)
+
+    def test_each_canvas_names_its_image_service_where_core_looks(self):
+        self.assertEqual(
+            [
+                canvas["images"][0]["resource"]["service"]["@id"]
+                for canvas in canvases_v2(self.v2)
+            ],
+            [image.image_service_url for image in self.images],
+        )
+
+    def test_both_versions_use_the_same_canvas_ids(self):
+        self.assertEqual(
+            [canvas["id"] for canvas in self.v3["items"]],
+            [canvas["@id"] for canvas in canvases_v2(self.v2)],
+        )
 
 
 class StructureTests(TestCase):
@@ -274,8 +319,24 @@ class StructureTests(TestCase):
             ],
         )
 
+    def test_presentation_2_ranges_are_flat_and_list_every_canvas(self):
+        whole = self.make("Whole", 1, 4)
+        middle = self.make("Middle", 2, 3, parent=whole)
+
+        v2 = manifests.build_v2(self.service, BASE_URL)
+
+        whole_id = f"{BASE_URL.rstrip('/')}/range/{whole.pk}"
+        middle_id = f"{BASE_URL.rstrip('/')}/range/{middle.pk}"
+        self.assertEqual(
+            [(entry["@id"], entry.get("ranges")) for entry in v2["structures"]],
+            [(whole_id, [middle_id]), (middle_id, None)],
+        )
+        self.assertEqual(len(v2["structures"][0]["canvases"]), 4)
+        validate_v2(v2)
+
     def test_a_service_without_sections_has_no_structures(self):
         self.assertNotIn("structures", manifests.build_v3(self.service, BASE_URL))
+        self.assertNotIn("structures", manifests.build_v2(self.service, BASE_URL))
 
 
 class EdgeCaseTests(TestCase):
@@ -283,10 +344,12 @@ class EdgeCaseTests(TestCase):
         service = Service.objects.create(label={})
 
         v3 = manifests.build_v3(service, BASE_URL)
+        v2 = manifests.build_v2(service, BASE_URL)
 
         self.assertEqual(v3["label"], {"none": [""]})
         self.assertEqual(v3["items"], [])
         self.assertNotIn("thumbnail", v3)
+        self.assertNotIn("thumbnail", v2)
         validate_v3(v3)
 
     def test_an_unlabelled_image_is_labelled_with_its_position(self):
@@ -294,11 +357,13 @@ class EdgeCaseTests(TestCase):
         add_images(service, 2)
 
         v3 = manifests.build_v3(service, BASE_URL)
+        v2 = manifests.build_v2(service, BASE_URL)
 
         self.assertEqual(
             [canvas["label"] for canvas in v3["items"]],
             [{"none": ["1"]}, {"none": ["2"]}],
         )
+        self.assertEqual([canvas["label"] for canvas in canvases_v2(v2)], ["1", "2"])
 
     def test_the_cover_defaults_to_the_first_image(self):
         service = make_service()
@@ -318,4 +383,29 @@ class EdgeCaseTests(TestCase):
         service.viewing_direction = "right-to-left"
         self.assertEqual(
             manifests.build_v3(service, BASE_URL)["viewingDirection"], "right-to-left"
+        )
+        self.assertEqual(
+            manifests.build_v2(service, BASE_URL)["viewingDirection"], "right-to-left"
+        )
+
+    def test_behaviors_without_a_presentation_2_hint_are_dropped(self):
+        service = Service.objects.create(label={"en": ["x"]}, behavior=["no-nav"])
+        self.assertNotIn("viewingHint", manifests.build_v2(service, BASE_URL))
+
+
+class PlainTextTests(TestCase):
+    def test_picks_the_language_then_none_then_the_first(self):
+        value = {"fr": ["Registre"], "none": ["42"], "en": ["Ledger", "Book"]}
+        self.assertEqual(manifests.plain(value, "en"), "Ledger; Book")
+        self.assertEqual(manifests.plain(value, "de"), "42")
+        self.assertEqual(manifests.plain({"fr": ["Registre"]}, "de"), "Registre")
+        self.assertEqual(manifests.plain({"en": []}, "en"), "")
+        self.assertEqual(manifests.plain({}, "en"), "")
+
+    @override_settings(LANGUAGE_CODE="fr")
+    def test_presentation_2_defaults_to_the_site_language(self):
+        service = Service.objects.create(label={"en": ["Ledger"], "fr": ["Registre"]})
+        self.assertEqual(manifests.build_v2(service, BASE_URL)["label"], "Registre")
+        self.assertEqual(
+            manifests.build_v2(service, BASE_URL, language="en")["label"], "Ledger"
         )
