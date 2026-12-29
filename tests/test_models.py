@@ -72,9 +72,17 @@ class ValidatorTests(TestCase):
         validate_behaviors(["paged", "non-paged"])
         with self.assertRaises(ValidationError):
             validate_behaviors(["sideways"])
+        with self.assertRaises(ValidationError):
+            validate_behaviors("paged")
 
 
 class ImageServerTests(TestCase):
+    def test_is_shown_by_name(self):
+        server = ImageServer(
+            name="Local Cantaloupe", kind="local", base_url="http://a/"
+        )
+        self.assertEqual(str(server), "Local Cantaloupe")
+
     def test_only_one_default_server(self):
         ImageServer.objects.create(
             name="Local", kind="local", base_url="http://a/iiif/3/", is_default=True
@@ -168,6 +176,22 @@ class SectionTests(TestCase):
         section.last_image = foreign_image
         with self.assertRaises(ValidationError):
             section.full_clean()
+
+    def test_edge_checks_wait_until_both_edges_are_set(self):
+        section = self.section(1, 2)
+        section.last_image = None
+        section.clean()
+
+    def test_the_parent_must_be_in_the_same_service(self):
+        other_service = make_service("Other")
+        other_images = add_images(other_service, 2)
+        foreign_parent = Section.objects.create(
+            service=other_service,
+            first_image=other_images[0],
+            last_image=other_images[1],
+        )
+        with self.assertRaises(ValidationError):
+            self.section(1, 2, parent=foreign_parent).full_clean()
 
     def test_a_smaller_section_must_sit_inside_its_parent(self):
         parent = self.section(3, 6)
