@@ -1,0 +1,48 @@
+# Delivery plan
+
+Arches IIIF is built in phases. Each phase is a series of small pull requests (see [CONTRIBUTING.md](../CONTRIBUTING.md)), and each PR leaves the application working in a project so it can be tried as it grows.
+
+The first release is **Phases 0–5**: image services built from your own image server. Partner services (Phase 6) and the later items follow.
+
+## Phase 0: Repository setup
+
+One PR, no features.
+
+- Scaffold from Arches core's application template (`arches-admin startapp`): pyproject, webpack, vitest, eslint, prettier, pre-commit, GitHub Actions.
+- README, CONTRIBUTING, the Vue style guide (AGENTS.md), this plan, the first decision records and the screen inventory.
+- A migration that registers an empty **IIIF images** page at `/plugins/arches-iiif`, next to core's Image Service Manager.
+
+## Phase 1: Data and manifests (backend only)
+
+1. **Models and migrations:** Service, ServiceImage (ordered), Section (tree), FieldDefinition and FieldValue (multilingual; service, section and image level), ImageServer, PublishedVersion. See [ADR 0002](decisions/0002-structured-data-model.md).
+2. **REST API** with paging (services can hold hundreds of images) and shared TypeScript types.
+3. **Manifest generator** for Presentation 3 and 2, tested against stored example manifests and the IIIF validator. See [ADR 0003](decisions/0003-presentation-3-first.md).
+4. **Importer** from core's `iiif_manifests` table, with a dry-run report. Canvas IDs are kept so existing annotations still match. See [ADR 0004](decisions/0004-coexist-with-core.md).
+
+## Phases 2–6: Screens
+
+| Phase | Delivers | Design boards |
+|---|---|---|
+| 2 | Library page; service header (tabs, previous/next service); Images tab with size bands (1, 2–12, 13–60, 61+ images); upload | Main, Svc*Images |
+| 3 | Viewer tab: OpenSeadragon for the main image, our own thumbnail strip and overview bar, edit-as-you-go panel | Svc*Viewer |
+| 4 | Sections tab (outline tree: indent, outdent, delete with options, create from fields); Details tab with Other fields | Svc*Sections, Svc*Details |
+| 5 | Publish tab: checks, versions, manifest URLs, copy to core's table for annotations | Svc*Publish |
+| 6 | Image servers page, first-run setup, partner services (link or copy) | Srv*, First*, Remote* |
+
+Each screen is split into small components per the style guide. The design boards are a visual specification, not code to port; [docs/design](design/README.md) maps boards to components.
+
+## Later (not yet planned in detail)
+
+- Text search in images (IIIF Content Search 2.0), from imported transcriptions or typed text; no OCR.
+- IIIF Authorization Flow 2.0.
+- Change Discovery feed.
+- Content State links ("Open in a IIIF viewer").
+- Manifests in Arches packages ([arches#7860](https://github.com/archesproject/arches/issues/7860)).
+- Retiring core's Image Service Manager.
+
+## Known risks
+
+- **Two copies of published manifests** (ours and core's table) until core's manager is retired. The copy is written only on publish and is covered by tests.
+- **Existing data:** the importer has to handle whatever sites already have in `iiif_manifests`. It runs as a dry run first and reports what it can't map.
+- **Image storage:** Cantaloupe reads image files directly. Sites using S3 or other storage need Cantaloupe configured to match; the app can test a server but can't configure it.
+- **Permissions:** who can edit services and who can manage image servers has to work under both Arches permission frameworks used by our projects.
