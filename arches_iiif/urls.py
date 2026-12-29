@@ -36,6 +36,41 @@ urlpatterns = [
         api.ServiceImageDetailView.as_view(),
         name="api_service_image",
     ),
+    path(
+        "api/iiif/services/<uuid:service_id>/sections",
+        api.SectionListCreateView.as_view(),
+        name="api_service_sections",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/sections/<uuid:pk>",
+        api.SectionDetailView.as_view(),
+        name="api_service_section",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/sections/<uuid:pk>/indent",
+        api.SectionIndentView.as_view(),
+        name="api_service_section_indent",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/sections/<uuid:pk>/outdent",
+        api.SectionOutdentView.as_view(),
+        name="api_service_section_outdent",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/fields",
+        api.FieldDefinitionListCreateView.as_view(),
+        name="api_service_fields",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/fields/<uuid:pk>",
+        api.FieldDefinitionDetailView.as_view(),
+        name="api_service_field",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/field-values",
+        api.FieldValueView.as_view(),
+        name="api_service_field_values",
+    ),
 ]
 
 handler400 = "arches.app.views.main.custom_400"

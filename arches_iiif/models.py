@@ -272,6 +272,20 @@ class Section(DescribedModel):
 
         if self.parent_id is not None:
             self._clean_parent()
+        self._clean_children()
+
+    def _clean_children(self):
+        outside = Section.objects.filter(parent_id=self.pk).filter(
+            Q(first_image__position__lt=self.first_image.position)
+            | Q(last_image__position__gt=self.last_image.position)
+        )
+        if outside.exists():
+            raise ValidationError(
+                _(
+                    "A smaller section inside this one would fall outside its "
+                    "images. Move or remove that section first."
+                )
+            )
 
     def _clean_parent(self):
         if self.parent.service_id != self.service_id:
