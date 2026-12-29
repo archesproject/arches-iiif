@@ -3,7 +3,16 @@ import Cookies from "js-cookie";
 import { generateArchesURL } from "@/arches_vue_components/application";
 
 import type {
+    DeleteSectionChildren,
+    FieldDefinition,
+    FieldLevel,
+    FieldValue,
+    FieldValueFilter,
+    FieldValueTarget,
     ImageServer,
+    IndentResult,
+    LanguageMap,
+    NewSection,
     NewServiceImage,
     Page,
     PageRequest,
@@ -11,6 +20,8 @@ import type {
     ServiceChanges,
     ServiceImage,
     ServiceImageChanges,
+    Section,
+    SectionChanges,
 } from "@/arches_iiif/types.ts";
 
 const URL_NAMES = {
@@ -20,6 +31,13 @@ const URL_NAMES = {
     serviceImages: "arches_iiif:api_service_images",
     serviceImagesReorder: "arches_iiif:api_service_images_reorder",
     serviceImage: "arches_iiif:api_service_image",
+    sections: "arches_iiif:api_service_sections",
+    section: "arches_iiif:api_service_section",
+    sectionIndent: "arches_iiif:api_service_section_indent",
+    sectionOutdent: "arches_iiif:api_service_section_outdent",
+    fields: "arches_iiif:api_service_fields",
+    field: "arches_iiif:api_service_field",
+    fieldValues: "arches_iiif:api_service_field_values",
 } as const;
 
 const HTTP_NO_CONTENT = 204;
@@ -44,9 +62,14 @@ export class ApiError extends Error {
 
 function pageQuery(
     page: PageRequest,
-    extra: Record<string, string> = {},
+    extra: Record<string, string | undefined> = {},
 ): Record<string, string | number> {
-    const query: Record<string, string | number> = { ...extra };
+    const query: Record<string, string | number> = {};
+    for (const [key, value] of Object.entries(extra)) {
+        if (value !== undefined) {
+            query[key] = value;
+        }
+    }
     if (page.limit !== undefined) {
         query.limit = page.limit;
     }
@@ -204,5 +227,150 @@ export function reorderServiceImages(
         }),
         "POST",
         { image_ids: imageIds },
+    );
+}
+
+function sectionUrl(serviceId: string, sectionId: string): string {
+    return generateArchesURL(URL_NAMES.section, {
+        service_id: serviceId,
+        pk: sectionId,
+    });
+}
+
+export function fetchSections(serviceId: string): Promise<Section[]> {
+    return request(
+        generateArchesURL(URL_NAMES.sections, { service_id: serviceId }),
+    );
+}
+
+export function createSection(
+    serviceId: string,
+    section: NewSection,
+): Promise<Section> {
+    return request(
+        generateArchesURL(URL_NAMES.sections, { service_id: serviceId }),
+        "POST",
+        section,
+    );
+}
+
+export function updateSection(
+    serviceId: string,
+    sectionId: string,
+    changes: SectionChanges,
+): Promise<Section> {
+    return request(sectionUrl(serviceId, sectionId), "PATCH", changes);
+}
+
+export function deleteSection(
+    serviceId: string,
+    sectionId: string,
+    children: DeleteSectionChildren = "keep",
+): Promise<void> {
+    return request(
+        generateArchesURL(
+            URL_NAMES.section,
+            { service_id: serviceId, pk: sectionId },
+            { children },
+        ),
+        "DELETE",
+    );
+}
+
+export function indentSection(
+    serviceId: string,
+    sectionId: string,
+): Promise<IndentResult> {
+    return request(
+        generateArchesURL(URL_NAMES.sectionIndent, {
+            service_id: serviceId,
+            pk: sectionId,
+        }),
+        "POST",
+    );
+}
+
+export function outdentSection(
+    serviceId: string,
+    sectionId: string,
+): Promise<Section> {
+    return request(
+        generateArchesURL(URL_NAMES.sectionOutdent, {
+            service_id: serviceId,
+            pk: sectionId,
+        }),
+        "POST",
+    );
+}
+
+export function fetchFields(serviceId: string): Promise<FieldDefinition[]> {
+    return request(
+        generateArchesURL(URL_NAMES.fields, { service_id: serviceId }),
+    );
+}
+
+export function createField(
+    serviceId: string,
+    level: FieldLevel,
+    label: LanguageMap,
+): Promise<FieldDefinition> {
+    return request(
+        generateArchesURL(URL_NAMES.fields, { service_id: serviceId }),
+        "POST",
+        { level, label },
+    );
+}
+
+export function renameField(
+    serviceId: string,
+    fieldId: string,
+    label: LanguageMap,
+): Promise<FieldDefinition> {
+    return request(
+        generateArchesURL(URL_NAMES.field, {
+            service_id: serviceId,
+            pk: fieldId,
+        }),
+        "PATCH",
+        { label },
+    );
+}
+
+export function deleteField(serviceId: string, fieldId: string): Promise<void> {
+    return request(
+        generateArchesURL(URL_NAMES.field, {
+            service_id: serviceId,
+            pk: fieldId,
+        }),
+        "DELETE",
+    );
+}
+
+export function fetchFieldValues(
+    serviceId: string,
+    filter: FieldValueFilter = {},
+    page: PageRequest = {},
+): Promise<Page<FieldValue>> {
+    return request(
+        generateArchesURL(
+            URL_NAMES.fieldValues,
+            { service_id: serviceId },
+            pageQuery(page, { ...filter }),
+        ),
+    );
+}
+
+// Sets one field's value for its target. An empty language map removes the
+// value, and the promise then resolves to undefined.
+export function setFieldValue(
+    serviceId: string,
+    fieldId: string,
+    value: LanguageMap,
+    target: FieldValueTarget = {},
+): Promise<FieldValue | undefined> {
+    return request(
+        generateArchesURL(URL_NAMES.fieldValues, { service_id: serviceId }),
+        "PUT",
+        { definition: fieldId, value, ...target },
     );
 }

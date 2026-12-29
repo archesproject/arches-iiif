@@ -2,6 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     ApiError,
+    createField,
+    createSection,
+    deleteField,
+    deleteSection,
+    fetchFieldValues,
+    fetchFields,
+    fetchSections,
+    indentSection,
+    outdentSection,
+    renameField,
+    setFieldValue,
+    updateSection,
     createService,
     createServiceImage,
     deleteService,
@@ -99,6 +111,79 @@ describe("arches-iiif API client", () => {
             call: () => updateServiceImage("s1", "i1", { position: 2 }),
             url: "arches_iiif:api_service_image/s1/i1",
             method: "PATCH",
+        },
+        {
+            name: "fetchSections",
+            call: () => fetchSections("s1"),
+            url: "arches_iiif:api_service_sections/s1",
+            method: "GET",
+        },
+        {
+            name: "createSection",
+            call: () =>
+                createSection("s1", { first_image: "i1", last_image: "i2" }),
+            url: "arches_iiif:api_service_sections/s1",
+            method: "POST",
+        },
+        {
+            name: "updateSection",
+            call: () => updateSection("s1", "r1", { last_image: "i3" }),
+            url: "arches_iiif:api_service_section/s1/r1",
+            method: "PATCH",
+        },
+        {
+            name: "deleteSection",
+            call: () => deleteSection("s1", "r1"),
+            url: "arches_iiif:api_service_section/s1/r1?children=keep",
+            method: "DELETE",
+        },
+        {
+            name: "deleteSection with everything inside",
+            call: () => deleteSection("s1", "r1", "delete"),
+            url: "arches_iiif:api_service_section/s1/r1?children=delete",
+            method: "DELETE",
+        },
+        {
+            name: "indentSection",
+            call: () => indentSection("s1", "r1"),
+            url: "arches_iiif:api_service_section_indent/s1/r1",
+            method: "POST",
+        },
+        {
+            name: "outdentSection",
+            call: () => outdentSection("s1", "r1"),
+            url: "arches_iiif:api_service_section_outdent/s1/r1",
+            method: "POST",
+        },
+        {
+            name: "fetchFields",
+            call: () => fetchFields("s1"),
+            url: "arches_iiif:api_service_fields/s1",
+            method: "GET",
+        },
+        {
+            name: "createField",
+            call: () => createField("s1", "image", { en: ["Volume"] }),
+            url: "arches_iiif:api_service_fields/s1",
+            method: "POST",
+        },
+        {
+            name: "renameField",
+            call: () => renameField("s1", "f1", { en: ["Vol."] }),
+            url: "arches_iiif:api_service_field/s1/f1",
+            method: "PATCH",
+        },
+        {
+            name: "deleteField",
+            call: () => deleteField("s1", "f1"),
+            url: "arches_iiif:api_service_field/s1/f1",
+            method: "DELETE",
+        },
+        {
+            name: "fetchFieldValues",
+            call: () => fetchFieldValues("s1", { image: "i1" }, { limit: 10 }),
+            url: "arches_iiif:api_service_field_values/s1?image=i1&limit=10",
+            method: "GET",
         },
     ])("$name calls $method $url", async ({ call, url, method }) => {
         fetchMock.mockResolvedValue(jsonResponse(200, {}));
@@ -201,6 +286,21 @@ describe("arches-iiif API client", () => {
         expect(error.message).toBe("Expected a language map (an object).");
         expect(error.fields).toEqual({
             label: ["Expected a language map (an object)."],
+        });
+    });
+
+    it("sets a field value for its target", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(201, { id: "v1" }));
+
+        await setFieldValue("s1", "f1", { en: ["Vol. 1"] }, { image: "i1" });
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe("arches_iiif:api_service_field_values/s1");
+        expect(init.method).toBe("PUT");
+        expect(JSON.parse(init.body)).toEqual({
+            definition: "f1",
+            value: { en: ["Vol. 1"] },
+            image: "i1",
         });
     });
 });

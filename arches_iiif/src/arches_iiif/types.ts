@@ -93,3 +93,61 @@ export type ServiceImageChanges = Partial<
         "id" | "canvas_id" | "image_service_url" | "created_at" | "updated_at"
     >
 >;
+
+export interface Section extends DescriptiveFields {
+    id: string;
+    parent: string | null;
+    first_image: string;
+    last_image: string;
+    first_position: number;
+    last_position: number;
+    range_id: string;
+    linked_resource: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export type NewSection = Pick<Section, "first_image" | "last_image"> &
+    Partial<Pick<Section, "parent" | "linked_resource">> &
+    Partial<DescriptiveFields>;
+
+export type SectionChanges = Partial<NewSection>;
+
+// What happens to the sections inside a deleted section.
+export type DeleteSectionChildren = "keep" | "delete";
+
+export interface IndentResult {
+    section: Section;
+    // True when the section above had to grow to hold this one.
+    parent_grew: boolean;
+}
+
+export type FieldLevel = "service" | "section" | "image";
+
+export interface FieldDefinition {
+    id: string;
+    level: FieldLevel;
+    label: LanguageMap;
+    position: number;
+    filled_count: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface FieldValue {
+    id: string;
+    definition: string;
+    section: string | null;
+    image: string | null;
+    value: LanguageMap;
+}
+
+// The image or section a value belongs to; neither for service-level fields.
+export interface FieldValueTarget {
+    image?: string;
+    section?: string;
+}
+
+export interface FieldValueFilter extends FieldValueTarget {
+    definition?: string;
+}
