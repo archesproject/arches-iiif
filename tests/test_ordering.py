@@ -1,3 +1,5 @@
+from unittest import mock
+
 from django.test import TestCase
 
 from arches_iiif import ordering
@@ -84,6 +86,24 @@ class OrderingTests(TestCase):
         with self.assertRaises(ordering.OrderingError):
             ordering.delete_image(self.images[1])
         self.assertOrder("abcd")
+
+    def test_positions_start_at_one(self):
+        with self.assertRaises(ordering.OrderingError):
+            ordering.insert_image(self.new_image("e"), position=0)
+
+    def test_an_annotated_image_is_not_deleted(self):
+        with mock.patch.object(ordering, "annotated_images") as annotated:
+            annotated.return_value.exists.return_value = True
+            with self.assertRaises(ordering.OrderingError):
+                ordering.delete_image(self.images[0])
+        self.assertOrder("abcd")
+
+    def test_a_service_with_annotated_images_is_not_deleted(self):
+        with mock.patch.object(ordering, "annotated_images") as annotated:
+            annotated.return_value.exists.return_value = True
+            with self.assertRaises(ordering.OrderingError):
+                ordering.delete_service(self.service)
+        self.assertTrue(Service.objects.filter(pk=self.service.pk).exists())
 
     def test_delete_service(self):
         ordering.delete_service(self.service)

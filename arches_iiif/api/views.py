@@ -132,10 +132,8 @@ class ServiceImageListCreateView(ServiceImagesMixin, generics.ListCreateAPIView)
     def perform_create(self, serializer):
         position = serializer.validated_data.pop("position", None)
         image = ServiceImage(service=self.get_service(), **serializer.validated_data)
-        try:
-            serializer.instance = ordering.insert_image(image, position)
-        except ordering.OrderingError as error:
-            raise Conflict(str(error))
+        # The serializer only accepts positions from 1, so this can't conflict.
+        serializer.instance = ordering.insert_image(image, position)
 
 
 class ServiceImageDetailView(ServiceImagesMixin, generics.RetrieveUpdateDestroyAPIView):
