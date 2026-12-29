@@ -1,8 +1,11 @@
+from unittest import mock
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from arches_iiif import ordering
 from arches_iiif.models import ImageServer, Section, ServiceImage
 
 from tests.test_models import add_images, make_service
@@ -116,6 +119,16 @@ class ServiceAPITests(APITestCase):
         self.assertEqual(response.status_code, 204)
         self.assertFalse(ServiceImage.objects.exists())
 
+    def test_deleting_a_service_with_annotations_is_a_conflict(self):
+        service = make_service()
+        add_images(service, 1)
+        with mock.patch.object(ordering, "annotated_images") as annotated:
+            annotated.return_value.exists.return_value = True
+            response = self.client.delete(reverse("api_service", args=[service.pk]))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("annotations", response.json()["detail"])
+
 
 class ServiceImageAPITests(APITestCase):
     def setUp(self):
@@ -193,6 +206,16 @@ class ServiceImageAPITests(APITestCase):
 
         self.assertEqual(response.status_code, 204)
         self.assertEqual([str(pk) for pk in self.order()], new_order)
+
+    def test_a_partial_reorder_is_a_conflict(self):
+        response = self.client.post(
+            reverse("api_service_images_reorder", args=[self.service.pk]),
+            {"image_ids": [str(self.images[0].pk)]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(len(self.order()), 3)
 
     def test_deleting_a_section_edge_is_a_conflict_with_a_reason(self):
         Section.objects.create(
