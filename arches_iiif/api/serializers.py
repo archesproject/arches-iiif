@@ -4,7 +4,14 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
-from arches_iiif.models import ImageServer, Service, ServiceImage
+from arches_iiif.models import (
+    FieldDefinition,
+    FieldValue,
+    ImageServer,
+    Section,
+    Service,
+    ServiceImage,
+)
 
 DESCRIPTIVE_FIELDS = [
     "label",
@@ -106,3 +113,60 @@ class ServiceImageSerializer(ModelCleanMixin, serializers.ModelSerializer):
 
 class ReorderSerializer(serializers.Serializer):
     image_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=True)
+
+
+class SectionSerializer(ModelCleanMixin, serializers.ModelSerializer):
+    first_position = serializers.IntegerField(read_only=True)
+    last_position = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Section
+        fields = [
+            "id",
+            "parent",
+            *DESCRIPTIVE_FIELDS,
+            "first_image",
+            "last_image",
+            "first_position",
+            "last_position",
+            "range_id",
+            "linked_resource",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["range_id", "created_at", "updated_at"]
+
+
+class FieldDefinitionSerializer(serializers.ModelSerializer):
+    filled_count = serializers.IntegerField(
+        read_only=True,
+        help_text=_("How many sections or images have a value for this field."),
+    )
+
+    class Meta:
+        model = FieldDefinition
+        fields = [
+            "id",
+            "level",
+            "label",
+            "position",
+            "filled_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["position", "created_at", "updated_at"]
+
+    def validate_level(self, value):
+        if self.instance is not None and value != self.instance.level:
+            raise serializers.ValidationError(
+                _("A field's level can't change. Add a new field instead.")
+            )
+        return value
+
+
+class FieldValueSerializer(ModelCleanMixin, serializers.ModelSerializer):
+    class Meta:
+        model = FieldValue
+        fields = ["id", "definition", "section", "image", "value"]
+        # Uniqueness is handled by the upsert, not by rejecting duplicates.
+        validators = []

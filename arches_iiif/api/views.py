@@ -1,10 +1,11 @@
-from django.db.models import Count, OuterRef, Subquery
+from django.db.models import Count, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Cast, Coalesce
 from django.db.models import TextField
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from rest_framework import generics, status
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
@@ -14,13 +15,24 @@ from arches.app.models.models import Plugin
 
 from arches_iiif import ordering
 from arches_iiif.api.serializers import (
+    FieldDefinitionSerializer,
+    FieldValueSerializer,
     ImageServerSerializer,
     ReorderSerializer,
+    SectionSerializer,
     ServiceImageSerializer,
     ServiceSerializer,
 )
 from arches_iiif.constants import PLUGIN_SLUG
-from arches_iiif.models import ImageServer, Service, ServiceImage
+from arches_iiif import sections as section_tree
+from arches_iiif.models import (
+    FieldDefinition,
+    FieldValue,
+    ImageServer,
+    Section,
+    Service,
+    ServiceImage,
+)
 
 
 class CanUseImageServices(BasePermission):
@@ -106,24 +118,28 @@ class ServiceDetailView(ImageServicesAPIView, generics.RetrieveUpdateDestroyAPIV
             raise Conflict(str(error))
 
 
-class ServiceImagesMixin(ImageServicesAPIView):
-    serializer_class = ServiceImageSerializer
+class ServiceChildMixin(ImageServicesAPIView):
+    """Views for things that belong to one service (from the URL)."""
 
     def get_service(self):
         if not hasattr(self, "_service"):
             self._service = get_object_or_404(Service, pk=self.kwargs["service_id"])
         return self._service
 
-    def get_queryset(self):
-        return ServiceImage.objects.filter(service=self.get_service()).order_by(
-            "position"
-        )
-
     def get_serializer_context(self):
         return {
             **super().get_serializer_context(),
             "instance_attrs": {"service": self.get_service()},
         }
+
+
+class ServiceImagesMixin(ServiceChildMixin):
+    serializer_class = ServiceImageSerializer
+
+    def get_queryset(self):
+        return ServiceImage.objects.filter(service=self.get_service()).order_by(
+            "position"
+        )
 
 
 class ServiceImageListCreateView(ServiceImagesMixin, generics.ListCreateAPIView):
@@ -164,3 +180,148 @@ class ServiceImageReorderView(ServiceImagesMixin, APIView):
         except ordering.OrderingError as error:
             raise Conflict(str(error))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SectionsMixin(ServiceChildMixin):
+    serializer_class = SectionSerializer
+
+    def get_queryset(self):
+        return section_tree.sections_in_order(
+            Section.objects.filter(service=self.get_service())
+        )
+
+    def reload(self, section):
+        return self.get_queryset().get(pk=section.pk)
+
+
+class SectionListCreateView(SectionsMixin, generics.ListCreateAPIView):
+    """All of a service's sections, in tree order of first image (not paged)."""
+
+    pagination_class = None
+
+    def perform_create(self, serializer):
+        section = serializer.save(service=self.get_service())
+        serializer.instance = self.reload(section)
+
+
+class SectionDetailView(SectionsMixin, generics.RetrieveUpdateDestroyAPIView):
+    def perform_update(self, serializer):
+        serializer.instance = self.reload(serializer.save())
+
+    def perform_destroy(self, instance):
+        children = self.request.query_params.get("children", "keep")
+        if children not in ("keep", "delete"):
+            raise ValidationError({"children": _('Use "keep" or "delete".')})
+        section_tree.delete_section(instance, keep_children=children == "keep")
+
+
+class SectionIndentView(SectionsMixin, generics.GenericAPIView):
+    def post(self, request, service_id, pk):
+        section = get_object_or_404(self.get_queryset(), pk=pk)
+        try:
+            grew = section_tree.indent(section)
+        except ordering.OrderingError as error:
+            raise Conflict(str(error))
+        section = self.reload(section)
+        return Response(
+            {
+                "section": self.get_serializer(section).data,
+                "parent_grew": grew,
+            }
+        )
+
+
+class SectionOutdentView(SectionsMixin, generics.GenericAPIView):
+    def post(self, request, service_id, pk):
+        section = get_object_or_404(self.get_queryset(), pk=pk)
+        try:
+            section_tree.outdent(section)
+        except ordering.OrderingError as error:
+            raise Conflict(str(error))
+        return Response(self.get_serializer(self.reload(section)).data)
+
+
+class FieldDefinitionsMixin(ServiceChildMixin):
+    serializer_class = FieldDefinitionSerializer
+
+    def get_queryset(self):
+        return (
+            FieldDefinition.objects.filter(service=self.get_service())
+            .annotate(filled_count=Count("values", filter=~Q(values__value={})))
+            .order_by("level", "position")
+        )
+
+
+class FieldDefinitionListCreateView(FieldDefinitionsMixin, generics.ListCreateAPIView):
+    """A service's Other fields, by level then position (not paged)."""
+
+    pagination_class = None
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        service = self.get_service()
+        level = serializer.validated_data["level"]
+        ordering.lock_service(service.pk)
+        last_position = (
+            FieldDefinition.objects.filter(service=service, level=level).aggregate(
+                last=Max("position")
+            )["last"]
+            or 0
+        )
+        definition = serializer.save(service=service, position=last_position + 1)
+        serializer.instance = self.get_queryset().get(pk=definition.pk)
+
+
+class FieldDefinitionDetailView(
+    FieldDefinitionsMixin, generics.RetrieveUpdateDestroyAPIView
+):
+    def perform_update(self, serializer):
+        definition = serializer.save()
+        serializer.instance = self.get_queryset().get(pk=definition.pk)
+
+
+class FieldValueView(ServiceChildMixin, generics.ListAPIView):
+    """List values (filter by definition, image or section) or set one.
+
+    PUT sets the value of one field for its target; an empty language map
+    removes it.
+    """
+
+    serializer_class = FieldValueSerializer
+    pagination_class = ImagePagination
+    FILTERS = ("definition", "image", "section")
+
+    def get_queryset(self):
+        values = FieldValue.objects.filter(
+            definition__service=self.get_service()
+        ).order_by("definition__level", "definition__position", "created_at")
+        for name in self.FILTERS:
+            if name in self.request.query_params:
+                values = values.filter(**{name: self.request.query_params[name]})
+        return values
+
+    def put(self, request, service_id):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if data["definition"].service_id != self.get_service().pk:
+            raise ValidationError(
+                {"definition": _("The field must belong to this service.")}
+            )
+
+        target = {
+            "definition": data["definition"],
+            "image": data.get("image"),
+            "section": data.get("section"),
+        }
+        if not data.get("value"):
+            FieldValue.objects.filter(**target).delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        value, created = FieldValue.objects.update_or_create(
+            **target, defaults={"value": data["value"]}
+        )
+        return Response(
+            self.get_serializer(value).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )

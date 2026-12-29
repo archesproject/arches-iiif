@@ -29,5 +29,15 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | `PATCH services/<id>/images/<id>` | Changes an image | Setting `position` moves it. `image_service_url` can't change: core annotations refer to images by it |
 | `DELETE services/<id>/images/<id>` | Removes an image and closes the gap | `409` if it starts or ends a section, or has core annotations |
 | `POST services/<id>/images/reorder` | Sets the whole order | Body `{"image_ids": [...]}` listing every image once; `204` |
-
-Sections and Other fields are added in the next PR.
+| `GET services/<id>/sections` | All sections, in tree order | Not paged. Ordered by first image, longer first on ties; each has `parent`, `first_position` and `last_position` |
+| `POST services/<id>/sections` | Adds a section | `first_image`, `last_image`, optional `parent`. `400` if it doesn't fit inside its parent |
+| `PATCH services/<id>/sections/<id>` | Changes a section | Moving an edge is refused if a smaller section inside would fall outside |
+| `DELETE services/<id>/sections/<id>` | Deletes a section; its images stay | `?children=keep` (default) moves the sections inside it up a level; `?children=delete` deletes them too |
+| `POST services/<id>/sections/<id>/indent` | Puts it inside the section just above it at the same level | Returns `{section, parent_grew}`; that section's end moves to hold it if needed. `409` if there is no section above |
+| `POST services/<id>/sections/<id>/outdent` | Moves it up a level | `409` at the top level |
+| `GET services/<id>/fields` | The service's Other fields, by level then position | Not paged. `filled_count` is how many images or sections have a value |
+| `POST services/<id>/fields` | Adds a field at a level (`service`, `section` or `image`) | Numbered after the level's last field |
+| `PATCH services/<id>/fields/<id>` | Renames a field | `level` can't change |
+| `DELETE services/<id>/fields/<id>` | Deletes a field and all its values | |
+| `GET services/<id>/field-values` | Values, filtered by `definition`, `image` or `section` | Paged like images |
+| `PUT services/<id>/field-values` | Sets one value: `{definition, image?, section?, value}` | `201` new, `200` changed; an empty `value` (`{}`) removes it (`204`). The target must match the field's level |
