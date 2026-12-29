@@ -4,6 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arches-iiif"
+description = "Arches application for managing IIIF image services and manifests"
 readme = "README.md"
 authors = []
 license = "AGPL-3.0-or-later"
@@ -23,9 +24,9 @@ classifiers = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "arches>=8.2.0,<8.3.0",
+    "arches>=8.2.0b0,<8.3.0",
 ]
-version = "0.0.1"
+version = "0.1.0a0"
 
 [dependency-groups]
 dev = [
