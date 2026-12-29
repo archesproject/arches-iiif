@@ -1,0 +1,126 @@
+"""Keep a service's image positions contiguous (1, 2, 3, ...) as images change.
+
+Every function locks the service row first, so two people editing the same
+service can't interleave position updates. The position constraint is
+deferred, so positions may collide inside the transaction while they shift.
+"""
+
+from django.db import transaction
+from django.db.models import F
+from django.utils.translation import gettext as _
+
+from arches.app.models.models import VwAnnotation
+
+from arches_iiif.models import Section, Service, ServiceImage
+
+
+class OrderingError(Exception):
+    """A change that would break the service; the message is shown to users."""
+
+
+def lock_service(service_id):
+    return Service.objects.select_for_update().get(pk=service_id)
+
+
+def image_count(service):
+    return ServiceImage.objects.filter(service=service).count()
+
+
+@transaction.atomic
+def insert_image(image, position=None):
+    """Save a new image at a position (1-based), or at the end."""
+    service = lock_service(image.service_id)
+    last_position = image_count(service)
+    if position is None or position > last_position:
+        position = last_position + 1
+    if position < 1:
+        raise OrderingError(_("Positions start at 1."))
+
+    ServiceImage.objects.filter(service=service, position__gte=position).update(
+        position=F("position") + 1
+    )
+    image.position = position
+    image.save()
+    return image
+
+
+@transaction.atomic
+def move_image(image, new_position):
+    """Move an image to a new position, shifting the images in between."""
+    service = lock_service(image.service_id)
+    last_position = image_count(service)
+    if not 1 <= new_position <= last_position:
+        raise OrderingError(
+            _("Choose a position from 1 to %(last)s.") % {"last": last_position}
+        )
+
+    old_position = ServiceImage.objects.get(pk=image.pk).position
+    if new_position < old_position:
+        ServiceImage.objects.filter(
+            service=service, position__gte=new_position, position__lt=old_position
+        ).update(position=F("position") + 1)
+    elif new_position > old_position:
+        ServiceImage.objects.filter(
+            service=service, position__gt=old_position, position__lte=new_position
+        ).update(position=F("position") - 1)
+
+    image.position = new_position
+    image.save(update_fields=["position", "updated_at"])
+    return image
+
+
+@transaction.atomic
+def reorder_images(service, image_ids):
+    """Set the whole order at once; image_ids must list every image once."""
+    service = lock_service(service.pk)
+    images = {image.pk: image for image in service.images.all()}
+    if len(image_ids) != len(images) or set(image_ids) != set(images):
+        raise OrderingError(_("The new order must list every image exactly once."))
+
+    for position, image_id in enumerate(image_ids, start=1):
+        images[image_id].position = position
+    ServiceImage.objects.bulk_update(images.values(), ["position"])
+
+
+def annotated_images(images):
+    """The images that core annotations refer to (by image service ID)."""
+    return images.filter(image_service_url__in=VwAnnotation.objects.values("canvas"))
+
+
+@transaction.atomic
+def delete_image(image):
+    """Delete an image and close the gap it leaves."""
+    service = lock_service(image.service_id)
+    if annotated_images(ServiceImage.objects.filter(pk=image.pk)).exists():
+        raise OrderingError(
+            _("This image has annotations in Arches, so it can't be removed.")
+        )
+    if (
+        Section.objects.filter(first_image=image).exists()
+        or Section.objects.filter(last_image=image).exists()
+    ):
+        raise OrderingError(
+            _(
+                "This image starts or ends a section. Move the section's edge "
+                "first, then remove the image."
+            )
+        )
+
+    position = image.position
+    image.delete()
+    ServiceImage.objects.filter(service=service, position__gt=position).update(
+        position=F("position") - 1
+    )
+
+
+@transaction.atomic
+def delete_service(service):
+    service = lock_service(service.pk)
+    if annotated_images(service.images.all()).exists():
+        raise OrderingError(
+            _(
+                "Some of this service's images have annotations in Arches, so "
+                "the service can't be deleted."
+            )
+        )
+    service.delete()

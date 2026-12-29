@@ -15,7 +15,9 @@ One PR, no features.
 ## Phase 1: Data and manifests (backend only)
 
 1. **Models and migrations:** Service, ServiceImage (ordered), Section (tree), FieldDefinition and FieldValue (multilingual; service, section and image level), ImageServer, PublishedVersion. See [ADR 0002](decisions/0002-structured-data-model.md).
-2. **REST API** with paging (services can hold hundreds of images) and shared TypeScript types.
+2. **REST API** with paging (services can hold hundreds of images) and shared TypeScript types, in two PRs:
+   - 2a: image servers (read only), services, images (insert, move, reorder, delete).
+   - 2b: sections (including delete with "keep the smaller sections") and Other fields.
 3. **Manifest generator** for Presentation 3 and 2, tested against stored example manifests and the IIIF validator. See [ADR 0003](decisions/0003-presentation-3-first.md).
 4. **Importer** from core's `iiif_manifests` table, with a dry-run report. Canvas IDs are kept so existing annotations still match. See [ADR 0004](decisions/0004-coexist-with-core.md).
 
