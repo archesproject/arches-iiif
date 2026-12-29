@@ -18,7 +18,7 @@ One PR, no features.
 2. **REST API** with paging (services can hold hundreds of images) and shared TypeScript types, in two PRs:
    - 2a: image servers (read only), services, images (insert, move, reorder, delete).
    - 2b: sections (including delete with "keep the smaller sections") and Other fields.
-3. **Manifest generator** for Presentation 3 and 2, tested against stored example manifests and the IIIF validator. See [ADR 0003](decisions/0003-presentation-3-first.md).
+3. **Manifest generator** for Presentation 3 and 2, tested against stored example manifests and IIIF's own libraries (the ones the IIIF validator is built on). See [ADR 0003](decisions/0003-presentation-3-first.md) and [manifests.md](manifests.md).
 4. **Importer** from core's `iiif_manifests` table, with a dry-run report. Canvas IDs are kept so existing annotations still match. See [ADR 0004](decisions/0004-coexist-with-core.md).
 
 ## Phases 2–6: Screens
