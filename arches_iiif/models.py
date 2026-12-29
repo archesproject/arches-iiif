@@ -157,6 +157,14 @@ class Service(DescribedModel):
             "publish so core's viewer and annotations keep working."
         ),
     )
+    core_manifest_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        help_text=_(
+            "SHA-256 of core's manifest when it was last imported, so a re-import "
+            "can tell whether it has changed in core since."
+        ),
+    )
     created_by = models.ForeignKey(
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )

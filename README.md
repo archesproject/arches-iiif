@@ -79,6 +79,15 @@ Design decisions are recorded in [docs/decisions](docs/decisions). The screens b
 
 7. Open **IIIF images** in the side navigation (`/plugins/arches-iiif`). Core's Image Service Manager stays available until arches-iiif can replace it.
 
+8. To bring over manifests made with core's Image Service Manager, run a dry run first, then import:
+
+    ```
+    python manage.py arches_iiif_import
+    python manage.py arches_iiif_import --commit
+    ```
+
+    Canvas and image service IDs are kept, so existing annotations keep working. After importing, edit those services here rather than in core's old page. See [docs/importer.md](docs/importer.md).
+
 The REST API the screens use is described in [docs/api.md](docs/api.md).
 
 ## Developing
@@ -120,6 +129,7 @@ arches_iiif/
 ├── ordering.py                      keeps image positions contiguous
 ├── sections.py                      indent, outdent and delete in the section tree
 ├── manifests.py                     generates IIIF manifests (Presentation 3 and 2.1)
+├── importer.py                      imports core's manifests (management command arches_iiif_import)
 ├── api/                             REST API (Django REST framework)
 └── src/arches_iiif/
     ├── api.ts, types.ts             API client and the types it returns
@@ -130,6 +140,7 @@ tests/                               Python tests
 docs/
 ├── api.md                           REST API reference
 ├── manifests.md                     how the manifest generator maps fields and IDs
+├── importer.md                      importing core's manifests
 ├── PLAN.md                          phased delivery plan
 ├── decisions/                       architecture decision records
 └── design/                          screen inventory and component map

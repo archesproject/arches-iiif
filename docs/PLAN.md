@@ -19,7 +19,7 @@ One PR, no features.
    - 2a: image servers (read only), services, images (insert, move, reorder, delete).
    - 2b: sections (including delete with "keep the smaller sections") and Other fields.
 3. **Manifest generator** for Presentation 3 and 2, tested against stored example manifests and IIIF's own libraries (the ones the IIIF validator is built on). See [ADR 0003](decisions/0003-presentation-3-first.md) and [manifests.md](manifests.md).
-4. **Importer** from core's `iiif_manifests` table, with a dry-run report. Canvas IDs are kept so existing annotations still match. See [ADR 0004](decisions/0004-coexist-with-core.md).
+4. **Importer** from core's `iiif_manifests` table, with a dry-run report. Canvas IDs are kept so existing annotations still match. See [ADR 0004](decisions/0004-coexist-with-core.md) and [importer.md](importer.md).
 
 ## Phases 2–6: Screens
 
@@ -28,7 +28,7 @@ One PR, no features.
 | 2 | Library page; service header (tabs, previous/next service); Images tab with size bands (1, 2–12, 13–60, 61+ images); upload | Main, Svc*Images |
 | 3 | Viewer tab: OpenSeadragon for the main image, our own thumbnail strip and overview bar, edit-as-you-go panel | Svc*Viewer |
 | 4 | Sections tab (outline tree: indent, outdent, delete with options, create from fields); Details tab with Other fields | Svc*Sections, Svc*Details |
-| 5 | Publish tab: checks, versions, manifest URLs, copy to core's table for annotations | Svc*Publish |
+| 5 | Publish tab: checks, versions, manifest URLs, copy to core's table for annotations (and store its hash, so a re-import doesn't see it as changed) | Svc*Publish |
 | 6 | Image servers page, first-run setup, partner services (link or copy) | Srv*, First*, Remote* |
 
 Each screen is split into small components per the style guide. The design boards are a visual specification, not code to port; [docs/design](design/README.md) maps boards to components.
