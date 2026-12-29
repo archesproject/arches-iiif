@@ -2,7 +2,20 @@
 
 The screens were designed as interactive mockups on a design canvas, framed in the Arches chrome (side navigation and top toolbar). The mockups are the visual specification. Their code is not ported; each screen is rebuilt as components that follow [AGENTS.md](../../AGENTS.md).
 
-Screenshots of each board will be added to this folder, one PNG per board named after it (for example `Svc200Sections.png`), in the PR that builds that screen.
+Each PR that builds a screen shows screenshots of it in its description and names the boards it follows.
+
+## Styling inside Arches
+
+Two things about the Arches page affect every screen:
+
+- **1rem is 10px.** Arches sets `html { font-size: 0.625rem }`, so the boards' pixel sizes are written as rem divided by ten: base text 1.3rem, small text 1.2rem, page titles 2.2rem, controls 3.4rem high, borders 0.1rem. OpenVue gives default-size inputs, buttons and selects `font-size: 1rem`, so `app-base.css` sets them, and the overlays they open, to 1.3rem.
+- **Core's legacy stylesheets reach application components.** The build fences them off only from core's own components. Bootstrap and Arches classes such as `table`, `thumbnail`, `dropzone`, `page-header`, `breadcrumb`, `heading`, `card-grid` and `library-header` have global rules, and so do bare `p`, `a`, `h1` and `label`. `app-base.css` resets the element rules inside `.iiif-app`. Before naming a class, check that `arches/app/media/css` and Bootstrap don't define it.
+
+The palette and why it lives here are in [ADR 0006](../decisions/0006-theme.md).
+
+### Controls for later releases
+
+Where a board shows a control that a later phase switches on (partner services, image servers, publishing status, links to resources, upload), the screen shows it disabled, wrapped in `LaterFeature`, which says why on hover and to screen readers. The layout then matches the boards from the start, and each phase only enables its controls. The messages are in `composables/use-later-features.ts`.
 
 ## Pages and tabs
 

@@ -1,13 +1,419 @@
-import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import IiifApp from "@/arches_iiif/IiifApp.vue";
 import LibraryPage from "@/arches_iiif/LibraryPage/LibraryPage.vue";
+import {
+    ApiError,
+    deleteService,
+    fetchImageServers,
+    fetchServices,
+} from "@/arches_iiif/api.ts";
+import { makeService, mountPage } from "@/arches_iiif/test-utils.ts";
+
+import type { ImageServer, Page, Service } from "@/arches_iiif/types.ts";
+
+vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
+    fetchServices: vi.fn(),
+    fetchImageServers: vi.fn(),
+    deleteService: vi.fn(),
+}));
+
+const fetchServicesMock = vi.mocked(fetchServices);
+const fetchImageServersMock = vi.mocked(fetchImageServers);
+const deleteServiceMock = vi.mocked(deleteService);
+
+const TODAY = new Date().toISOString();
+
+function page(services: Service[], count = services.length): Page<Service> {
+    return { count, next: null, previous: null, results: services };
+}
+
+function localServer(overrides: Partial<ImageServer> = {}): ImageServer {
+    return {
+        id: "local",
+        name: "Local Cantaloupe",
+        kind: "local",
+        base_url: "http://localhost:8182/iiif/3/",
+        api_version: "3",
+        is_default: true,
+        ...overrides,
+    };
+}
+
+async function mountLibrary() {
+    const mounted = await mountPage(LibraryPage);
+    await flushPromises();
+    return mounted;
+}
+
+// The whole app, for the menu, confirm dialog and toasts it hosts.
+async function mountApp() {
+    const mounted = await mountPage(IiifApp);
+    await flushPromises();
+    return mounted;
+}
+
+function bodyElement(selector: string): HTMLElement {
+    const element = document.body.querySelector<HTMLElement>(selector);
+    if (!element) {
+        throw new Error(`Nothing matches ${selector}`);
+    }
+    return element;
+}
+
+function menuItem(label: string): HTMLElement {
+    const item = [
+        ...document.body.querySelectorAll<HTMLElement>(".p-menu-item"),
+    ].find((element) => element.textContent?.includes(label));
+    if (!item) {
+        throw new Error(`No menu item ${label}`);
+    }
+    return item.querySelector<HTMLElement>(".p-menu-item-content")!;
+}
+
+async function chooseLayout(
+    wrapper: Awaited<ReturnType<typeof mountLibrary>>["wrapper"],
+    label: string,
+): Promise<void> {
+    const option = wrapper
+        .findAll(".layout .p-togglebutton")
+        .find((element) => element.text() === label);
+    await option!.trigger("click");
+    await flushPromises();
+}
+
+enableAutoUnmount(afterEach);
+
+beforeEach(() => {
+    localStorage.clear();
+    fetchServicesMock.mockReset();
+    fetchImageServersMock.mockReset();
+    deleteServiceMock.mockReset();
+    fetchImageServersMock.mockResolvedValue([localServer()]);
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe("LibraryPage", () => {
-    it("shows the empty state when there are no image services", () => {
-        const wrapper = mount(LibraryPage);
+    it("shows a card for each service", async () => {
+        fetchServicesMock.mockResolvedValue(
+            page([makeService({ updated_at: TODAY })]),
+        );
 
-        expect(wrapper.find("h1").text()).toBe("Image services");
-        expect(wrapper.text()).toContain("There are no image services yet.");
+        const { wrapper } = await mountLibrary();
+
+        const card = wrapper.find(".service-card");
+        const title = card.find("a.title");
+        expect(title.text()).toBe("Ledger");
+        expect(title.attributes("href")).toBe(
+            "/plugins/arches-iiif/services/service-1",
+        );
+        expect(card.find(".summary").text()).toBe("Accounts, 1921–1924");
+        expect(card.find(".image-count").text()).toBe("12 images");
+        expect(card.find(".status").text()).toBe("Draft");
+        expect(card.find(".source").text()).toBe("Hosted · Today");
+        expect(card.find("img").attributes("src")).toBe(
+            "http://localhost:8182/iiif/3/ledger-1.jpg/full/!400,400/0/default.jpg",
+        );
+        expect(card.find(".service-actions").attributes("aria-label")).toBe(
+            "More actions for Ledger",
+        );
+        expect(wrapper.text()).toContain("Showing 1–1 of 1 image services");
+        expect(fetchServicesMock).toHaveBeenCalledWith(
+            { limit: 24, offset: 0 },
+            "",
+        );
+    });
+
+    it("names untitled services and shows a placeholder without a cover", async () => {
+        fetchServicesMock.mockResolvedValue(
+            page([
+                makeService({
+                    label: {},
+                    summary: {},
+                    image_count: 1,
+                    cover_image_service_url: null,
+                }),
+            ]),
+        );
+
+        const { wrapper } = await mountLibrary();
+
+        const card = wrapper.find(".service-card");
+        expect(card.find("a.title").text()).toBe("Untitled image service");
+        expect(card.find(".summary").exists()).toBe(false);
+        expect(card.find(".image-count").text()).toBe("1 image");
+        expect(card.find(".cover-placeholder").exists()).toBe(true);
+    });
+
+    it("shows the controls a later release switches on, disabled", async () => {
+        fetchServicesMock.mockResolvedValue(page([makeService()]));
+
+        const { wrapper } = await mountLibrary();
+
+        const partner = wrapper.find(".page-intro button");
+        expect(partner.text()).toBe("Add a partner's service");
+        expect(partner.attributes("disabled")).toBeDefined();
+        expect(
+            wrapper.find("#library-unlinked").attributes("disabled"),
+        ).toBeDefined();
+        expect(wrapper.findAll(".filter .p-select.p-disabled")).toHaveLength(2);
+        const reasons = wrapper
+            .findAll(".later-feature .visually-hidden")
+            .map((reason) => reason.text());
+        expect(reasons).toContain(
+            "Publishing is coming in a later release. Until then every service is a draft.",
+        );
+    });
+
+    it("shows loading placeholders until the first page arrives", async () => {
+        fetchServicesMock.mockReturnValue(new Promise(() => {}));
+
+        const { wrapper } = await mountPage(LibraryPage);
+
+        expect(wrapper.find("[aria-busy='true']").exists()).toBe(true);
+    });
+
+    describe("before there are any services", () => {
+        it("offers to create one with the local image server", async () => {
+            fetchServicesMock.mockResolvedValue(page([]));
+
+            const { wrapper } = await mountLibrary();
+
+            const getStarted = wrapper.find(".get-started");
+            expect(getStarted.find("h2").text()).toBe("No image services yet");
+            expect(getStarted.find(".live").text()).toBe(
+                "Local Cantaloupe ready",
+            );
+            expect(
+                getStarted.find("a[href='/plugins/arches-iiif/new']").classes(),
+            ).not.toContain("p-button-outlined");
+            expect(wrapper.find(".library-filters").exists()).toBe(false);
+        });
+
+        it("prefers the default local server and ignores partners", async () => {
+            fetchServicesMock.mockResolvedValue(page([]));
+            fetchImageServersMock.mockResolvedValue([
+                localServer({
+                    id: "partner",
+                    name: "Partner",
+                    kind: "partner",
+                }),
+                localServer({ id: "a", name: "First", is_default: false }),
+            ]);
+
+            const { wrapper } = await mountLibrary();
+
+            expect(wrapper.find(".get-started .live").text()).toBe(
+                "First ready",
+            );
+        });
+
+        it("says when no image server is set up", async () => {
+            fetchServicesMock.mockResolvedValue(page([]));
+            fetchImageServersMock.mockResolvedValue([]);
+
+            const { wrapper } = await mountLibrary();
+
+            const getStarted = wrapper.find(".get-started");
+            expect(getStarted.text()).toContain("Needs an image server");
+            const setUp = getStarted
+                .findAll("button")
+                .find((button) => button.text() === "Set up an image server");
+            expect(setUp!.attributes("disabled")).toBeDefined();
+            expect(
+                getStarted.find("a[href='/plugins/arches-iiif/new']").exists(),
+            ).toBe(true);
+        });
+
+        it("treats a failed server list as no server", async () => {
+            fetchServicesMock.mockResolvedValue(page([]));
+            fetchImageServersMock.mockRejectedValue(new Error("offline"));
+
+            const { wrapper } = await mountLibrary();
+
+            expect(wrapper.find(".get-started").text()).toContain(
+                "Needs an image server",
+            );
+        });
+    });
+
+    it("searches after the user stops typing, from the first page", async () => {
+        vi.useFakeTimers();
+        fetchServicesMock.mockResolvedValue(page([makeService()], 30));
+        const { wrapper } = await mountLibrary();
+        await wrapper.find(".p-paginator-next").trigger("click");
+        await flushPromises();
+        expect(fetchServicesMock).toHaveBeenLastCalledWith(
+            { limit: 24, offset: 24 },
+            "",
+        );
+
+        fetchServicesMock.mockResolvedValue(page([]));
+        await wrapper.find("input[type='search']").setValue("ledg");
+        await wrapper.find("input[type='search']").setValue("ledger ");
+        vi.advanceTimersByTime(300);
+        await flushPromises();
+
+        expect(fetchServicesMock).toHaveBeenCalledTimes(3);
+        expect(fetchServicesMock).toHaveBeenLastCalledWith(
+            { limit: 24, offset: 0 },
+            "ledger",
+        );
+        expect(wrapper.find(".no-match").text()).toBe(
+            "No image services match “ledger”.",
+        );
+        expect(wrapper.find(".get-started").exists()).toBe(false);
+    });
+
+    it("pages through more services than fit on one page", async () => {
+        fetchServicesMock.mockResolvedValue(page([makeService()], 30));
+
+        const { wrapper } = await mountLibrary();
+        await wrapper.find(".p-paginator-next").trigger("click");
+        await flushPromises();
+
+        expect(wrapper.text()).toContain("Showing 25–30 of 30 image services");
+    });
+
+    it("shows an error with a way to try again", async () => {
+        fetchServicesMock.mockRejectedValueOnce(new Error("Server error"));
+        fetchServicesMock.mockResolvedValueOnce(page([makeService()]));
+
+        const { wrapper } = await mountLibrary();
+        expect(wrapper.text()).toContain(
+            "Image services could not be loaded: Server error",
+        );
+        expect(wrapper.find(".get-started").exists()).toBe(false);
+
+        await wrapper.find(".error button").trigger("click");
+        await flushPromises();
+
+        expect(wrapper.find(".service-card").exists()).toBe(true);
+    });
+
+    it("switches to a list and remembers the choice", async () => {
+        fetchServicesMock.mockResolvedValue(
+            page([makeService({ updated_at: TODAY })]),
+        );
+        const { wrapper } = await mountLibrary();
+
+        await chooseLayout(wrapper, "List");
+
+        expect(wrapper.find(".service-card").exists()).toBe(false);
+        const row = wrapper.find(".service-table tbody tr");
+        expect(row.find("a").attributes("href")).toBe(
+            "/plugins/arches-iiif/services/service-1",
+        );
+        expect(row.find(".summary").text()).toBe("Accounts, 1921–1924");
+        expect(row.text()).toContain("Draft");
+        expect(row.text()).toContain("Hosted here");
+        expect(row.text()).toContain("Today");
+        expect(localStorage.getItem("arches-iiif.library-layout")).toBe("list");
+
+        const { wrapper: again } = await mountLibrary();
+        expect(again.find(".service-table").exists()).toBe(true);
+
+        await chooseLayout(again, "Gallery");
+        expect(localStorage.getItem("arches-iiif.library-layout")).toBe(
+            "gallery",
+        );
+    });
+
+    it("leaves out the summary and cover in the list when there are none", async () => {
+        localStorage.setItem("arches-iiif.library-layout", "list");
+        fetchServicesMock.mockResolvedValue(
+            page([makeService({ summary: {}, cover_image_service_url: null })]),
+        );
+
+        const { wrapper } = await mountLibrary();
+
+        expect(wrapper.find(".service-table .summary").exists()).toBe(false);
+        expect(wrapper.find(".service-table img").exists()).toBe(false);
+    });
+
+    describe("the actions menu", () => {
+        it("opens the service", async () => {
+            fetchServicesMock.mockResolvedValue(page([makeService()]));
+            const { wrapper, router } = await mountApp();
+
+            await wrapper
+                .find(".service-card .service-actions")
+                .trigger("click");
+            menuItem("Open").click();
+            await flushPromises();
+
+            expect(router.currentRoute.value.fullPath).toBe(
+                "/plugins/arches-iiif/services/service-1",
+            );
+        });
+
+        it("deletes a service after asking, then reloads", async () => {
+            fetchServicesMock.mockResolvedValue(page([makeService()]));
+            deleteServiceMock.mockResolvedValue();
+            const { wrapper } = await mountApp();
+            const callsBefore = fetchServicesMock.mock.calls.length;
+
+            await wrapper
+                .find(".service-card .service-actions")
+                .trigger("click");
+            menuItem("Delete").click();
+            await flushPromises();
+            expect(bodyElement(".p-confirmdialog").textContent).toContain(
+                "“Ledger” and its images, sections and fields will be deleted.",
+            );
+            bodyElement(".p-confirmdialog-accept-button").click();
+            await flushPromises();
+
+            expect(deleteServiceMock).toHaveBeenCalledWith("service-1");
+            expect(bodyElement(".p-toast").textContent).toContain(
+                "Deleted “Ledger”",
+            );
+            // The list and the app bar's count both load again.
+            expect(fetchServicesMock.mock.calls.length).toBe(callsBefore + 2);
+        });
+
+        it("does nothing when the deletion is cancelled", async () => {
+            fetchServicesMock.mockResolvedValue(page([makeService()]));
+            const { wrapper } = await mountApp();
+
+            await wrapper
+                .find(".service-card .service-actions")
+                .trigger("click");
+            menuItem("Delete").click();
+            await flushPromises();
+            bodyElement(".p-confirmdialog-reject-button").click();
+            await flushPromises();
+
+            expect(deleteServiceMock).not.toHaveBeenCalled();
+        });
+
+        it("says why a service wasn't deleted", async () => {
+            localStorage.setItem("arches-iiif.library-layout", "list");
+            fetchServicesMock.mockResolvedValue(page([makeService()]));
+            deleteServiceMock.mockRejectedValueOnce(
+                new ApiError(409, "Its images have annotations."),
+            );
+            deleteServiceMock.mockRejectedValueOnce("offline");
+            const { wrapper } = await mountApp();
+
+            for (const reason of ["Its images have annotations.", "offline"]) {
+                await wrapper
+                    .find(".service-table .service-actions")
+                    .trigger("click");
+                menuItem("Delete").click();
+                await flushPromises();
+                bodyElement(".p-confirmdialog-accept-button").click();
+                await flushPromises();
+
+                const toast = bodyElement(".p-toast").textContent;
+                expect(toast).toContain("“Ledger” wasn't deleted");
+                expect(toast).toContain(reason);
+            }
+        });
     });
 });

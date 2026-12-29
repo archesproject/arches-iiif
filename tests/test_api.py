@@ -80,6 +80,25 @@ class ServiceAPITests(APITestCase):
         self.assertEqual(len(body["results"]), 1)
         self.assertIsNotNone(body["next"])
 
+    def test_search_also_matches_summaries_and_image_file_names(self):
+        by_summary = make_service("Specimens")
+        by_summary.summary = {"en": ["Raking light views"]}
+        by_summary.save()
+        by_file = make_service("Plates")
+        images = add_images(by_file, 2)
+        for image in images:
+            image.file_name = f"raking_{image.position}.jpg"
+            image.save()
+        make_service("Unrelated")
+
+        body = self.client.get(reverse("api_services"), {"search": "RAKING"}).json()
+
+        self.assertEqual(
+            sorted(service["id"] for service in body["results"]),
+            sorted([str(by_summary.pk), str(by_file.pk)]),
+        )
+        self.assertEqual(body["count"], 2)
+
     def test_counts_images_and_uses_the_first_as_cover(self):
         service = make_service()
         first, second = add_images(service, 2)

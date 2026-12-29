@@ -133,9 +133,14 @@ arches_iiif/
 ├── api/                             REST API (Django REST framework)
 └── src/arches_iiif/
     ├── api.ts, types.ts             API client and the types it returns
-    ├── IiifApp.vue                  application shell (router view)
-    ├── routes.ts                    vue-router routes under /plugins/arches-iiif
-    └── LibraryPage/                 one folder per component, with its tests
+    ├── IiifApp.vue                  application shell: app bar, page, dialogs, toasts
+    ├── theme.ts, app-base.css       the design boards' palette and base styles (ADR 0006)
+    ├── routes.ts, route-names.ts    vue-router routes under /plugins/arches-iiif
+    ├── LibraryPage/                 one folder per page or component, with its tests
+    ├── NewServicePage/, ServicePage/
+    ├── components/, composables/    shared by the pages: app bar, later-release controls
+    ├── utils/                       language maps, IIIF image URLs, dates
+    └── test-utils.ts                mounting helpers for component tests
 tests/                               Python tests
 docs/
 ├── api.md                           REST API reference

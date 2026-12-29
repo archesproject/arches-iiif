@@ -1,0 +1,86 @@
+/*
+ * Base styles for arches-iiif's pages, from the design boards (docs/design).
+ *
+ * Arches' root font size is 10px, so 1rem is 10px here. OpenVue gives
+ * default-size inputs, buttons and selects "font-size: 1rem", so they are set
+ * to the boards' 13px below. Core's legacy stylesheets also style bare
+ * elements (p, a, h1, label) on this page; the resets put them back.
+ */
+
+.iiif-app {
+    --iiif-page-background: #f6f7f9;
+    --iiif-card-border: #e2e8f0;
+    --iiif-card-shadow:
+        0 0.1rem 0.3rem rgba(0, 0, 0, 0.06), 0 0.1rem 0.2rem rgba(0, 0, 0, 0.04);
+    --iiif-subdued-title: #475569;
+    --iiif-live-background: #dcfce7;
+    --iiif-live-color: #15803d;
+    --iiif-overlay-badge-background: rgba(15, 23, 42, 0.78);
+    --iiif-overlay-badge-color: #ffffff;
+    --iiif-control-height: 3.4rem;
+}
+
+.arches-dark .iiif-app {
+    --iiif-page-background: #020617;
+    --iiif-card-border: #1e293b;
+    --iiif-subdued-title: #cbd5e1;
+    --iiif-live-background: #052e16;
+    --iiif-live-color: #4ade80;
+}
+
+.iiif-app {
+    font-family: "Open Sans", system-ui, sans-serif;
+    font-size: 1.3rem;
+    line-height: 1.5;
+    color: var(--p-text-color);
+    background: var(--iiif-page-background);
+}
+
+.iiif-app :is(h1, h2, h3, h4, p, ul, ol, label, dl, dd) {
+    margin: 0;
+    color: inherit;
+    font-family: inherit;
+    text-shadow: none;
+}
+
+.iiif-app :is(h1, h2, h3, h4) {
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.iiif-app a {
+    color: var(--p-primary-color);
+}
+
+.iiif-app a:hover {
+    color: var(--p-primary-hover-color);
+}
+
+.iiif-app
+    :is(
+        .p-inputtext,
+        .p-select,
+        .p-select-label,
+        .p-button,
+        .p-togglebutton,
+        .p-paginator,
+        .p-datatable,
+        .p-checkbox + label,
+        .p-message-text
+    ),
+.p-select-overlay,
+.p-menu,
+.p-confirmdialog,
+.p-toast,
+.p-tooltip-text {
+    font-size: 1.3rem;
+}
+
+.iiif-app
+    :is(.p-inputtext:not(textarea), .p-select, .p-button:not(.p-button-sm)) {
+    min-block-size: var(--iiif-control-height);
+}
+
+.iiif-app :is(.p-button, .p-button-label) {
+    font-weight: 600;
+}
