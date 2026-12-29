@@ -1,0 +1,22 @@
+*.pyc
+*.log
+node_modules
+coverage/
+arches_iiif/logs
+arches_iiif/export_deliverables
+arches_iiif/cantaloupe/*
+arches_iiif/staticfiles
+arches_iiif/media/packages
+arches_iiif/media/build/
+arches_iiif/uploadedfiles/*
+arches_iiif/settings_local.py
+webpack-stats.json
+.vscode/
+*.egg-info
+.DS_STORE
+CACHE
+frontend_configuration
+
+# Packaging
+build/
+dist/
