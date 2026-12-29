@@ -118,6 +118,8 @@ arches_iiif/
 │                                    the element the Vue application mounts into
 ├── models.py, validators.py         services, images, sections, fields, versions
 ├── ordering.py                      keeps image positions contiguous
+├── sections.py                      indent, outdent and delete in the section tree
+├── manifests.py                     generates IIIF Presentation 3 manifests
 ├── api/                             REST API (Django REST framework)
 └── src/arches_iiif/
     ├── api.ts, types.ts             API client and the types it returns
@@ -127,6 +129,7 @@ arches_iiif/
 tests/                               Python tests
 docs/
 ├── api.md                           REST API reference
+├── manifests.md                     how the manifest generator maps fields and IDs
 ├── PLAN.md                          phased delivery plan
 ├── decisions/                       architecture decision records
 └── design/                          screen inventory and component map

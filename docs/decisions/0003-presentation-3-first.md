@@ -19,5 +19,5 @@ The Publish tab lists what Presentation 2 loses (for example, all languages but 
 ## Consequences
 
 - Multilingual labels and summaries work everywhere Presentation 3 is read.
-- The generator has two outputs to test; both are checked against the IIIF validator in CI.
+- The generator has two outputs to test; both are checked in CI with IIIF's own libraries: iiif-prezi3 for 3 (its models come from the validator's schema) and iiif-prezi for 2.1 (the validator's 2.1 reader). See [manifests.md](../manifests.md).
 - Some Presentation 3 features have no Presentation 2 equivalent; those losses are shown, not hidden.
