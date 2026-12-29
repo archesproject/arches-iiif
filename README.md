@@ -120,6 +120,7 @@ arches_iiif/
 ├── ordering.py                      keeps image positions contiguous
 ├── api/                             REST API (Django REST framework)
 └── src/arches_iiif/
+    ├── api.ts, types.ts             API client and the types it returns
     ├── IiifApp.vue                  application shell (router view)
     ├── routes.ts                    vue-router routes under /plugins/arches-iiif
     └── LibraryPage/                 one folder per component, with its tests
