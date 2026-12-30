@@ -7,6 +7,7 @@ import {
     fetchChecks,
     fetchVersions,
     publishService,
+    restoreVersion,
 } from "@/arches_iiif/api.ts";
 import { usePublishing } from "@/arches_iiif/ServicePage/PublishTab/composables/use-publishing.ts";
 
@@ -19,6 +20,7 @@ vi.mock("@/arches_iiif/api.ts", () => ({
     fetchChecks: vi.fn(),
     fetchVersions: vi.fn(),
     publishService: vi.fn(),
+    restoreVersion: vi.fn(),
 }));
 
 function makeVersion(number: number): PublishedVersion {
@@ -26,6 +28,7 @@ function makeVersion(number: number): PublishedVersion {
         id: `version-${number}`,
         number,
         note: "",
+        restored_from: null,
         published_by: null,
         published_at: "2026-12-30T09:30:00",
     };
@@ -132,5 +135,40 @@ describe("usePublishing after publishing", () => {
             changes: [],
         });
         expect(publishing.isLoadingChanges.value).toBe(false);
+    });
+});
+
+describe("usePublishing restore", () => {
+    it("puts the restored version first and loads the changes again", async () => {
+        vi.mocked(fetchVersions).mockResolvedValue([
+            makeVersion(2),
+            makeVersion(1),
+        ]);
+        vi.mocked(restoreVersion).mockResolvedValue(makeVersion(3));
+        const publishing = scope.run(() => usePublishing(ref("service-1")))!;
+        await flushPromises();
+        vi.mocked(fetchChanges).mockClear();
+
+        const version = await publishing.restore(1);
+        await flushPromises();
+
+        expect(vi.mocked(restoreVersion)).toHaveBeenCalledWith("service-1", 1);
+        expect(version?.number).toBe(3);
+        expect(publishing.versions.value.map((v) => v.number)).toEqual([
+            3, 2, 1,
+        ]);
+        expect(vi.mocked(fetchChanges)).toHaveBeenCalledWith("service-1");
+    });
+
+    it("says why restoring failed", async () => {
+        vi.mocked(restoreVersion).mockRejectedValue(new Error("Offline"));
+        const publishing = scope.run(() => usePublishing(ref("service-1")))!;
+        await flushPromises();
+
+        const version = await publishing.restore(1);
+
+        expect(version).toBeNull();
+        expect(publishing.error.value).toBe("Offline");
+        expect(publishing.isPublishing.value).toBe(false);
     });
 });

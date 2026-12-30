@@ -10,7 +10,6 @@ export interface LaterFeatures {
     packageExport: string;
     changeFeed: string;
     openInViewer: string;
-    versionHistory: string;
     resourceLinks: string;
     upload: string;
     manifestPreview: string;
@@ -46,9 +45,6 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         openInViewer: $gettext(
             "Opening the manifest in Mirador or Universal Viewer is coming in a later release.",
-        ),
-        versionHistory: $gettext(
-            "Viewing and restoring an earlier version is coming in a later release.",
         ),
         resourceLinks: $gettext(
             "Linking image services to resources is coming in a later release.",

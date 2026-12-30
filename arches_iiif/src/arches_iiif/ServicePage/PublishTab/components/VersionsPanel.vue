@@ -9,56 +9,65 @@ import Skeleton from "openvue/skeleton";
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
-import { formatShortDate, formatTime } from "@/arches_iiif/utils/dates.ts";
+import { usePublishWording } from "@/arches_iiif/ServicePage/PublishTab/composables/use-publish-wording.ts";
 
 import type { PublishedVersion } from "@/arches_iiif/types.ts";
 
 interface VersionRow {
-    id: string;
+    number: number;
     title: string;
     isLive: boolean;
     // When, and who published it.
     detail: string;
+    // "Restores version 1", or "".
+    origin: string;
     note: string;
 }
 
+export interface VersionEvent {
+    number: number;
+}
+
 const FEED_CHECKBOX_ID = "publish-change-feed";
+const VIEW_REQUESTED_EVENT = "view-requested" as const;
+const RESTORE_REQUESTED_EVENT = "restore-requested" as const;
 
 // The service's published versions, newest (live) first, and the change
 // feed.
 const props = defineProps<{
     versions: PublishedVersion[];
     isLoading: boolean;
+    // While a publish or restore is under way.
+    isPublishing: boolean;
 }>();
 
-const { $gettext, interpolate, current } = useGettext();
+const emit = defineEmits<{
+    (event: typeof VIEW_REQUESTED_EVENT, payload: VersionEvent): void;
+    (event: typeof RESTORE_REQUESTED_EVENT, payload: VersionEvent): void;
+}>();
+
+const { $gettext, interpolate } = useGettext();
 const laterFeatures = useLaterFeatures();
+const { versionTitle, versionDetail, versionOrigin } = usePublishWording();
 
 const rows = computed((): VersionRow[] =>
-    props.versions.map((version, index) => {
-        const when = interpolate($gettext("%{date}, %{time}"), {
-            date: formatShortDate(version.published_at, current, {
-                today: $gettext("Today"),
-                yesterday: $gettext("Yesterday"),
-            }),
-            time: formatTime(version.published_at, current),
-        });
-        return {
-            id: version.id,
-            title: interpolate($gettext("Version %{number}"), {
-                number: version.number,
-            }),
-            isLive: index === 0,
-            detail: version.published_by
-                ? interpolate($gettext("%{when} · %{name}"), {
-                      when,
-                      name: version.published_by,
-                  })
-                : when,
-            note: version.note,
-        };
-    }),
+    props.versions.map((version, index) => ({
+        number: version.number,
+        title: versionTitle(version),
+        isLive: index === 0,
+        detail: versionDetail(version),
+        origin: versionOrigin(version),
+        note: version.note,
+    })),
 );
+
+function viewLabel(row: VersionRow): string {
+    return interpolate($gettext("View %{version}"), { version: row.title });
+}
+
+function restoreLabel(row: VersionRow): string {
+    return interpolate($gettext("Restore %{version}"), { version: row.title });
+}
 </script>
 
 <template>
@@ -80,7 +89,7 @@ const rows = computed((): VersionRow[] =>
         >
             <li
                 v-for="row in rows"
-                :key="row.id"
+                :key="row.number"
                 class="version"
             >
                 <span class="version-text">
@@ -95,27 +104,36 @@ const rows = computed((): VersionRow[] =>
                     </strong>
                     <span class="muted">{{ row.detail }}</span>
                     <span
+                        v-if="row.origin"
+                        class="muted"
+                    >
+                        {{ row.origin }}
+                    </span>
+                    <span
                         v-if="row.note"
                         class="version-note"
                     >
                         {{ row.note }}
                     </span>
                 </span>
-                <LaterFeature :message="laterFeatures.versionHistory">
-                    <Button
-                        size="small"
-                        variant="link"
-                        :label="$gettext('View')"
-                        :disabled="true"
-                    />
-                    <Button
-                        v-if="!row.isLive"
-                        size="small"
-                        variant="link"
-                        :label="$gettext('Restore')"
-                        :disabled="true"
-                    />
-                </LaterFeature>
+                <Button
+                    size="small"
+                    variant="link"
+                    :label="$gettext('View')"
+                    :aria-label="viewLabel(row)"
+                    @click="emit(VIEW_REQUESTED_EVENT, { number: row.number })"
+                />
+                <Button
+                    v-if="!row.isLive"
+                    size="small"
+                    variant="link"
+                    :label="$gettext('Restore')"
+                    :aria-label="restoreLabel(row)"
+                    :disabled="props.isPublishing"
+                    @click="
+                        emit(RESTORE_REQUESTED_EVENT, { number: row.number })
+                    "
+                />
             </li>
         </ol>
 

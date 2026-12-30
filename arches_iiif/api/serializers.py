@@ -104,7 +104,14 @@ class PublishedVersionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PublishedVersion
-        fields = ["id", "number", "note", "published_by", "published_at"]
+        fields = [
+            "id",
+            "number",
+            "note",
+            "restored_from",
+            "published_by",
+            "published_at",
+        ]
         read_only_fields = fields
 
     def get_published_by(self, version):
@@ -112,6 +119,15 @@ class PublishedVersionSerializer(serializers.ModelSerializer):
         if user is None:
             return None
         return user.get_full_name() or user.get_username()
+
+
+class PublishedVersionDetailSerializer(PublishedVersionSerializer):
+    class Meta(PublishedVersionSerializer.Meta):
+        fields = PublishedVersionSerializer.Meta.fields + [
+            "manifest_v3",
+            "manifest_v2",
+        ]
+        read_only_fields = fields
 
 
 class ServiceImageSerializer(ModelCleanMixin, serializers.ModelSerializer):

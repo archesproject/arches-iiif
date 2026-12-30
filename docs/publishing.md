@@ -8,7 +8,7 @@ Edits in the tabs change a service's tables straight away, but viewers don't see
 
 1. Refuses a service with a problem (`NotPublishable`; the API answers `409`): no images, since a IIIF manifest needs at least one canvas, or no title. See [Checks](#checks).
 2. Builds both manifests under the service's public root (see [manifests.md](manifests.md)).
-3. Saves them as a new `PublishedVersion`, numbered one more than the last, with who published it, when, and an optional note.
+3. Saves them as a new `PublishedVersion`, numbered one more than the last, with who published it, when, and an optional note. Restoring a version (below) adds a version the same way.
 4. Writes core's copy (below).
 
 Publishing doesn't change the service's `updated_at`, so it doesn't move the service in the library's order.
@@ -65,6 +65,14 @@ Only problems stop publishing, and `publish()` checks them again itself. Images 
 
 Before the first publish there is nothing to compare, and `changes` is `null`.
 
-## Not yet
+## Viewing and restoring a version
 
-Viewing and restoring an older version come in 5d ([PLAN.md](PLAN.md)). Restoring will publish an older version's manifests again as a new version.
+Every version keeps both manifests as they were published. `GET services/<id>/versions/<number>` returns them, with what restoring that version would change for viewers: `checks.compare()` from the live version's Presentation 3 manifest to this one's, in the codes above (`null` for the live version itself).
+
+`restore(service, number, user, note="")` publishes an older version again. In one transaction, with the service row locked, it:
+
+1. Refuses the live version (`NotPublishable`; the API answers `409`). A version that doesn't exist is a `404`.
+2. Saves a new `PublishedVersion`, numbered one more than the last, with that version's manifests unchanged and `restored_from` set to its number. Nothing is rebuilt, so the manifests are exactly what viewers saw before, and the checks don't run again.
+3. Writes core's copy from that version's 2.1 manifest.
+
+The service's tables aren't touched. Edits made since the restored version stay in the tabs and show as changes waiting, so publishing again brings them back. The list of versions keeps every version, including the one that was live before the restore.

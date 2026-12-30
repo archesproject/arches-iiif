@@ -20,6 +20,7 @@ import type {
     PublishChanges,
     PublishCheck,
     PublishedVersion,
+    PublishedVersionDetail,
     Service,
     ServiceChanges,
     ServiceImage,
@@ -48,6 +49,8 @@ const URL_NAMES = {
     fieldValues: "arches_iiif:api_service_field_values",
     publish: "arches_iiif:api_service_publish",
     versions: "arches_iiif:api_service_versions",
+    version: "arches_iiif:api_service_version",
+    restore: "arches_iiif:api_service_version_restore",
     checks: "arches_iiif:api_service_checks",
     changes: "arches_iiif:api_service_changes",
 } as const;
@@ -510,5 +513,28 @@ export async function fetchChecks(serviceId: string): Promise<PublishCheck[]> {
 export function fetchChanges(serviceId: string): Promise<PublishChanges> {
     return request(
         generateArchesURL(URL_NAMES.changes, { service_id: serviceId }),
+    );
+}
+
+// One version, with its manifests and what restoring it would change.
+export function fetchVersion(
+    serviceId: string,
+    number: number,
+): Promise<PublishedVersionDetail> {
+    return request(
+        generateArchesURL(URL_NAMES.version, { service_id: serviceId, number }),
+    );
+}
+
+// Publishes an older version's manifests again, as the next version. The
+// service's edits stay as they are.
+export function restoreVersion(
+    serviceId: string,
+    number: number,
+): Promise<PublishedVersion> {
+    return request(
+        generateArchesURL(URL_NAMES.restore, { service_id: serviceId, number }),
+        "POST",
+        { note: "" },
     );
 }
