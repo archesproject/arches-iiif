@@ -12,7 +12,12 @@ import { routes } from "@/arches_iiif/routes.ts";
 import type { Component } from "vue";
 import type { Router } from "vue-router";
 
-import type { Service } from "@/arches_iiif/types.ts";
+import type {
+    Page,
+    Section,
+    Service,
+    ServiceImage,
+} from "@/arches_iiif/types.ts";
 
 export function makeRouter(): Router {
     return createRouter({ history: createMemoryHistory(), routes });
@@ -77,4 +82,67 @@ export function makeService(overrides: Partial<Service> = {}): Service {
         updated_at: "2026-12-19T10:00:00Z",
         ...overrides,
     };
+}
+
+export function makeImage(
+    position: number,
+    overrides: Partial<ServiceImage> = {},
+): ServiceImage {
+    return {
+        id: `image-${position}`,
+        position,
+        label: { en: [`Page ${position}`] },
+        summary: { en: ["A page"] },
+        rights: "http://creativecommons.org/licenses/by/4.0/",
+        required_statement: null,
+        nav_date: "1921-01-01T00:00:00Z",
+        behavior: [],
+        canvas_id: `canvas-${position}`,
+        image_service_url: `http://localhost:8182/iiif/3/page-${position}.jpg`,
+        image_server: null,
+        file_name: `page-${position}.jpg`,
+        width: 2000,
+        height: 1500,
+        created_at: "2026-12-01T10:00:00Z",
+        updated_at: "2026-12-01T10:00:00Z",
+        ...overrides,
+    };
+}
+
+export function makeImages(count: number): ServiceImage[] {
+    return Array.from({ length: count }, (_, index) => makeImage(index + 1));
+}
+
+export function makeSection(
+    id: string,
+    firstPosition: number,
+    lastPosition: number,
+    overrides: Partial<Section> = {},
+): Section {
+    return {
+        id,
+        parent: null,
+        first_image: `image-${firstPosition}`,
+        last_image: `image-${lastPosition}`,
+        first_position: firstPosition,
+        last_position: lastPosition,
+        range_id: `range-${id}`,
+        linked_resource: null,
+        label: { en: [id] },
+        summary: {},
+        rights: "",
+        required_statement: null,
+        nav_date: null,
+        behavior: [],
+        created_at: "2026-12-01T10:00:00Z",
+        updated_at: "2026-12-01T10:00:00Z",
+        ...overrides,
+    };
+}
+
+export function pageOf<Item>(
+    results: Item[],
+    count = results.length,
+): Page<Item> {
+    return { count, next: null, previous: null, results };
 }

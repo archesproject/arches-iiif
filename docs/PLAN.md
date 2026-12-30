@@ -31,11 +31,13 @@ One PR, no features.
 | 5 | Publish tab: checks, versions, manifest URLs, copy to core's table for annotations (and store its hash, so a re-import doesn't see it as changed) | Svc*Publish |
 | 6 | Image servers page, first-run setup, partner services (link or copy) | Srv*, First*, Remote* |
 
-Phase 2 is four stacked PRs:
+Phase 2 is a stack of PRs:
 
 1. App bar, library page (gallery or list, search, paging, delete, the first-visit "Get started" panel) and the New image service form, in the boards' palette (ADR 0006). Controls that later phases switch on are shown disabled.
 2. Service header: back link, service switcher, status, previous/next service, tabs (each tab a route; tabs for later phases shown disabled).
-3. Images tab with its size bands.
+3. Images tab, in two PRs:
+   - 3a: the grid in its size bands, selection, paging (61+ images), search, Section and Missing filters, drag to reorder, Move to… and Remove. Every image record is loaded once and filtered in the browser.
+   - 3b: the side panel: metadata coverage, editing one image, bulk edit.
 4. Uploading images (an upload endpoint, and the Add images dialog).
 
 Each screen is split into small components per the style guide. Screens match the boards' layout, sizes and palette; each PR that builds one shows screenshots beside the boards it follows. The design boards are a visual specification, not code to port; [docs/design](design/README.md) maps boards to components.

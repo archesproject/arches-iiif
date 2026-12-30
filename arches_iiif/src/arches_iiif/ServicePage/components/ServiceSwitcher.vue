@@ -89,7 +89,7 @@ function imageCountLabel(service: Service): string {
             @show="isOpen = true"
             @hide="isOpen = false"
         >
-            <div class="panel">
+            <div class="switcher-body">
                 <InputText
                     v-model="query"
                     type="search"
@@ -191,7 +191,7 @@ function imageCountLabel(service: Service): string {
     font-size: 1.2rem;
 }
 
-.service-switcher-panel .panel {
+.service-switcher-panel .switcher-body {
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
@@ -199,7 +199,7 @@ function imageCountLabel(service: Service): string {
     max-inline-size: 100%;
 }
 
-.service-switcher-panel .panel .p-inputtext {
+.service-switcher-panel .switcher-body .p-inputtext {
     margin-block-end: 0.6rem;
 }
 

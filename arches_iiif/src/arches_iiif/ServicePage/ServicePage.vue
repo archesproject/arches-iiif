@@ -24,8 +24,9 @@ const { $gettext, current } = useGettext();
 
 const service = ref<Service | null>(null);
 const error = ref<string | null>(null);
+const reloads = ref(0);
 
-provideService(service);
+provideService({ service, reload });
 
 const title = computed((): string =>
     service.value
@@ -37,6 +38,7 @@ const title = computed((): string =>
 watchEffect(async () => {
     // The previous service stays on screen until the next one arrives, so
     // stepping between services doesn't flash an empty header.
+    void reloads.value;
     const serviceId = props.serviceId;
     error.value = null;
     try {
@@ -59,6 +61,10 @@ watchEffect(async () => {
                   : String(caught);
     }
 });
+
+function reload(): void {
+    reloads.value += 1;
+}
 </script>
 
 <template>
@@ -83,7 +89,7 @@ watchEffect(async () => {
                 height="2.2rem"
             />
         </div>
-        <main class="tab-content">
+        <main class="tab-body">
             <Message
                 v-if="error"
                 severity="error"
@@ -116,7 +122,7 @@ watchEffect(async () => {
     text-decoration: none;
 }
 
-.service-page .tab-content {
+.service-page .tab-body {
     display: flex;
     flex: 1;
     flex-direction: column;

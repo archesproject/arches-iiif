@@ -1,16 +1,26 @@
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+
+import IiifApp from "@/arches_iiif/IiifApp.vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     ApiError,
+    deleteServiceImage,
+    fetchFieldValues,
+    fetchImageServers,
+    fetchFields,
+    fetchSections,
     fetchService,
+    fetchServiceImages,
     fetchServiceNeighbours,
     fetchServices,
 } from "@/arches_iiif/api.ts";
 import {
     RouterViewHost,
+    makeImages,
     makeService,
     mountPage,
+    pageOf,
 } from "@/arches_iiif/test-utils.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
@@ -18,6 +28,12 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchService: vi.fn(),
     fetchServiceNeighbours: vi.fn(),
     fetchServices: vi.fn(),
+    fetchServiceImages: vi.fn(),
+    fetchImageServers: vi.fn(),
+    deleteServiceImage: vi.fn(),
+    fetchFields: vi.fn(),
+    fetchFieldValues: vi.fn(),
+    fetchSections: vi.fn(),
 }));
 
 const fetchServiceMock = vi.mocked(fetchService);
@@ -50,6 +66,12 @@ beforeEach(() => {
         previous: null,
         results: [],
     });
+    vi.mocked(fetchServiceImages).mockResolvedValue(pageOf(makeImages(2)));
+    vi.mocked(fetchFields).mockResolvedValue([]);
+    vi.mocked(fetchFieldValues).mockResolvedValue(pageOf([]));
+    vi.mocked(fetchSections).mockResolvedValue([]);
+    vi.mocked(fetchImageServers).mockResolvedValue([]);
+    vi.mocked(deleteServiceImage).mockResolvedValue(undefined);
 });
 
 describe("ServicePage", () => {
@@ -69,8 +91,12 @@ describe("ServicePage", () => {
         expect(images.attributes("href")).toBe(
             "/plugins/arches-iiif/services/service-1/images",
         );
+        expect(vi.mocked(fetchServiceImages)).toHaveBeenCalledWith(
+            "service-1",
+            { limit: 500, offset: 0 },
+        );
         expect(wrapper.find(".images-tab .results-bar").text()).toContain(
-            "1 image",
+            "2 of 2 images",
         );
     });
 
@@ -103,6 +129,31 @@ describe("ServicePage", () => {
             ),
         ).toBe(true);
         expect(wrapper.find(".service-header .status").text()).toBe("Draft");
+    });
+
+    it("loads the service again when a tab removes images", async () => {
+        fetchServiceMock.mockResolvedValueOnce(makeService({ image_count: 2 }));
+        fetchServiceMock.mockResolvedValueOnce(makeService({ image_count: 1 }));
+        const { wrapper } = await mountPage(IiifApp, {
+            path: "/plugins/arches-iiif/services/service-1/images",
+        });
+        await flushPromises();
+
+        await wrapper.find(".image-card .select").setValue(true);
+        await wrapper
+            .findAll(".results-bar button")
+            .find((button) => button.text() === "Remove")!
+            .trigger("click");
+        await flushPromises();
+        document.body
+            .querySelector<HTMLButtonElement>(".p-confirmdialog-accept-button")!
+            .click();
+        await flushPromises();
+
+        expect(fetchServiceMock).toHaveBeenCalledTimes(2);
+        expect(wrapper.find(".service-tabs .tab.active").text()).toBe(
+            "Images1",
+        );
     });
 
     it("leaves out the Sections count when there are none", async () => {

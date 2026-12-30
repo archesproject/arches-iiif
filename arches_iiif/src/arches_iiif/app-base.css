@@ -17,6 +17,7 @@
     --iiif-live-color: #15803d;
     --iiif-overlay-badge-background: rgba(15, 23, 42, 0.78);
     --iiif-overlay-badge-color: #ffffff;
+    --iiif-overlay-light-background: rgba(255, 255, 255, 0.85);
     --iiif-control-height: 3.4rem;
 }
 
@@ -26,6 +27,7 @@
     --iiif-subdued-title: #cbd5e1;
     --iiif-live-background: #052e16;
     --iiif-live-color: #4ade80;
+    --iiif-overlay-light-background: rgba(15, 23, 42, 0.85);
 }
 
 .iiif-app {
@@ -73,6 +75,8 @@
 .p-popover .p-inputtext,
 .p-menu,
 .p-confirmdialog,
+.p-dialog,
+.p-dialog .p-inputtext,
 .p-toast,
 .p-tooltip-text {
     font-size: 1.3rem;
@@ -84,8 +88,18 @@
 }
 
 /* Overlays are attached to the body, outside .iiif-app. */
-.p-popover .p-inputtext {
+:is(.p-popover, .p-dialog) :is(.p-inputtext, .p-button) {
     min-block-size: 3.4rem;
+}
+
+:is(.p-popover, .p-dialog) :is(.p-button, .p-button-label) {
+    font-size: 1.3rem;
+    font-weight: 600;
+}
+
+.p-dialog .p-dialog-title {
+    font-size: 1.7rem;
+    font-weight: 700;
 }
 
 .iiif-app :is(.p-button, .p-button-label) {

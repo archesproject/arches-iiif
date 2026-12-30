@@ -4,17 +4,25 @@ import type { InjectionKey, Ref } from "vue";
 
 import type { Service } from "@/arches_iiif/types.ts";
 
-// The open service, shared by the service page with its tabs. Null while it
-// loads or if it failed to load.
-const SERVICE_KEY: InjectionKey<Ref<Service | null>> = Symbol(
-    "arches-iiif.service",
-);
+export interface ServiceContext {
+    // The open service. Null while it loads or if it failed to load.
+    service: Ref<Service | null>;
+    // Loads the service again, after a tab changes its images or sections.
+    reload: () => void;
+}
 
-export function provideService(service: Ref<Service | null>): void {
-    provide(SERVICE_KEY, service);
+const SERVICE_KEY: InjectionKey<ServiceContext> = Symbol("arches-iiif.service");
+
+// Called by the service page, which owns the service.
+export function provideService(context: ServiceContext): void {
+    provide(SERVICE_KEY, context);
 }
 
 // A tab mounted outside a service page (in a test) sees no service.
-export function useService(): Ref<Service | null> {
-    return inject(SERVICE_KEY, () => ref(null), true);
+export function useService(): ServiceContext {
+    return inject(
+        SERVICE_KEY,
+        () => ({ service: ref(null), reload: () => {} }),
+        true,
+    );
 }

@@ -13,6 +13,7 @@ export interface LaterFeatures {
     detailsTab: string;
     manifestPreview: string;
     saving: string;
+    contentState: string;
 }
 
 export function useLaterFeatures(): LaterFeatures {
@@ -36,6 +37,9 @@ export function useLaterFeatures(): LaterFeatures {
         detailsTab: $gettext("The Details tab is coming in a later release."),
         manifestPreview: $gettext(
             "Previewing the manifest is coming in a later release.",
+        ),
+        contentState: $gettext(
+            "Opening images in another IIIF viewer comes with publishing, in a later release.",
         ),
         saving: $gettext(
             "Saving comes with the tabs that edit a service, in a later release.",
