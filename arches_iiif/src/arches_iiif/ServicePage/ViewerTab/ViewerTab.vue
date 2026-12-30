@@ -64,7 +64,7 @@ const props = defineProps<{
 const { $gettext, interpolate, current } = useGettext();
 const route = useRoute();
 const router = useRouter();
-const { service, filters } = useService();
+const { service, filters, isReadOnly } = useService();
 const {
     images,
     imageFields,
@@ -127,8 +127,10 @@ const pagesCaption = computed((): string =>
     shownPages.value.map((image) => imageName(image)).join(PAGE_JOINER),
 );
 
+// Not for a partner's service, whose sections the Sections tab lists.
 const hasContents = computed(
-    (): boolean => isLarge.value && sections.value.length > 0,
+    (): boolean =>
+        isLarge.value && sections.value.length > 0 && !isReadOnly.value,
 );
 
 const filteredImages = computed(() =>
@@ -591,7 +593,7 @@ function followFullScreen(): void {
             :rail-marked="isCurrentIncomplete"
         >
             <FixImagePanel
-                v-if="isLarge"
+                v-if="isLarge && !isReadOnly"
                 :key="currentImage.id"
                 :service-id="props.serviceId"
                 :image="currentImage"
@@ -629,6 +631,7 @@ function followFullScreen(): void {
                     :other-fields="otherFields"
                     :values="fieldValues.get(currentImage.id)"
                     :shows-page-mode="isPagedService(service)"
+                    :read-only="isReadOnly"
                     @image-saved="applyImage($event.image)"
                     @field-value-saved="
                         applyFieldValue(

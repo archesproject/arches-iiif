@@ -37,6 +37,8 @@ const props = defineProps<{
     // Why the last change wasn't saved.
     error: string;
     isSaving: boolean;
+    // A partner's section: shown, not edited.
+    readOnly: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -100,6 +102,7 @@ function saveRange(): void {
                     :id="`section-label-${props.sectionId}`"
                     v-model="labelText"
                     :disabled="props.isSaving"
+                    :readonly="props.readOnly"
                     @change="saveLabel"
                 />
             </PanelField>
@@ -114,6 +117,7 @@ function saveRange(): void {
                     :max="props.imageCount"
                     :use-grouping="false"
                     :disabled="props.isSaving"
+                    :readonly="props.readOnly"
                     @blur="saveRange"
                     @keydown.enter="saveRange"
                 />
@@ -129,6 +133,7 @@ function saveRange(): void {
                     :max="props.imageCount"
                     :use-grouping="false"
                     :disabled="props.isSaving"
+                    :readonly="props.readOnly"
                     @blur="saveRange"
                     @keydown.enter="saveRange"
                 />

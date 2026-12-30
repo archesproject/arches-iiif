@@ -49,6 +49,7 @@ A linked service's page says so:
 - The header has "Partner · read only" in place of the publishing status, and **Partner's manifest** (opens it) and **Make a copy** in place of Save.
 - A note on every tab says who hosts it (the owner of its images' partner server, linking to that server), that changes are made by the partner, and when it was last checked.
 - **Source** takes Publish's place: the partner's manifest, its format and rights, **Check now** and what it found, and **Make an editable copy**, which asks first and then opens the copy's Details tab. A link to Publish goes to Source, and back once it is a copy.
+- Every other tab shows the service without its editing controls. Images can be browsed, filtered and selected, but not added, reordered, moved, removed or edited together, and an image's fields are read only. The Viewer shows the read-only image panel. Sections can be opened and their images viewed, but not changed; a note offers **Make an editable copy**. Details shows every field read only.
 
 ## Fetching safely
 
@@ -61,4 +62,4 @@ Manifests and partner servers' `info.json` are fetched by [`arches_iiif/fetching
 
 ## Not yet
 
-Making every tab read only for a linked service (6g) comes next. Until then its tabs look editable, but saving a change is refused. Checking linked services daily and updating them automatically, and partner logins, come later ([PLAN.md](PLAN.md)).
+Checking linked services daily and updating them automatically, and partner logins, come later ([PLAN.md](PLAN.md)).

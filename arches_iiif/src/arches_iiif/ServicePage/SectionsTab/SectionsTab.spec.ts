@@ -61,6 +61,8 @@ const SECTIONS_PATH = "/plugins/arches-iiif/services/service-1/sections";
 const fetchSectionsMock = vi.mocked(fetchSections);
 const hostService = ref<Service | null>(null);
 const hostFilters = reactive(noFilters());
+// True for a service linked to a partner's manifest.
+const hostReadOnly = ref(false);
 const reloadService = vi.fn();
 
 // Vol. 1 (1–40) and Vol. 2 (41–80), with the Index (71–80) inside Vol. 2.
@@ -137,6 +139,7 @@ const Host = defineComponent({
             applyService: () => {},
             reload: reloadService,
             filters: hostFilters,
+            isReadOnly: hostReadOnly,
         });
         return () => [h(SectionsTab, { serviceId: "service-1" }), h(Toast)];
     },
@@ -148,6 +151,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     hostService.value = makeService();
     Object.assign(hostFilters, noFilters());
+    hostReadOnly.value = false;
     vi.mocked(fetchFields).mockResolvedValue([]);
     vi.mocked(fetchFieldValues).mockResolvedValue(pageOf([]));
     fetchSectionsMock.mockResolvedValue([]);
@@ -1443,5 +1447,81 @@ describe("SectionsTab", () => {
         expect(router.currentRoute.value.name).toBe("service-images");
         expect(hostFilters.outsideSections).toBe(true);
         expect(hostFilters.sectionId).toBeNull();
+    });
+});
+
+describe("SectionsTab for a partner's service", () => {
+    const DATES = makeSectionField("dates", "Dates");
+
+    beforeEach(() => {
+        hostReadOnly.value = true;
+    });
+
+    async function mountOpen() {
+        vi.mocked(fetchFields).mockResolvedValue([DATES]);
+        vi.mocked(fetchFieldValues).mockResolvedValue(
+            pageOf([makeSectionValue("dates", "vol-1", "1921–1930")]),
+        );
+        const mounted = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+        await open(mounted.wrapper, "Vol. 1");
+        return mounted;
+    }
+
+    it("says the sections are the partner's, and offers an editable copy", async () => {
+        const { wrapper, router } = await mountOpen();
+
+        expect(wrapper.find(".title-line button").exists()).toBe(false);
+        expect(wrapper.find(".outline-toolbar").exists()).toBe(false);
+        const note = wrapper.find(".read-only-note");
+        expect(note.attributes("role")).toBe("note");
+        expect(note.find("span").text()).toBe(
+            "These sections come from the partner’s manifest, so they are read only here. They change when the partner changes them.",
+        );
+
+        await note.find("a").trigger("click");
+        await flushPromises();
+
+        expect(router.currentRoute.value.name).toBe("service-source");
+    });
+
+    it("shows an open section read only", async () => {
+        const { wrapper } = await mountOpen();
+
+        expect(
+            wrapper.find("#section-label-vol-1").attributes("readonly"),
+        ).toBeDefined();
+        expect(
+            wrapper.find("#section-first-vol-1").attributes("readonly"),
+        ).toBeDefined();
+        const fields = wrapper.find(".section-fields");
+        expect(fields.find(".field-row input").attributes("readonly")).toBe("");
+        expect(fields.find(".remove-field").exists()).toBe(false);
+        expect(fields.find(".add-field").exists()).toBe(false);
+    });
+
+    it("opens a picked image in the Viewer, instead of moving an edge", async () => {
+        const { wrapper, router } = await mountOpen();
+
+        await wrapper.findAll(".image-tile")[2].trigger("click");
+
+        expect(wrapper.find(".edge-moves").exists()).toBe(false);
+        const picked = wrapper.find(".picked-view");
+        expect(picked.find("span").text()).toBe("#3 Page 3.");
+
+        await picked.find("button").trigger("click");
+        await flushPromises();
+
+        expect(router.currentRoute.value.name).toBe("service-viewer");
+        expect(router.currentRoute.value.query).toEqual({ image: "3" });
+    });
+
+    it("says when the partner's manifest has no sections", async () => {
+        const { wrapper } = await mountTab(makeImages(20));
+
+        expect(wrapper.find(".empty .muted").text()).toBe(
+            "The partner’s manifest has no sections. They show here if the partner adds them.",
+        );
+        expect(wrapper.find(".empty button").exists()).toBe(false);
+        expect(wrapper.find(".read-only-note").exists()).toBe(false);
     });
 });

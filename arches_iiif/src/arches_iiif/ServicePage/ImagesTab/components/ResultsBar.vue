@@ -20,6 +20,8 @@ const props = defineProps<{
     // What the images are filtered by, or empty when they aren't.
     filterLabel: string;
     hint: string;
+    // False for a partner's service: no adding, moving or removing.
+    canEdit: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -83,6 +85,7 @@ const selectionText = computed((): string =>
         </button>
         <span class="hint">{{ props.hint }}</span>
         <Button
+            v-if="props.canEdit"
             size="small"
             variant="outlined"
             icon="pi pi-plus"
@@ -97,21 +100,23 @@ const selectionText = computed((): string =>
                 :disabled="true"
             />
         </LaterFeature>
-        <Button
-            size="small"
-            variant="outlined"
-            :label="$gettext('Move to…')"
-            :disabled="props.selectedCount === 0"
-            @click="emit(MOVE_REQUESTED_EVENT)"
-        />
-        <Button
-            size="small"
-            variant="outlined"
-            severity="danger"
-            :label="$gettext('Remove')"
-            :disabled="props.selectedCount === 0"
-            @click="emit(REMOVE_REQUESTED_EVENT)"
-        />
+        <template v-if="props.canEdit">
+            <Button
+                size="small"
+                variant="outlined"
+                :label="$gettext('Move to…')"
+                :disabled="props.selectedCount === 0"
+                @click="emit(MOVE_REQUESTED_EVENT)"
+            />
+            <Button
+                size="small"
+                variant="outlined"
+                severity="danger"
+                :label="$gettext('Remove')"
+                :disabled="props.selectedCount === 0"
+                @click="emit(REMOVE_REQUESTED_EVENT)"
+            />
+        </template>
     </div>
 </template>
 

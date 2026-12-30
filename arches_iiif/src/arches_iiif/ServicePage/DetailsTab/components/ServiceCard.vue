@@ -54,6 +54,8 @@ const props = defineProps<{
     provider: Record<string, unknown>[] | null;
     // Messages for fields the server refused, by API field name.
     errors: Record<string, string>;
+    // A partner's service: its fields show but can't be changed.
+    readOnly: boolean;
 }>();
 
 const draft = defineModel<ServiceDraft>("draft", { required: true });
@@ -100,6 +102,12 @@ const coverNote = computed((): string => {
     if (!cover.value) {
         return $gettext("The first image, once the service has images.");
     }
+    if (props.readOnly) {
+        return interpolate(
+            $gettext("Image %{position} · from the partner’s manifest"),
+            { position: cover.value.position },
+        );
+    }
     return props.coverImageId
         ? interpolate(
               $gettext(
@@ -111,6 +119,12 @@ const coverNote = computed((): string => {
               "The first image, until you pick one with “Use as cover image” in the Viewer",
           );
 });
+
+const noProviderText = computed((): string =>
+    props.readOnly
+        ? $gettext("The partner’s manifest names no provider.")
+        : $gettext("Not set. Viewers show who provides the images when it is."),
+);
 
 const providerShown = computed((): ProviderShown | null => {
     const agent = props.provider?.[0];
@@ -197,6 +211,7 @@ function set<Key extends keyof ServiceDraft>(
                     :model-value="draft.title"
                     :invalid="Boolean(props.errors.label)"
                     :aria-describedby="errorId('label')"
+                    :readonly="props.readOnly"
                     @update:model-value="set('title', $event ?? '')"
                 />
             </PanelField>
@@ -214,6 +229,7 @@ function set<Key extends keyof ServiceDraft>(
                     :options="serverOptions"
                     :model-value="draft.imageServer"
                     :placeholder="$gettext('Not set')"
+                    :disabled="props.readOnly"
                     @update:model-value="set('imageServer', $event)"
                 />
             </PanelField>
@@ -267,6 +283,7 @@ function set<Key extends keyof ServiceDraft>(
                     rows="2"
                     :model-value="draft.summary"
                     :aria-describedby="errorId('summary')"
+                    :readonly="props.readOnly"
                     @update:model-value="set('summary', $event ?? '')"
                 />
             </PanelField>
@@ -284,6 +301,7 @@ function set<Key extends keyof ServiceDraft>(
                     :options="rightsOptions(draft.rights)"
                     :model-value="draft.rights"
                     :placeholder="$gettext('Not set')"
+                    :disabled="props.readOnly"
                     @update:model-value="set('rights', $event ?? '')"
                 />
             </PanelField>
@@ -301,6 +319,7 @@ function set<Key extends keyof ServiceDraft>(
                         :model-value="draft.statementLabel"
                         :placeholder="$gettext('Attribution')"
                         :aria-describedby="errorId('required_statement')"
+                        :readonly="props.readOnly"
                         @update:model-value="
                             set('statementLabel', $event ?? '')
                         "
@@ -309,6 +328,7 @@ function set<Key extends keyof ServiceDraft>(
                         :model-value="draft.statementValue"
                         :placeholder="$gettext('Courtesy of…')"
                         :aria-label="$gettext('Required statement text')"
+                        :readonly="props.readOnly"
                         @update:model-value="
                             set('statementValue', $event ?? '')
                         "
@@ -327,6 +347,7 @@ function set<Key extends keyof ServiceDraft>(
                     option-value="value"
                     :options="layoutOptions"
                     :model-value="draft.layout"
+                    :disabled="props.readOnly"
                     @update:model-value="set('layout', $event)"
                 />
             </PanelField>
@@ -342,6 +363,7 @@ function set<Key extends keyof ServiceDraft>(
                     option-value="value"
                     :options="directionOptions"
                     :model-value="draft.direction"
+                    :disabled="props.readOnly"
                     @update:model-value="set('direction', $event)"
                 />
             </PanelField>
@@ -381,6 +403,7 @@ function set<Key extends keyof ServiceDraft>(
                     :filter="props.images.length > 12"
                     :options="startOptions"
                     :model-value="draft.startImage ?? FIRST_IMAGE"
+                    :disabled="props.readOnly"
                     @update:model-value="
                         set(
                             'startImage',
@@ -409,13 +432,18 @@ function set<Key extends keyof ServiceDraft>(
                         v-else
                         class="provider-text muted"
                     >
-                        {{
-                            $gettext(
-                                "Not set. Viewers show who provides the images when it is.",
-                            )
-                        }}
+                        {{ noProviderText }}
                     </span>
-                    <LaterFeature :message="laterFeatures.provider">
+                    <span
+                        v-if="props.readOnly && providerShown"
+                        class="provider-note muted"
+                    >
+                        {{ $gettext("From the partner’s manifest.") }}
+                    </span>
+                    <LaterFeature
+                        v-else-if="!props.readOnly"
+                        :message="laterFeatures.provider"
+                    >
                         <Button
                             size="small"
                             variant="outlined"

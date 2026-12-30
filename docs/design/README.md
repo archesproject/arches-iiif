@@ -70,7 +70,7 @@ The Images and Viewer tabs change with the number of images in a service.
 | FirstLibrary, FirstLibraryEditor, FirstServers, FirstNew | 6 | `GetStarted`, `SuggestedServerCard` and the first-run cards in `ImageServersPage`, the missing-server notice in `NewServicePage`, `use-server-setup.ts` (6c) |
 | MainImport | 6 | `PartnerServiceDialog` (shared by the library and the New service form), `use-partner-checks.ts`, the Source filter in `LibraryFilters` (6e) |
 | RemoteSource, the Remote* header and note | 6 | `SourceTab`, `PartnerManifestCard`, `UpToDateCard`, `MakeCopyCard`, `PartnerNote`, `use-source-wording.ts`, `LinkedResourcesCard` (moved up from the Publish tab, shared) (6f) |
-| RemoteImages, RemoteViewer, RemoteSections, RemoteDetails | 6 | each tab read only (6g) |
+| RemoteImages, RemoteViewer, RemoteSections, RemoteDetails | 6 | each tab read only: `SelectionPanel`, and a `readOnly` prop on `ImageEditPanel`, `ImageFieldsForm`, `SectionEditor`, `SectionImages`, `SectionFields`, `ServiceCard`, `OtherFieldsCard`, `SectionsLinkCard` and `ManifestPanel` (6g) |
 
 Component names are a starting point; each PR may adjust them. Pieces both the Images and Viewer tabs use (`ImageEditPanel`, `SidePanel`, `ImageHeading`, `EditingLanguage`, `useServiceImages`, `useImageDraft`, `useMetadataFields`, the image filters and the size bands) live in `ServicePage/` rather than in either tab.
 
@@ -150,3 +150,12 @@ A linked service's page (6f) follows the Remote* boards' header and note, and Re
 - In place of the board's list of the partner's past changes, the card shows what this visit's Check now found: Arches keeps no history.
 - Make an editable copy leaves out "Linked resources can stay on the partner's version": links to resources come later.
 - After making a copy, its Details tab opens.
+
+Its tabs (6g) follow RemoteImages, RemoteViewer, RemoteSections and RemoteDetails: no adding, reordering, moving, removing or bulk edit; fields shown read only, and selects disabled; no Fix panel or Contents in the Viewer; no outline toolbar or section editing, with the note and **Make an editable copy**. Differences from the boards:
+
+- With no images selected, the coverage panel says "Select an image to see its fields." rather than "to edit it".
+- A picked image in a section's images reads "#3 Page 3. Open it in the Viewer", as on the board; the line above the images still says "so you can move its edges", also as on the board.
+- With no sections, the Sections tab says the partner's manifest has none, with no buttons.
+- The Details provider says "From the partner's manifest." only when the manifest names one; otherwise "The partner's manifest names no provider." The cover image says it comes from the partner's manifest.
+- The Details manifest panel says the fields are as they are in the partner's manifest. The board's per-section "as it is in the partner's manifest" intro belongs to a Sections panel this app doesn't have.
+- A link that asks the Images tab to add images (`?add=1`) is ignored.

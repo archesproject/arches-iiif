@@ -53,6 +53,8 @@ const props = defineProps<{
     filledCounts: Record<string, number>;
     imageCount: number;
     sectionCount: number;
+    // A partner's service: the fields show but can't be changed.
+    readOnly: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -236,6 +238,7 @@ function confirmRemove(): void {
                             "
                             :aria-label="column.nameLabel"
                             :invalid="Boolean(props.errors[row.key])"
+                            :readonly="props.readOnly"
                             @update:model-value="
                                 emit(ROW_CHANGED_EVENT, {
                                     key: row.key,
@@ -249,6 +252,7 @@ function confirmRemove(): void {
                             :model-value="row.value"
                             :placeholder="$gettext('Value')"
                             :aria-label="$gettext('Field value')"
+                            :readonly="props.readOnly"
                             @update:model-value="
                                 emit(ROW_CHANGED_EVENT, {
                                     key: row.key,
@@ -276,6 +280,7 @@ function confirmRemove(): void {
                             {{ filledText(row) }}
                         </span>
                         <button
+                            v-if="!props.readOnly"
                             class="remove"
                             type="button"
                             :aria-label="
@@ -297,6 +302,7 @@ function confirmRemove(): void {
                     </template>
                 </div>
                 <button
+                    v-if="!props.readOnly"
                     class="add-field"
                     type="button"
                     @click="emit(ROW_ADDED_EVENT, { level: column.level })"

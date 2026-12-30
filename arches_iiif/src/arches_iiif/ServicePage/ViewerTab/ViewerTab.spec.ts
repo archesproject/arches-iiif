@@ -61,6 +61,8 @@ const fetchImagesMock = vi.mocked(fetchServiceImages);
 const updateMock = vi.mocked(updateServiceImage);
 const hostService = ref<Service | null>(null);
 const hostFilters = reactive(noFilters());
+// True for a service linked to a partner's manifest.
+const hostReadOnly = ref(false);
 
 const Host = defineComponent({
     setup() {
@@ -71,6 +73,7 @@ const Host = defineComponent({
             },
             reload: () => {},
             filters: hostFilters,
+            isReadOnly: hostReadOnly,
         });
         return () => [h(ViewerTab, { serviceId: "service-1" }), h(Toast)];
     },
@@ -188,6 +191,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     hostService.value = makeService();
     Object.assign(hostFilters, noFilters());
+    hostReadOnly.value = false;
     vi.mocked(fetchFields).mockResolvedValue([]);
     vi.mocked(fetchFieldValues).mockResolvedValue(pageOf([]));
     vi.mocked(fetchSections).mockResolvedValue([]);
@@ -1152,5 +1156,26 @@ describe("ViewerTab's two-page view", () => {
         expect(wrapper.find(".image-edit-panel .page-mode").exists()).toBe(
             true,
         );
+    });
+});
+
+describe("ViewerTab for a partner's service", () => {
+    beforeEach(() => {
+        hostReadOnly.value = true;
+    });
+
+    it("shows a larger service's image read only, with no fix panel or contents", async () => {
+        volumes();
+        const { wrapper } = await mountTab(makeImages(80));
+
+        expect(wrapper.find(".fix-image-panel").exists()).toBe(false);
+        expect(contentsToggle(wrapper).exists()).toBe(false);
+        expect(wrapper.find(".contents-panel").exists()).toBe(false);
+        const panel = wrapper.find(".image-edit-panel");
+        expect(panel.find(".read-only-note").exists()).toBe(true);
+        expect(panel.find(".actions").exists()).toBe(false);
+        expect(
+            panel.find("#image-edit-label").attributes("readonly"),
+        ).toBeDefined();
     });
 });

@@ -57,8 +57,15 @@ const props = withDefaults(
         // For one image in a paged service: how it shows in a two-page
         // view.
         showsPageMode?: boolean;
+        // The fields come from a partner's manifest and can't be changed.
+        readOnly?: boolean;
     }>(),
-    { placeholders: null, languages: null, showsPageMode: false },
+    {
+        placeholders: null,
+        languages: null,
+        showsPageMode: false,
+        readOnly: false,
+    },
 );
 
 const draft = defineModel<ImageDraft>("draft", { required: true });
@@ -242,6 +249,7 @@ function isMissing(text: string): boolean {
                     placeholders ? placeholders[field] : $gettext('Not set')
                 "
                 :invalid="field === 'date' && dateError !== ''"
+                :readonly="props.readOnly"
                 :aria-describedby="
                     field === 'date' && dateError
                         ? `${controlId(field)}-error`
@@ -267,6 +275,7 @@ function isMissing(text: string): boolean {
                 :options="shownRightsOptions"
                 :model-value="isBulk && !draft.rights ? null : draft.rights"
                 :placeholder="rightsPlaceholder"
+                :disabled="props.readOnly"
                 @update:model-value="setRights($event)"
             />
         </PanelField>
@@ -299,6 +308,7 @@ function isMissing(text: string): boolean {
                         ? placeholders.fields[field.id]
                         : $gettext('Not set')
                 "
+                :readonly="props.readOnly"
                 @update:model-value="setOther(field.id, $event)"
             />
         </PanelField>
@@ -317,6 +327,7 @@ function isMissing(text: string): boolean {
                 option-value="value"
                 :options="pageModeOptions"
                 :model-value="draft.pageMode || NORMAL_PAGE"
+                :disabled="props.readOnly"
                 @update:model-value="setPageMode($event)"
             />
         </PanelField>

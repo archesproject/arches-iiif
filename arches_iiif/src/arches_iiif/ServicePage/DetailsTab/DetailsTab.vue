@@ -67,7 +67,13 @@ const props = defineProps<{
 const { $gettext, current } = useGettext();
 const router = useRouter();
 const toast = useToast();
-const { service: loadedService, applyService, edits, filters } = useService();
+const {
+    service: loadedService,
+    applyService,
+    edits,
+    filters,
+    isReadOnly,
+} = useService();
 const {
     images,
     sections,
@@ -351,6 +357,7 @@ function openSections(): void {
                 :cover-image-id="service.thumbnail_image"
                 :provider="service.provider"
                 :errors="errors"
+                :read-only="isReadOnly"
             />
             <Skeleton
                 v-if="isLoading && images.length === 0"
@@ -363,6 +370,7 @@ function openSections(): void {
                     :filled-counts="filledCounts"
                     :image-count="images.length"
                     :section-count="sections.length"
+                    :read-only="isReadOnly"
                     @row-changed="changeFieldRow($event.key, $event)"
                     @row-added="addFieldRow($event.level)"
                     @row-removed="removeFieldRow($event.key)"
@@ -372,6 +380,7 @@ function openSections(): void {
                 <SectionsLinkCard
                     :top-count="topSectionCount"
                     :count="sections.length"
+                    :read-only="isReadOnly"
                     @opened="openSections"
                 />
             </template>
@@ -386,7 +395,10 @@ function openSections(): void {
             "
             :show-title="$gettext('Show the manifest panel')"
         >
-            <ManifestPanel :json="manifestJson" />
+            <ManifestPanel
+                :json="manifestJson"
+                :read-only="isReadOnly"
+            />
         </SidePanel>
         <LeaveDialog
             :visible="pendingLeave !== null"

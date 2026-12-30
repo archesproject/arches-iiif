@@ -24,6 +24,8 @@ const props = defineProps<{
     name: string | null;
     details: string;
     thumbnailUrl: string | null;
+    // False for a partner's service, which can't take more images.
+    canAdd: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -74,6 +76,7 @@ function drop(event: DragEvent): void {
             </span>
         </button>
         <div
+            v-if="props.canAdd"
             class="add-area"
             :class="{ 'drop-target': isDropTarget }"
             @dragover="dragOver"

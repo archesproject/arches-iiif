@@ -17,6 +17,7 @@ import ImagePager from "@/arches_iiif/ServicePage/ImagesTab/components/ImagePage
 import ImagesToolbar from "@/arches_iiif/ServicePage/ImagesTab/components/ImagesToolbar.vue";
 import MoveImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/MoveImagesDialog.vue";
 import ResultsBar from "@/arches_iiif/ServicePage/ImagesTab/components/ResultsBar.vue";
+import SelectionPanel from "@/arches_iiif/ServicePage/ImagesTab/components/SelectionPanel.vue";
 import SingleImage from "@/arches_iiif/ServicePage/ImagesTab/components/SingleImage.vue";
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
 
@@ -71,7 +72,7 @@ const confirm = useConfirm();
 const toast = useToast();
 const route = useRoute();
 const router = useRouter();
-const { service, reload: reloadService, filters } = useService();
+const { service, reload: reloadService, filters, isReadOnly } = useService();
 const {
     images,
     imageFields,
@@ -185,13 +186,18 @@ const coverageRows = computed((): CoverageRow[] =>
     })),
 );
 
-const coverageIntro = computed((): string =>
-    band.value === "few"
-        ? $gettext(
+const coverageIntro = computed((): string => {
+    if (band.value !== "few") {
+        return $gettext(
+            "Every number is a link to the images missing that field.",
+        );
+    }
+    return isReadOnly.value
+        ? $gettext("Select an image to see its fields.")
+        : $gettext(
               "Select an image to edit it; select several to edit them together.",
-          )
-        : $gettext("Every number is a link to the images missing that field."),
-);
+          );
+});
 
 // In page order, so bulk edit goes through them as the grid shows them.
 const selectedImages = computed(() =>
@@ -226,10 +232,17 @@ const selectedPosition = computed((): number | null => {
 });
 
 const canDrag = computed(
-    (): boolean => layout.value.canDrag && !isFiltered.value && !isMoving.value,
+    (): boolean =>
+        layout.value.canDrag &&
+        !isReadOnly.value &&
+        !isFiltered.value &&
+        !isMoving.value,
 );
 
 const hint = computed((): string => {
+    if (isReadOnly.value) {
+        return $gettext("Read only: order comes from the partner");
+    }
     if (!layout.value.canDrag) {
         return "";
     }
@@ -269,7 +282,10 @@ watch(
     () => route.query[ADD_QUERY],
     (add) => {
         if (add) {
-            requestAdd([]);
+            // A partner's service can't take images.
+            if (!isReadOnly.value) {
+                requestAdd([]);
+            }
             const { [ADD_QUERY]: _add, ...query } = route.query;
             void router.replace({ query });
         }
@@ -503,6 +519,7 @@ async function remove(imageIds: string[]): Promise<void> {
                     "
                     :details="firstImageDetails"
                     :thumbnail-url="firstThumbnailUrl"
+                    :can-add="!isReadOnly"
                     @add-requested="requestAdd($event.files)"
                     @image-viewed="firstImage && view(firstImage.id)"
                 />
@@ -513,6 +530,7 @@ async function remove(imageIds: string[]): Promise<void> {
                         :selected-count="selectedIds.size"
                         :filter-label="filterLabel"
                         :hint="hint"
+                        :can-edit="!isReadOnly"
                         @add-requested="requestAdd([])"
                         @filter-cleared="clearFilter"
                         @move-requested="moveDialogVisible = true"
@@ -533,7 +551,9 @@ async function remove(imageIds: string[]): Promise<void> {
                         :aspect-ratio="layout.aspectRatio"
                         :thumbnail-size="layout.thumbnailSize"
                         :can-drag="canDrag"
-                        :show-add-tile="band !== 'many' && !isFiltered"
+                        :show-add-tile="
+                            band !== 'many' && !isFiltered && !isReadOnly
+                        "
                         @selection-toggled="toggleSelected($event.imageId)"
                         @image-opened="selectOnly($event.imageId)"
                         @image-viewed="view($event.imageId)"
@@ -548,6 +568,16 @@ async function remove(imageIds: string[]): Promise<void> {
                         :page-count="pageCount"
                         :shown-count="shownImages.length"
                     />
+                    <p
+                        v-if="isReadOnly"
+                        class="read-only-hint"
+                    >
+                        {{
+                            $gettext(
+                                "Partner’s service: browse, filter and select. Order, labels and metadata come from the partner.",
+                            )
+                        }}
+                    </p>
                     <MoveImagesDialog
                         v-model:visible="moveDialogVisible"
                         :count="selectedIds.size"
@@ -589,6 +619,7 @@ async function remove(imageIds: string[]): Promise<void> {
                 :other-fields="otherFields"
                 :values="fieldValues.get(editedImage.id)"
                 :shows-page-mode="isPagedService(service)"
+                :read-only="isReadOnly"
                 @image-saved="applyImage($event.image)"
                 @field-value-saved="
                     applyFieldValue(
@@ -597,6 +628,10 @@ async function remove(imageIds: string[]): Promise<void> {
                         $event.value,
                     )
                 "
+            />
+            <SelectionPanel
+                v-else-if="selectedImages.length > 1 && isReadOnly"
+                :count="selectedImages.length"
             />
             <BulkEditPanel
                 v-else-if="selectedImages.length > 1"
@@ -665,6 +700,11 @@ async function remove(imageIds: string[]): Promise<void> {
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
+}
+
+.images-tab .read-only-hint {
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
 }
 
 .images-tab .no-match {
