@@ -123,6 +123,10 @@ export function makeService(overrides: Partial<Service> = {}): Service {
             "http://localhost:8005/en/iiif/services/service-1/manifest",
         manifest_v2_url:
             "http://localhost:8005/en/iiif/services/service-1/manifest/v2",
+        source_url: "",
+        is_linked: false,
+        source_checked_at: null,
+        source_updated_at: null,
         created_at: "2026-12-01T10:00:00Z",
         updated_at: "2026-12-19T10:00:00Z",
         ...overrides,

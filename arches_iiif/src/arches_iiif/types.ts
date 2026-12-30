@@ -37,7 +37,8 @@ export interface ServerCheck {
     // reachable: how long it took.
     ms?: number;
     // unreachable: why, the HTTP status if any, and how long it waited.
-    reason?: "timeout" | "no_answer" | "status";
+    // private: a partner server on a private network, which isn't allowed.
+    reason?: "timeout" | "no_answer" | "status" | "private";
     status?: number | null;
     seconds?: number;
     // image_api: the version and compliance level it declares.
@@ -158,9 +159,72 @@ export interface Service extends DescriptiveFields {
     // Where viewers load the live version. They work once it is published.
     manifest_url: string;
     manifest_v2_url: string;
+    // A partner's manifest it came from ("" if made here). A linked service
+    // follows that manifest and can't be edited here.
+    source_url: string;
+    is_linked: boolean;
+    source_checked_at: string | null;
+    // When Check now last found the manifest changed.
+    source_updated_at: string | null;
     created_at: string;
     updated_at: string;
 }
+
+// Link: follow the partner's manifest, read-only here. Copy: editable here.
+export type PartnerMode = "link" | "copy";
+
+export interface PartnerPreviewImage {
+    image_service_url: string;
+    label: LanguageMap;
+    width: number | null;
+    height: number | null;
+}
+
+// A server the partner's images are on. server_id is null if adding the
+// service would add it as a partner server.
+export interface PartnerPreviewServer {
+    base_url: string;
+    api_version: "2" | "3";
+    image_count: number;
+    server_id: string | null;
+    kind: ImageServerKind;
+}
+
+// What adding a partner's manifest would give. Nothing is saved.
+export interface PartnerPreview extends Pick<
+    DescriptiveFields,
+    "label" | "summary" | "rights" | "required_statement"
+> {
+    manifest_url: string;
+    presentation_version: "2" | "3";
+    image_count: number;
+    section_count: number;
+    // The first few images.
+    images: PartnerPreviewImage[];
+    servers: PartnerPreviewServer[];
+    warnings: string[];
+    // Services already made from this manifest.
+    existing: { id: string; label: LanguageMap; is_linked: boolean }[];
+}
+
+export interface PartnerServiceCreated extends Service {
+    warnings: string[];
+}
+
+interface SourceCounts {
+    images: number;
+    sections: number;
+}
+
+// Check now's result: unchanged, or read in again.
+export type SourceCheckResult =
+    | { changed: false }
+    | {
+          changed: true;
+          before: SourceCounts;
+          after: SourceCounts;
+          warnings: string[];
+      };
 
 // A numbered, frozen copy of a service's manifests. The newest is live.
 export interface PublishedVersion {

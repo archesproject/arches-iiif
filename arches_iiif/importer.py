@@ -85,19 +85,45 @@ def language_map(value, language):
     return result
 
 
-class RowImporter:
-    """Builds one service from one core manifest. Writes as it goes."""
+def image_service_of(service):
+    """The ID and Image API version of an image service, as either version
+    writes it: a dict or a list of them, with id or @id."""
+    for entry in as_list(service):
+        if not isinstance(entry, dict):
+            continue
+        url = entry.get("id") or entry.get("@id")
+        if not url:
+            continue
+        kind = str(entry.get("type") or entry.get("@type") or "")
+        context = str(entry.get("@context") or "")
+        version = "3" if kind == "ImageService3" or "image/3" in context else "2"
+        return url, version
+    return None, None
 
-    def __init__(self, row, report, language):
-        self.row = row
-        self.manifest = row.manifest
+
+class ManifestReader:
+    """Builds a service's contents from a Presentation 2.1 manifest. Writes as
+    it goes, so callers wrap it in a transaction. Used for core's rows and
+    for partners' 2.1 manifests; V3Reader reads Presentation 3."""
+
+    # The key resources' IDs are under.
+    ID_KEY = "@id"
+
+    def __init__(self, manifest, report, language, fallback_label=None):
+        self.manifest = manifest
         self.report = report
         self.language = language
+        self.fallback_label = fallback_label
+        self.load_servers()
+        self.images_by_canvas = {}
+        self.definitions = {}
+        self.service_id = None
+
+    def load_servers(self):
+        """The servers images are matched to, longest base URL first."""
         self.servers = sorted(
             ImageServer.objects.all(), key=lambda server: -len(server.base_url)
         )
-        self.images_by_canvas = {}
-        self.definitions = {}
 
     def warn(self, message):
         self.report.warnings.append(message)
@@ -106,8 +132,32 @@ class RowImporter:
         return language_map(value, self.language)
 
     def run(self, service):
+        self.service_id = service.pk
+        self.describe_service(service)
+        service.full_clean(exclude=["thumbnail_image", "start_image"])
+        service.save()
+        self.add_contents(service)
+
+    def image_services(self):
+        """The image service URL and Image API version of each canvas."""
+        return [
+            self.canvas_service(canvas)[:2]
+            for canvas in self.manifest["sequences"][0].get("canvases", [])
+        ]
+
+    def canvas_service(self, canvas):
+        """(URL, Image API version, number of images) for a 2.1 canvas."""
+        images = canvas.get("images") or []
+        if not images:
+            return None, None, 0
+        url, version = image_service_of(images[0].get("resource", {}).get("service"))
+        return url, version, len(images)
+
+    def describe_service(self, service):
         manifest = self.manifest
-        service.label = self.text(manifest.get("label")) or self.text(self.row.label)
+        service.label = self.text(manifest.get("label")) or self.text(
+            self.fallback_label
+        )
         service.summary = self.text(manifest.get("description"))
         attribution = self.text(manifest.get("attribution"))
         service.required_statement = (
@@ -119,13 +169,11 @@ class RowImporter:
         if manifest.get("viewingDirection"):
             service.viewing_direction = manifest["viewingDirection"]
         service.behavior = self.behaviors(manifest.get("viewingHint"))
-        service.core_manifest = self.row
-        service.core_manifest_hash = manifest_hash(manifest)
         if manifest.get("logo"):
             self.warn(_("The manifest's logo was not imported."))
-        service.full_clean(exclude=["thumbnail_image", "start_image"])
-        service.save()
 
+    def add_contents(self, service):
+        manifest = self.manifest
         self.add_metadata(FieldDefinition.Level.SERVICE, manifest.get("metadata"))
         sequence = manifest["sequences"][0]
         self.add_images(service, sequence.get("canvases", []))
@@ -168,19 +216,14 @@ class RowImporter:
     def add_images(self, service, canvases):
         position = 0
         for number, canvas in enumerate(canvases, start=1):
-            images = canvas.get("images") or []
-            service_url = (
-                images[0].get("resource", {}).get("service", {}).get("@id")
-                if images
-                else None
-            )
+            service_url, _version, image_count = self.canvas_service(canvas)
             if not service_url:
                 self.warn(
                     _("Canvas %(number)s has no IIIF image service; not imported.")
                     % {"number": number}
                 )
                 continue
-            if len(images) > 1:
+            if image_count > 1:
                 self.warn(
                     _("Canvas %(number)s has more than one image; kept the first.")
                     % {"number": number}
@@ -190,23 +233,29 @@ class RowImporter:
             image = ServiceImage.objects.create(
                 service=service,
                 position=position,
-                canvas_id=canvas.get("@id", ""),
+                canvas_id=canvas.get(self.ID_KEY, ""),
                 image_service_url=service_url,
                 image_server=server,
                 file_name=file_name,
                 width=canvas["width"],
                 height=canvas["height"],
-                label=self.text(canvas.get("label")),
-                summary=self.text(canvas.get("description")),
-                rights=self.rights(
-                    canvas.get("license"), _("Canvas %(number)s") % {"number": number}
-                ),
+                **self.image_fields(canvas, number),
             )
             self.images_by_canvas[image.canvas_id] = image
             self.add_metadata(
                 FieldDefinition.Level.IMAGE, canvas.get("metadata"), image=image
             )
         self.report.images = position
+
+    def image_fields(self, canvas, number):
+        """A canvas's descriptive fields."""
+        return {
+            "label": self.text(canvas.get("label")),
+            "summary": self.text(canvas.get("description")),
+            "rights": self.rights(
+                canvas.get("license"), _("Canvas %(number)s") % {"number": number}
+            ),
+        }
 
     def add_metadata(self, level, metadata, section=None, image=None):
         for entry in as_list(metadata):
@@ -217,7 +266,7 @@ class RowImporter:
             key = (level, json.dumps(label, sort_keys=True))
             if key not in self.definitions:
                 self.definitions[key] = FieldDefinition.objects.create(
-                    service_id=self.row.globalid,
+                    service_id=self.service_id,
                     level=level,
                     label=label,
                     position=len([k for k in self.definitions if k[0] == level]) + 1,
@@ -329,6 +378,19 @@ class RowImporter:
                     _("Range %(id)s is inside itself; not imported.") % {"id": range_id}
                 )
         self.report.sections = len(created)
+
+
+class RowImporter(ManifestReader):
+    """Builds one service from one of core's iiif_manifests rows."""
+
+    def __init__(self, row, report, language):
+        super().__init__(row.manifest, report, language, fallback_label=row.label)
+        self.row = row
+
+    def describe_service(self, service):
+        super().describe_service(service)
+        service.core_manifest = self.row
+        service.core_manifest_hash = manifest_hash(self.manifest)
 
 
 def check_importable(manifest):

@@ -12,6 +12,7 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 - Lists are paged with `limit` and `offset` and return `{count, next, previous, results}`.
 - `400` responses map field names to messages: `{"label": ["Expected a language map (an object)."]}`.
 - `409` responses mean the change conflicts with the service's current state and carry a reason to show the user: `{"detail": "This image starts or ends a section. ..."}`.
+- A linked partner service is read only: any change to it, its images, sections, fields or publishing is `409`. It can be deleted ([Partner services](partner-services.md)).
 
 ## Endpoints
 
@@ -25,9 +26,13 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | `POST image-servers/<id>/test` | Tests a saved server and keeps the result | Returns the server. See [Image servers](image-servers.md#testing-a-server) |
 | `POST image-servers/check` | Tests a server before adding it; nothing is saved | Needs `add_imageserver`. `{kind, url, internal_url?, upload_directory?}`; `url` may be one of its images. Returns `{base_url, sample_image, api_version, checks, can_add}`; `sample_image` is the image `url` named, or `""` |
 | `GET image-servers/setup` | What the user may do with servers, and a server found in Arches' settings | `{can_add, can_change, can_delete, suggested}`; `suggested` (`{name, kind, base_url, internal_url, upload_directory, api_version, is_arches_default}`) is `null` once added |
+| `POST partner-services/check` | Reads a partner's manifest and says what adding it would give; nothing is saved | `{url}`: the manifest's address, a viewer link or a IIIF Content State. Returns `{manifest_url, presentation_version, label, summary, rights, required_statement, image_count, section_count, images, servers, warnings, existing}`; `images` are the first six; each of `servers` (`{base_url, api_version, image_count, server_id, kind}`) has `server_id` `null` if adding would add it as a partner server; `existing` lists services already made from it. `400` with a reason in `url` if it can't be read. See [Partner services](partner-services.md) |
+| `POST partner-services` | Adds a partner's manifest as a service | `{url, mode}`, `mode` `link` or `copy`. Returns the service with `warnings` (`201`) |
+| `POST services/<id>/source/check` | Check now: reads a linked service's manifest again if it changed | `{changed: false}`, or `{changed: true, before, after, warnings}` with `{images, sections}` counts. `409` if it isn't linked or the manifest can't be read |
+| `POST services/<id>/source/copy` | Makes a linked service an editable copy | Returns the service. `409` if it isn't linked |
 | `GET services` | Lists services, most recently changed first (ties by id) | `search` matches the label or summary in any language, or an image's file name; default page 50, max 500 |
 | `POST services` | Creates a service | |
-| `GET services/<id>` | One service | Includes `image_count`, `section_count` (top-level sections), `cover_image_service_url` (the cover, or else the first image), `published_version` and `published_at` (the live version, `null` before the first publish), and `manifest_url` and `manifest_v2_url` (where viewers load it; see [Publishing](publishing.md)) |
+| `GET services/<id>` | One service | Includes `image_count`, `section_count` (top-level sections), `cover_image_service_url` (the cover, or else the first image), `published_version` and `published_at` (the live version, `null` before the first publish), `manifest_url` and `manifest_v2_url` (where viewers load it; see [Publishing](publishing.md)), and `source_url`, `is_linked`, `source_checked_at` and `source_updated_at` for a partner's service |
 | `GET services/<id>/neighbours` | Where the service is in the library's order | `{position, count, previous, next}`; `previous` and `next` are `{id, label}`, wrap around, and are `null` when it is the only service |
 | `PATCH services/<id>` | Changes a service | `thumbnail_image` and `start_image` must be the service's own images |
 | `DELETE services/<id>` | Deletes a service and its images and sections | `409` while core annotations refer to any of its images. Core's copy goes too if the service was published |

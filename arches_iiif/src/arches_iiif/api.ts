@@ -17,6 +17,9 @@ import type {
     IndentResult,
     LanguageMap,
     NewSection,
+    PartnerMode,
+    PartnerPreview,
+    PartnerServiceCreated,
     NewServiceImage,
     Page,
     PageRequest,
@@ -34,6 +37,7 @@ import type {
     Section,
     SectionChanges,
     SectionTreeEntry,
+    SourceCheckResult,
 } from "@/arches_iiif/types.ts";
 
 const URL_NAMES = {
@@ -42,6 +46,10 @@ const URL_NAMES = {
     imageServerTest: "arches_iiif:api_image_server_test",
     imageServerCheck: "arches_iiif:api_image_server_check",
     imageServerSetup: "arches_iiif:api_image_server_setup",
+    partnerServices: "arches_iiif:api_partner_services",
+    partnerServiceCheck: "arches_iiif:api_partner_service_check",
+    sourceCheck: "arches_iiif:api_service_source_check",
+    sourceCopy: "arches_iiif:api_service_source_copy",
     services: "arches_iiif:api_services",
     service: "arches_iiif:api_service",
     serviceNeighbours: "arches_iiif:api_service_neighbours",
@@ -226,6 +234,43 @@ export function checkImageServer(
 // What the user may do with servers, and a server found in settings.
 export function fetchImageServerSetup(): Promise<ImageServerSetup> {
     return request(generateArchesURL(URL_NAMES.imageServerSetup));
+}
+
+// Reads a partner's manifest (a URL or IIIF Content State) and says what
+// adding it would give. Nothing is saved.
+export function checkPartnerService(url: string): Promise<PartnerPreview> {
+    return request(generateArchesURL(URL_NAMES.partnerServiceCheck), "POST", {
+        url,
+    });
+}
+
+// Adds a partner's manifest as a linked service or an editable copy.
+export function addPartnerService(
+    url: string,
+    mode: PartnerMode,
+): Promise<PartnerServiceCreated> {
+    return request(generateArchesURL(URL_NAMES.partnerServices), "POST", {
+        url,
+        mode,
+    });
+}
+
+// Check now: reads a linked service's manifest again if it changed.
+export function checkServiceSource(
+    serviceId: string,
+): Promise<SourceCheckResult> {
+    return request(
+        generateArchesURL(URL_NAMES.sourceCheck, { service_id: serviceId }),
+        "POST",
+    );
+}
+
+// Makes a linked service editable here; it stops following its partner.
+export function copyServiceSource(serviceId: string): Promise<Service> {
+    return request(
+        generateArchesURL(URL_NAMES.sourceCopy, { service_id: serviceId }),
+        "POST",
+    );
 }
 
 export function fetchServices(

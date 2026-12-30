@@ -1,0 +1,54 @@
+# Partner services
+
+A partner service is another organization's IIIF manifest, added to the library. Its images stay on the partner's image servers. Arches never copies or changes them. The code is in [`arches_iiif/partners.py`](../arches_iiif/partners.py).
+
+## Linking or copying
+
+A partner's manifest is read into the normal tables (services, images, sections, fields), in one of two ways:
+
+- A **linked** service follows the partner's manifest. It is read only here: every change to it, its images, sections, fields or publishing is refused with `409` and a message suggesting an editable copy. It can still be removed. **Check now** fetches the manifest again and, if it changed, reads it in again in place of what was there.
+- A **copy** is an editable service like any other. It keeps `source_url` to say where it came from, but Check now refuses it.
+
+**Make an editable copy** turns a linked service into a copy. It stops following the partner, and nothing else changes.
+
+Because both kinds use the normal tables, the library, the service pages and the manifest generator work the same for them. A service's `source_url`, `is_linked`, `source_checked_at` and `source_updated_at` say which kind it is. `source_hash` is the manifest's hash when it was last read, and Check now compares against it.
+
+## Who can add them
+
+Anyone who can use the IIIF images plugin can check, link, copy, Check now and make a copy. A partner's image servers that Arches doesn't know yet are added as **partner** servers, named after their host and owned by the manifest's first `provider`. Adding one this way doesn't need the `add_imageserver` permission ([Image servers](image-servers.md#who-can-manage-them)). A partner server can't take uploads or be the default, so this adds nothing that could be written to.
+
+The same manifest can be added more than once. The preview lists the services already made from it in `existing`, so the screen can say so.
+
+## What can be pasted
+
+- The manifest's address.
+- A viewer link with the manifest or a IIIF Content State in its `iiif-content` or `manifest` query parameter.
+- A [IIIF Content State](https://iiif.io/api/content-state/1.0/) on its own: JSON (an object or a list), or base64url-encoded as the Content State API says. A Content State that points at part of a manifest (a canvas or a range) adds the whole manifest it is `partOf`.
+
+Collections are refused: the user is asked to paste one of the manifests in it.
+
+## Reading the manifest
+
+Presentation 2.1 and 3 manifests are both read. The 2.1 reader is the importer's (`ManifestReader` in [`importer.py`](../arches_iiif/importer.py); see [Importing core's manifests](importer.md)). `V3Reader` in [`presentation3.py`](../arches_iiif/presentation3.py) reads Presentation 3:
+
+- Each canvas's first painting annotation gives its image. In a `Choice`, the first item is used. Its image service may be Image API 2 or 3.
+- Ranges become sections, and the manifest's `start` and `thumbnail` become the start and cover images when they name one of its canvases.
+- Behaviors Arches doesn't know are dropped with a warning. A `navDate` that isn't a date is dropped with a warning.
+- Properties Arches doesn't edit are kept in `extra_properties`, so the manifest Arches publishes still has them.
+
+A manifest with no canvas that has a IIIF image service is refused, as Arches couldn't show it.
+
+`POST partner-services/check` does the whole read inside a transaction and then rolls it back, so the preview's counts, images, servers and warnings are what adding it would give.
+
+## Fetching safely
+
+Manifests and partner servers' `info.json` are fetched by [`arches_iiif/fetching.py`](../arches_iiif/fetching.py):
+
+- `http` or `https` only. The request times out after 10 s, the response may be at most 20 MB, and at most 3 redirects are followed.
+- An address whose host resolves to a private, loopback, link-local or other non-public IP is refused. Each redirect is checked again before it is followed. Otherwise anyone who can use the plugin could make the server fetch from the site's own network.
+
+`ARCHES_IIIF_ALLOW_PRIVATE_SOURCES` (default: `DEBUG`) allows private addresses, for development against a local image server. Local servers added on the Image servers page are not affected: they are expected to be on the site's network. Testing a **partner** server goes through the same rule, and refuses a private address with the `unreachable` reason `private` ([Image servers](image-servers.md#testing-a-server)).
+
+## Not yet
+
+The Add a partner's service dialog and the library's Source filter (6e), and the read-only pages and Source tab for a linked service (6f), come next. Checking linked services daily and updating them automatically, and partner logins, come later ([PLAN.md](PLAN.md)).

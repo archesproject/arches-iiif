@@ -14,6 +14,7 @@ import time
 
 import requests
 
+from arches_iiif import fetching
 from arches_iiif.checks import PASSED, PROBLEM, WARNING
 
 # Seconds to wait for the server to answer.
@@ -22,16 +23,29 @@ INFO = "info.json"
 
 
 class Probe:
-    """One request's answer: the response, or why there wasn't one."""
+    """One request's answer: the response, or why there wasn't one.
 
-    def __init__(self, url, origin=None):
+    A guarded probe (a partner's server, whose address anyone using the
+    plugin can cause to be added) refuses private addresses and doesn't
+    follow redirects; see fetching.py.
+    """
+
+    def __init__(self, url, origin=None, guarded=False):
         self.url = url
         self.response = None
         self.failure = None
         headers = {"Origin": origin} if origin else {}
         started = time.monotonic()
         try:
-            self.response = requests.get(url, timeout=TIMEOUT, headers=headers)
+            if guarded:
+                fetching.check_address(url)
+            self.response = requests.get(
+                url, timeout=TIMEOUT, headers=headers, allow_redirects=not guarded
+            )
+        except fetching.PrivateAddress:
+            self.failure = "private"
+        except fetching.FetchError:
+            self.failure = "no_answer"
         except requests.Timeout:
             self.failure = "timeout"
         except requests.RequestException:
@@ -141,18 +155,19 @@ def check_server(
     base_url = url
     found_image = ""
     probe = None
+    guarded = kind == "partner"
     if not sample_image:
         # Someone may have pasted one of its images.
         image = strip_info(url)
-        attempt = Probe(info_url(reach(image, url, internal_url)), origin)
+        attempt = Probe(info_url(reach(image, url, internal_url)), origin, guarded)
         if attempt.json() is not None:
             probe = attempt
             found_image = image
             base_url = image.rstrip("/").rsplit("/", 1)[0] + "/"
     else:
-        probe = Probe(info_url(reach(sample_image, url, internal_url)), origin)
+        probe = Probe(info_url(reach(sample_image, url, internal_url)), origin, guarded)
     if probe is None:
-        probe = Probe(internal_url or url, origin)
+        probe = Probe(internal_url or url, origin, guarded)
 
     checks = []
     if not probe.answered and not probe.needs_login:

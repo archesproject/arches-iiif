@@ -56,3 +56,7 @@ Each service stores a SHA-256 hash of the manifest it was imported from (`Servic
 | Changed in core, with `--update` | `updated`: the service's images, sections and Other fields are replaced from core's row. Edits made in arches-iiif to that service are lost. |
 
 After importing, sites should stop editing in core's old page; the README says so. [Publishing](publishing.md) writes core's row from arches-iiif and stores the new hash, so its own copy isn't reported as "changed in core".
+
+## The reader
+
+Reading a 2.1 manifest is `ManifestReader` in [`importer.py`](../arches_iiif/importer.py). `RowImporter` adds what is particular to core's rows: the link to the row and its hash. [Partner services](partner-services.md) use `ManifestReader` for partners' 2.1 manifests and `V3Reader`, its Presentation 3 subclass, for theirs.
