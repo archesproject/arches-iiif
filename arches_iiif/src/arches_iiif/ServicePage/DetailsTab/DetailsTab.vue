@@ -29,19 +29,24 @@ import {
 } from "@/arches_iiif/api.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { useServiceImages } from "@/arches_iiif/ServicePage/composables/use-service-images.ts";
+import { useFieldEditing } from "@/arches_iiif/ServicePage/DetailsTab/composables/use-field-editing.ts";
+import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { manifestPreview } from "@/arches_iiif/ServicePage/DetailsTab/manifest-preview.ts";
 import {
     changesFrom,
     draftOf,
 } from "@/arches_iiif/ServicePage/DetailsTab/service-draft.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
-import { languageName, textIn } from "@/arches_iiif/utils/language-map.ts";
+import {
+    languageName,
+    singleLanguageMap,
+    textIn,
+} from "@/arches_iiif/utils/language-map.ts";
 
 import type { RouteLocationNormalized } from "vue-router";
 
 import type { ServiceDraft } from "@/arches_iiif/ServicePage/DetailsTab/service-draft.ts";
 import type {
-    FieldDefinition,
     ImageServer,
     Service,
     ServiceChanges,
@@ -62,7 +67,7 @@ const props = defineProps<{
 const { $gettext, current } = useGettext();
 const router = useRouter();
 const toast = useToast();
-const { service: loadedService, applyService, edits } = useService();
+const { service: loadedService, applyService, edits, filters } = useService();
 const {
     images,
     sections,
@@ -73,6 +78,19 @@ const {
     isLoading,
     error,
 } = useServiceImages(toRef(props, "serviceId"));
+const {
+    rows: fieldRows,
+    errors: fieldRowErrors,
+    hasChanges: fieldsHaveChanges,
+    add: addFieldRow,
+    remove: removeFieldRow,
+    restore: restoreFieldRow,
+    save: saveFields,
+} = useFieldEditing(
+    toRef(props, "serviceId"),
+    { service: serviceFields, image: imageFields, section: sectionFields },
+    serviceFieldValues,
+);
 
 // The service page shows a tab only once its service has loaded.
 const service = computed((): Service => loadedService.value as Service);
@@ -94,14 +112,23 @@ const titleError = computed((): string =>
         : "",
 );
 
-const hasChanges = computed(
+const serviceHasChanges = computed(
     (): boolean => Object.keys(changes.value).length > 0,
 );
 
-// What the header's Save offers to save: nothing while the title is blank.
-const canSave = computed(
-    (): boolean => hasChanges.value && titleError.value === "",
+const hasChanges = computed(
+    (): boolean => serviceHasChanges.value || fieldsHaveChanges.value,
 );
+
+// Saving waits for a title and for every field to have a name.
+const isComplete = computed(
+    (): boolean =>
+        titleError.value === "" &&
+        Object.keys(fieldRowErrors.value).length === 0,
+);
+
+// What the header's Save offers to save.
+const canSave = computed((): boolean => hasChanges.value && isComplete.value);
 
 const errors = computed((): Record<string, string> => ({
     ...fieldErrors.value,
@@ -124,16 +151,28 @@ const serviceTitle = computed(
 
 const manifestJson = computed((): string => {
     const changed: Service = { ...service.value, ...changes.value };
-    const metadata = serviceFields.value.flatMap((field) => {
-        const value = serviceFieldValues.value.get(field.id);
-        return value ? [{ label: field.label, value }] : [];
-    });
+    // The service's fields as edited, in the language shown.
+    const metadata = fieldRows.value
+        .filter((row) => row.level === "service" && !row.isDeleted)
+        .map((row) => ({
+            label: singleLanguageMap(row.name, current),
+            value: singleLanguageMap(row.value, current),
+        }));
     return JSON.stringify(
         manifestPreview(changed, images.value, metadata),
         null,
         JSON_INDENT,
     );
 });
+
+const filledCounts = computed((): Record<string, number> =>
+    Object.fromEntries(
+        [...imageFields.value, ...sectionFields.value].map((field) => [
+            field.id,
+            field.filled_count,
+        ]),
+    ),
+);
 
 const topSectionCount = computed(
     (): number =>
@@ -173,22 +212,25 @@ onUnmounted(() => {
     window.removeEventListener("beforeunload", warnBeforeUnload);
 });
 
-function fieldNames(fields: FieldDefinition[]): string[] {
-    return fields.map(
-        (field) => textIn(field.label, current) || $gettext("Untitled field"),
-    );
-}
-
+// Saves the Service card, then the Other fields step by step. A failure
+// stops there; what was saved stays saved.
 async function save(): Promise<boolean> {
-    if (titleError.value) {
+    if (!isComplete.value) {
         return false;
     }
     isSaving.value = true;
     formError.value = "";
     try {
-        const saved = await updateService(props.serviceId, changes.value);
-        applyService(saved);
-        fieldErrors.value = {};
+        if (serviceHasChanges.value) {
+            const saved = await updateService(props.serviceId, changes.value);
+            applyService(saved);
+            fieldErrors.value = {};
+        }
+        const fieldsError = await saveFields();
+        if (fieldsError) {
+            formError.value = fieldsError;
+            return false;
+        }
         toast.add({
             severity: "success",
             summary: $gettext("Saved"),
@@ -261,6 +303,23 @@ function warnBeforeUnload(event: BeforeUnloadEvent): void {
     }
 }
 
+function changeFieldRow(
+    key: string,
+    text: { name?: string; value?: string },
+): void {
+    fieldRows.value = fieldRows.value.map((row) =>
+        row.key === key ? { ...row, ...text } : row,
+    );
+}
+
+function showMissing(fieldId: string): void {
+    Object.assign(filters, noFilters(), { missingKey: `field:${fieldId}` });
+    void router.push({
+        name: routeNames.serviceImages,
+        params: { serviceId: props.serviceId },
+    });
+}
+
 function openSections(): void {
     void router.push({
         name: routeNames.serviceSections,
@@ -299,9 +358,16 @@ function openSections(): void {
             />
             <template v-else>
                 <OtherFieldsCard
-                    :service-fields="fieldNames(serviceFields)"
-                    :image-fields="fieldNames(imageFields)"
-                    :section-fields="fieldNames(sectionFields)"
+                    :rows="fieldRows"
+                    :errors="fieldRowErrors"
+                    :filled-counts="filledCounts"
+                    :image-count="images.length"
+                    :section-count="sections.length"
+                    @row-changed="changeFieldRow($event.key, $event)"
+                    @row-added="addFieldRow($event.level)"
+                    @row-removed="removeFieldRow($event.key)"
+                    @row-restored="restoreFieldRow($event.key)"
+                    @missing-requested="showMissing($event.fieldId)"
                 />
                 <SectionsLinkCard
                     :top-count="topSectionCount"

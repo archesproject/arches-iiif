@@ -9,7 +9,6 @@ export interface LaterFeatures {
     resourceLinks: string;
     upload: string;
     manifestPreview: string;
-    otherFields: string;
     provider: string;
     contentState: string;
     viewLinks: string;
@@ -55,9 +54,6 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         summaryFormatting: $gettext(
             "Bold, italic and links in summaries are coming in a later release.",
-        ),
-        otherFields: $gettext(
-            "Editing Other fields on the Details tab is coming in a later release.",
         ),
         provider: $gettext(
             "Setting the provider is coming in a later release.",

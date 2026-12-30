@@ -8,9 +8,12 @@ import Textarea from "openvue/textarea";
 import Toast from "openvue/toast";
 
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
+import DeleteFieldDialog from "@/arches_iiif/ServicePage/DetailsTab/components/DeleteFieldDialog.vue";
 import LeaveDialog from "@/arches_iiif/ServicePage/DetailsTab/components/LeaveDialog.vue";
 import {
     ApiError,
+    createField,
+    deleteField,
     fetchFieldValues,
     fetchFields,
     fetchImageServers,
@@ -19,6 +22,8 @@ import {
     fetchServiceImages,
     fetchServiceNeighbours,
     fetchServices,
+    renameField,
+    setFieldValue,
     updateService,
 } from "@/arches_iiif/api.ts";
 import {
@@ -50,11 +55,13 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchFieldValues: vi.fn(),
     fetchSections: vi.fn(),
     updateService: vi.fn(),
+    createField: vi.fn(),
+    renameField: vi.fn(),
+    deleteField: vi.fn(),
+    setFieldValue: vi.fn(),
 }));
 
 const DETAILS_PATH = "/plugins/arches-iiif/services/service-1/details";
-const LATER =
-    "Editing Other fields on the Details tab is coming in a later release.";
 const CC_BY_SA = "http://creativecommons.org/licenses/by-sa/4.0/";
 
 const LOCAL: ImageServer = {
@@ -85,13 +92,14 @@ function makeField(
     id: string,
     level: FieldDefinition["level"],
     label: string,
+    filledCount = 0,
 ): FieldDefinition {
     return {
         id,
         level,
         label: label ? { en: [label] } : {},
         position: 1,
-        filled_count: 0,
+        filled_count: filledCount,
         created_at: "",
         updated_at: "",
     };
@@ -614,34 +622,427 @@ describe("DetailsTab", () => {
         });
     });
 
-    describe("the other cards", () => {
-        it("lists the Other fields by level", async () => {
+    describe("the Other fields", () => {
+        const COLLECTOR = makeField("collector", "service", "Collector");
+        const BOX = makeField("box", "image", "Box", 3);
+        const FOLDER = makeField("folder", "image", "Folder", 1);
+        const DATES = makeField("dates", "section", "Dates", 0);
+
+        async function mountWithFields() {
             vi.mocked(fetchFields).mockResolvedValue([
-                makeField("collector", "service", "Collector"),
-                makeField("box", "image", "Box"),
-                makeField("blank", "image", ""),
+                COLLECTOR,
+                BOX,
+                FOLDER,
+                DATES,
+            ]);
+            vi.mocked(fetchFieldValues).mockResolvedValue(
+                pageOf([
+                    {
+                        id: "value-1",
+                        definition: "collector",
+                        image: null,
+                        section: null,
+                        value: { en: ["A. Smith"] },
+                    },
+                ]),
+            );
+            vi.mocked(fetchSections).mockResolvedValue([
+                makeSection("vol-1", 1, 2),
+                makeSection("vol-2", 3, 3),
+            ]);
+            return mountTab();
+        }
+
+        function column(wrapper: VueWrapper, level: string) {
+            return wrapper.find(`.other-fields-card .${level}-fields`);
+        }
+
+        function rowTexts(wrapper: VueWrapper, level: string): string[] {
+            return column(wrapper, level)
+                .findAll(".field-row")
+                .map((row) =>
+                    [
+                        ...row
+                            .findAll("input")
+                            .map(
+                                (input) =>
+                                    (input.element as HTMLInputElement).value,
+                            ),
+                        ...row
+                            .findAll(".filled, .muted, .deleted-name")
+                            .map((part) => part.text()),
+                    ].join(" "),
+                );
+        }
+
+        function rowOf(wrapper: VueWrapper, level: string, index: number) {
+            return column(wrapper, level).findAll(".field-row")[index];
+        }
+
+        async function add(
+            wrapper: VueWrapper,
+            level: string,
+            ...texts: string[]
+        ): Promise<void> {
+            await column(wrapper, level).find(".add-field").trigger("click");
+            const inputs = column(wrapper, level)
+                .findAll(".field-row")
+                .at(-1)!
+                .findAll("input");
+            for (const [index, text] of texts.entries()) {
+                await inputs[index].setValue(text);
+            }
+            await flushPromises();
+        }
+
+        async function saveAll(wrapper: VueWrapper): Promise<void> {
+            await saveButton(wrapper).trigger("click");
+            await flushPromises();
+        }
+
+        it("lists each level's fields, with how many have a value", async () => {
+            const { wrapper } = await mountWithFields();
+
+            expect(rowTexts(wrapper, "service")).toEqual([
+                "Collector A. Smith",
+            ]);
+            expect(rowTexts(wrapper, "image")).toEqual([
+                "Box 3 of 3 filled",
+                "Folder 1 of 3 filled",
+            ]);
+            expect(rowTexts(wrapper, "section")).toEqual([
+                "Dates 0 of 2 sections",
+            ]);
+            expect(
+                column(wrapper, "image")
+                    .findAll(".show-missing")
+                    .map((button) => button.text()),
+            ).toEqual(["1 of 3 filled"]);
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+        });
+
+        it("adds fields at each level, saved with the service's value", async () => {
+            const { wrapper } = await mountWithFields();
+            vi.mocked(createField).mockImplementation(
+                async (_service, level, label) =>
+                    makeField(`new-${level}`, level, label.en[0]),
+            );
+            vi.mocked(setFieldValue).mockResolvedValue(undefined);
+
+            await add(wrapper, "service", "", "Accession 12");
+            expect(column(wrapper, "service").find(".row-error").text()).toBe(
+                "Give the field a name.",
+            );
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+            await rowOf(wrapper, "service", 1)
+                .find("input")
+                .setValue("Accession");
+            await add(wrapper, "image", "Shelf");
+            await add(wrapper, "section", "Clerk");
+            await add(wrapper, "image");
+            expect(rowTexts(wrapper, "image")).toEqual([
+                "Box 3 of 3 filled",
+                "Folder 1 of 3 filled",
+                "Shelf New",
+                " New",
+            ]);
+            expect(manifest(wrapper).metadata).toEqual([
+                { label: { en: ["Collector"] }, value: { en: ["A. Smith"] } },
+                {
+                    label: { en: ["Accession"] },
+                    value: { en: ["Accession 12"] },
+                },
+            ]);
+
+            await saveAll(wrapper);
+
+            expect(vi.mocked(createField).mock.calls).toEqual([
+                ["service-1", "service", { en: ["Accession"] }],
+                ["service-1", "image", { en: ["Shelf"] }],
+                ["service-1", "section", { en: ["Clerk"] }],
+            ]);
+            expect(setFieldValue).toHaveBeenCalledTimes(1);
+            expect(setFieldValue).toHaveBeenCalledWith(
+                "service-1",
+                "new-service",
+                { en: ["Accession 12"] },
+            );
+            expect(updateService).not.toHaveBeenCalled();
+            expect(document.body.textContent).toContain("Saved");
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+            expect(rowTexts(wrapper, "image")).toEqual([
+                "Box 3 of 3 filled",
+                "Folder 1 of 3 filled",
+                "Shelf 0 of 3 filled",
+            ]);
+        });
+
+        it("renames fields and changes the service's values", async () => {
+            const { wrapper } = await mountWithFields();
+            vi.mocked(renameField).mockImplementation(
+                async (_service, fieldId, label) =>
+                    makeField(
+                        fieldId,
+                        fieldId === "dates" ? "section" : "image",
+                        label.en[0],
+                    ),
+            );
+            vi.mocked(setFieldValue).mockResolvedValue(undefined);
+
+            await rowOf(wrapper, "image", 1)
+                .find("input")
+                .setValue("Folder no.");
+            await rowOf(wrapper, "section", 0).find("input").setValue("Years");
+            await rowOf(wrapper, "service", 0).findAll("input")[1].setValue("");
+            await flushPromises();
+            await saveAll(wrapper);
+
+            expect(vi.mocked(renameField).mock.calls).toEqual([
+                ["service-1", "folder", { en: ["Folder no."] }],
+                ["service-1", "dates", { en: ["Years"] }],
+            ]);
+            expect(setFieldValue).toHaveBeenCalledWith(
+                "service-1",
+                "collector",
+                {},
+            );
+            expect(rowTexts(wrapper, "service")).toEqual(["Collector "]);
+            expect(manifest(wrapper)).not.toHaveProperty("metadata");
+        });
+
+        it("asks before deleting a field with values, and can bring it back", async () => {
+            const { wrapper } = await mountWithFields();
+            vi.mocked(deleteField).mockResolvedValue(undefined);
+
+            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await flushPromises();
+            const dialog = document.body.querySelector(".p-dialog")!;
+            expect(dialog.textContent).toContain("Delete “Box”?");
+            expect(dialog.textContent).toContain(
+                "Its values on 3 images go too, when you save.",
+            );
+            dialogButton("Cancel").click();
+            await flushPromises();
+            expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
+
+            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await flushPromises();
+            dialogButton("Delete field").click();
+            await flushPromises();
+            expect(rowTexts(wrapper, "image")[0]).toBe("Box Deleted on Save");
+            expect(saveButton(wrapper).element.disabled).toBe(false);
+
+            await rowOf(wrapper, "image", 0).find(".undo").trigger("click");
+            expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+
+            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await flushPromises();
+            dialogButton("Delete field").click();
+            await flushPromises();
+            await saveAll(wrapper);
+
+            expect(deleteField).toHaveBeenCalledWith("service-1", "box");
+            expect(rowTexts(wrapper, "image")).toEqual([
+                "Folder 1 of 3 filled",
+            ]);
+        });
+
+        it("keeps the field when the delete dialog is closed", async () => {
+            const { wrapper } = await mountWithFields();
+
+            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await flushPromises();
+            wrapper
+                .findComponent(DeleteFieldDialog)
+                .findComponent({ name: "Dialog" })
+                .vm.$emit("update:visible", false);
+            await flushPromises();
+
+            expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+        });
+
+        it("treats a cleared name or value as blank", async () => {
+            const { wrapper } = await mountWithFields();
+            const [name, value] = rowOf(
+                wrapper,
+                "service",
+                0,
+            ).findAllComponents(InputText);
+
+            value.vm.$emit("update:modelValue", undefined);
+            await flushPromises();
+            name.vm.$emit("update:modelValue", undefined);
+            await flushPromises();
+
+            expect(rowTexts(wrapper, "service")).toEqual([" "]);
+            expect(column(wrapper, "service").find(".row-error").text()).toBe(
+                "Give the field a name.",
+            );
+        });
+
+        it("names the values a section field would take with it", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([
+                makeField("dates", "section", "Dates", 1),
+            ]);
+            vi.mocked(fetchSections).mockResolvedValue([
+                makeSection("vol-1", 1, 2),
             ]);
             const { wrapper } = await mountTab();
 
-            expect(
-                wrapper
-                    .findAll(".other-fields-card .column")
-                    .map((column) => column.text()),
-            ).toEqual([
-                "About this serviceCollector+ Add field" + LATER,
-                "Fields on every imageBoxUntitled field+ Add image field" +
-                    LATER,
-                "Fields on every sectionNone yet.+ Add section field" + LATER,
-            ]);
-            expect(
-                wrapper
-                    .findAll(".other-fields-card .add-field")
-                    .every(
-                        (button) => button.attributes("disabled") !== undefined,
-                    ),
-            ).toBe(true);
+            await rowOf(wrapper, "section", 0).find(".remove").trigger("click");
+            await flushPromises();
+
+            expect(document.body.textContent).toContain(
+                "Its values on 1 section go too",
+            );
         });
 
+        it("deletes a field without values, or a new one, without asking", async () => {
+            const { wrapper } = await mountWithFields();
+            vi.mocked(deleteField).mockResolvedValue(undefined);
+
+            await rowOf(wrapper, "section", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "service", 0).find(".remove").trigger("click");
+            await add(wrapper, "image", "Shelf");
+            await rowOf(wrapper, "image", 2).find(".remove").trigger("click");
+            await flushPromises();
+
+            expect(document.body.querySelector(".p-dialog")).toBeNull();
+            expect(rowTexts(wrapper, "section")).toEqual([
+                "Dates Deleted on Save",
+            ]);
+            expect(rowTexts(wrapper, "image")).toHaveLength(2);
+
+            await saveAll(wrapper);
+
+            expect(vi.mocked(deleteField).mock.calls).toEqual([
+                ["service-1", "collector"],
+                ["service-1", "dates"],
+            ]);
+            expect(manifest(wrapper)).not.toHaveProperty("metadata");
+        });
+
+        it("stops at a step that fails, keeping what was saved", async () => {
+            const { wrapper } = await mountWithFields();
+            vi.mocked(deleteField).mockResolvedValue(undefined);
+            vi.mocked(renameField).mockRejectedValueOnce(new Error("Offline"));
+
+            await rowOf(wrapper, "section", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 0).find("input").setValue("Boxes");
+            await flushPromises();
+            await saveAll(wrapper);
+
+            expect(wrapper.find(".details-body > .p-message").text()).toBe(
+                "The field “Boxes” wasn't saved: Offline",
+            );
+            expect(
+                column(wrapper, "section").findAll(".field-row"),
+            ).toHaveLength(0);
+            expect(saveButton(wrapper).element.disabled).toBe(false);
+
+            vi.mocked(renameField).mockResolvedValue(
+                makeField("box", "image", "Boxes", 3),
+            );
+            await saveAll(wrapper);
+
+            expect(deleteField).toHaveBeenCalledTimes(1);
+            expect(rowTexts(wrapper, "image")[0]).toBe("Boxes 3 of 3 filled");
+        });
+
+        it("keeps a new field's value to save again when only the value failed", async () => {
+            const { wrapper } = await mountWithFields();
+            vi.mocked(createField).mockResolvedValue(
+                makeField("accession", "service", "Accession"),
+            );
+            vi.mocked(setFieldValue).mockRejectedValueOnce(
+                new Error("Offline"),
+            );
+
+            await add(wrapper, "service", "Accession", "12");
+            await saveAll(wrapper);
+            expect(wrapper.find(".details-body > .p-message").text()).toBe(
+                "The field “Accession” wasn't saved: Offline",
+            );
+
+            vi.mocked(setFieldValue).mockResolvedValue(undefined);
+            await saveAll(wrapper);
+
+            expect(createField).toHaveBeenCalledTimes(1);
+            expect(setFieldValue).toHaveBeenLastCalledWith(
+                "service-1",
+                "accession",
+                { en: ["12"] },
+            );
+        });
+
+        it("names an untitled field that fails", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([
+                makeField("blank", "image", ""),
+            ]);
+            const { wrapper } = await mountTab();
+            vi.mocked(deleteField).mockRejectedValue("Offline");
+
+            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await saveAll(wrapper);
+
+            expect(wrapper.find(".details-body > .p-message").text()).toBe(
+                "The field “Untitled field” wasn't saved: Offline",
+            );
+        });
+
+        it("saves the Service card and the fields together", async () => {
+            const { wrapper } = await mountWithFields();
+            vi.mocked(updateService).mockResolvedValue(
+                makeService({ label: { en: ["Ledger 1"] } }),
+            );
+            vi.mocked(renameField).mockResolvedValue(
+                makeField("box", "image", "Boxes", 3),
+            );
+
+            await editTitle(wrapper, "Ledger 1");
+            await rowOf(wrapper, "image", 0).find("input").setValue("Boxes");
+            await flushPromises();
+            await saveAll(wrapper);
+
+            expect(updateService).toHaveBeenCalledWith("service-1", {
+                label: { en: ["Ledger 1"] },
+            });
+            expect(renameField).toHaveBeenCalled();
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+        });
+
+        it("asks before leaving with field changes", async () => {
+            const { wrapper, router } = await mountWithFields();
+
+            await add(wrapper, "image", "Shelf");
+            await goTo(
+                router,
+                "/plugins/arches-iiif/services/service-1/images",
+            );
+
+            expect(document.body.textContent).toContain(
+                "Leave without saving?",
+            );
+        });
+
+        it("opens the images without a value", async () => {
+            const { wrapper, router } = await mountWithFields();
+
+            await column(wrapper, "image")
+                .find(".show-missing")
+                .trigger("click");
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-images");
+            expect(wrapper.find(".results-bar").text()).toContain(
+                "Missing: Folder",
+            );
+        });
+    });
+
+    describe("the other cards", () => {
         it("links to the Sections tab, with the count", async () => {
             vi.mocked(fetchSections).mockResolvedValue([
                 makeSection("vol-1", 1, 2),
