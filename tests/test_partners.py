@@ -6,10 +6,13 @@ from unittest import mock
 from urllib.parse import quote
 
 import requests
+from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from arches_iiif import fetching, partners
+from arches_iiif.importer import image_service_of
+from arches_iiif.presentation3 import V3Reader, reference_id
 from arches_iiif.models import (
     FieldDefinition,
     FieldValue,
@@ -452,6 +455,52 @@ class ReadingTests(TestCase):
         ):
             with self.assertRaisesMessage(partners.SourceError, "No answer from x."):
                 partners.add(MANIFEST_URL, partners.Mode.LINK, None)
+
+
+class ReaderFallbackTests(TestCase):
+    """What the readers do with parts of a manifest they can't use."""
+
+    def test_image_services_without_an_id_are_skipped(self):
+        url = f"{IMAGES}page-1"
+
+        self.assertEqual(
+            image_service_of(
+                [
+                    "a string",
+                    {"type": "ImageService3"},
+                    {"id": url, "type": "ImageService3"},
+                ]
+            ),
+            (url, "3"),
+        )
+
+    def test_a_reference_that_isnt_a_string_or_object_has_no_id(self):
+        self.assertIsNone(reference_id(["https://museum.example/canvas/1"]))
+        self.assertIsNone(reference_id(None))
+
+    def test_a_manifest_without_a_thumbnail_has_no_cover_from_it(self):
+        manifest = v3_manifest()
+        del manifest["thumbnail"]
+
+        with returns(manifest):
+            service, _report = partners.add(MANIFEST_URL, partners.Mode.LINK, None)
+
+        self.assertIsNone(service.thumbnail_image)
+
+    @override_settings(USE_TZ=True)
+    def test_a_date_without_a_time_zone_is_read_as_utc_on_a_site_that_uses_them(self):
+        reader = V3Reader({}, mock.Mock(), None)
+
+        date = reader.nav_date("1921-01-02T00:00:00", "The manifest")
+
+        self.assertEqual(date.utcoffset().total_seconds(), 0)
+        self.assertEqual(date.day, 2)
+
+    def test_a_linked_service_needs_its_partners_address(self):
+        with self.assertRaises(ValidationError) as caught:
+            Service(label={"en": ["Ledger"]}, is_linked=True).clean()
+
+        self.assertIn("is_linked", caught.exception.message_dict)
 
 
 class PreviewTests(TestCase):
