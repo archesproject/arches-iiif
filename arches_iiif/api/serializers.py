@@ -161,16 +161,38 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
             "published_at",
             "manifest_url",
             "manifest_v2_url",
+            "source_url",
+            "is_linked",
+            "source_checked_at",
+            "source_updated_at",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["created_at", "updated_at"]
+        # A partner's service gets these when it is added (partners.py).
+        read_only_fields = [
+            "source_url",
+            "is_linked",
+            "source_checked_at",
+            "source_updated_at",
+            "created_at",
+            "updated_at",
+        ]
 
     def get_manifest_url(self, service):
         return publishing.manifest_url(self.context["request"], service.pk)
 
     def get_manifest_v2_url(self, service):
         return publishing.manifest_url(self.context["request"], service.pk, 2)
+
+
+class PartnerCheckSerializer(serializers.Serializer):
+    """What was pasted: a manifest's address, or a IIIF link to one."""
+
+    url = serializers.CharField()
+
+
+class PartnerServiceSerializer(PartnerCheckSerializer):
+    mode = serializers.ChoiceField(choices=["link", "copy"])
 
 
 class PublishSerializer(serializers.Serializer):

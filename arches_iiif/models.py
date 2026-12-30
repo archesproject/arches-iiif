@@ -216,9 +216,43 @@ class Service(DescribedModel):
     created_by = models.ForeignKey(
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    source_url = models.URLField(
+        max_length=2048,
+        blank=True,
+        help_text=_(
+            "The partner's manifest this service was read from, for a linked "
+            "service or a copy of one."
+        ),
+    )
+    is_linked = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Follows the partner's manifest and is read only here; Check now "
+            "reads it again. Making an editable copy clears it."
+        ),
+    )
+    source_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        help_text=_("SHA-256 of the partner's manifest when it was last read."),
+    )
+    source_checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("When the partner's manifest was last fetched."),
+    )
+    source_updated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("When the partner's manifest was last read in, new or changed."),
+    )
 
     def clean(self):
         super().clean()
+        if self.is_linked and not self.source_url:
+            raise ValidationError(
+                {"is_linked": _("A linked service needs its partner's address.")}
+            )
         for field_name in ("thumbnail_image", "start_image"):
             image = getattr(self, field_name)
             if image is not None and image.service_id != self.pk:

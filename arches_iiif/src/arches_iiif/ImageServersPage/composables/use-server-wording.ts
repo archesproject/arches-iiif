@@ -37,6 +37,13 @@ export function useServerWording(): ServerWording {
                     $gettext("%{url} answered with an error (%{status})"),
                     { url, status: check.status ?? "" },
                 );
+            case "private":
+                return interpolate(
+                    $gettext(
+                        "%{url} is on a private network. Partner servers must be public.",
+                    ),
+                    { url },
+                );
             default:
                 return interpolate($gettext("No answer from %{url}"), { url });
         }

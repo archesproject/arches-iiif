@@ -37,6 +37,16 @@ urlpatterns = [
         name="api_services",
     ),
     path(
+        "api/iiif/partner-services",
+        api.PartnerServiceCreateView.as_view(),
+        name="api_partner_services",
+    ),
+    path(
+        "api/iiif/partner-services/check",
+        api.PartnerCheckView.as_view(),
+        name="api_partner_service_check",
+    ),
+    path(
         "api/iiif/services/<uuid:pk>",
         api.ServiceDetailView.as_view(),
         name="api_service",
@@ -100,6 +110,16 @@ urlpatterns = [
         "api/iiif/services/<uuid:service_id>/field-values",
         api.FieldValueView.as_view(),
         name="api_service_field_values",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/source/check",
+        api.ServiceSourceCheckView.as_view(),
+        name="api_service_source_check",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/source/copy",
+        api.ServiceSourceCopyView.as_view(),
+        name="api_service_source_copy",
     ),
     path(
         "api/iiif/services/<uuid:service_id>/publish",

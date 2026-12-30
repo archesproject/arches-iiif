@@ -1,3 +1,4 @@
+import socket
 import tempfile
 from unittest import mock
 
@@ -42,7 +43,7 @@ def answer(status=200, body=None, headers=None):
 def serve(routes):
     """A requests.get that answers from {url: response or exception}."""
 
-    def get(url, timeout, headers):
+    def get(url, timeout, headers, **options):
         found = routes.get(url, answer(404))
         if isinstance(found, Exception):
             raise found
@@ -55,6 +56,9 @@ def codes(result):
     return [(check["code"], check["level"]) for check in result["checks"]]
 
 
+# Partner servers are reached only at public addresses (fetching.py); these
+# tests use made-up hosts, so they allow any. GuardedProbeTests checks the rule.
+@override_settings(ARCHES_IIIF_ALLOW_PRIVATE_SOURCES=True)
 class CheckServerTests(SimpleTestCase):
     def test_a_pasted_image_gives_the_base_url_and_its_api(self):
         url = "https://partner.example/iiif/3/sheet-1/info.json"
@@ -200,6 +204,7 @@ class CheckServerTests(SimpleTestCase):
         self.assertIsNone(result["api_version"])
 
 
+@override_settings(ARCHES_IIIF_ALLOW_PRIVATE_SOURCES=True)
 class ImageServerAPITests(APITestCase):
     @classmethod
     def setUpTestData(cls):
@@ -461,3 +466,54 @@ class ImageServerAPITests(APITestCase):
         self.assertIsNone(
             self.client.get(reverse("api_image_server_setup")).json()["suggested"]
         )
+
+
+def resolves_to(address):
+    """A socket.getaddrinfo that finds every host at one address."""
+    return mock.patch(
+        "arches_iiif.fetching.socket.getaddrinfo",
+        return_value=[(2, 1, 6, "", (address, 443))],
+    )
+
+
+@override_settings(ARCHES_IIIF_ALLOW_PRIVATE_SOURCES=False)
+class GuardedProbeTests(SimpleTestCase):
+    def test_a_partner_on_a_private_network_is_not_reached(self):
+        with resolves_to("10.0.0.5"), serve({}) as get:
+            result = server_checks.check_server(
+                "partner", "https://intranet.example/iiif/3/"
+            )
+
+        get.assert_not_called()
+        self.assertEqual(result["checks"][0]["code"], "unreachable")
+        self.assertEqual(result["checks"][0]["reason"], "private")
+
+    def test_a_partner_at_a_public_address_is_reached_without_redirects(self):
+        url = "https://partner.example/iiif/3/sheet-1/info.json"
+        with resolves_to("93.184.216.34"), serve({url: answer(body=V3_INFO)}) as get:
+            result = server_checks.check_server("partner", url)
+
+        self.assertIn(("reachable", "passed"), codes(result))
+        self.assertFalse(get.call_args.kwargs["allow_redirects"])
+
+    def test_a_partner_whose_host_isnt_found_has_no_answer(self):
+        with (
+            mock.patch(
+                "arches_iiif.fetching.socket.getaddrinfo",
+                side_effect=socket.gaierror,
+            ),
+            serve({}),
+        ):
+            result = server_checks.check_server(
+                "partner", "https://missing.example/iiif/3/"
+            )
+
+        self.assertEqual(result["checks"][0]["reason"], "no_answer")
+
+    def test_a_local_server_may_be_on_a_private_network(self):
+        url = "http://localhost:8182/iiif/3/"
+        with serve({url: answer()}) as get:
+            result = server_checks.check_server("local", url)
+
+        self.assertIn(("reachable", "passed"), codes(result))
+        self.assertTrue(get.call_args.kwargs["allow_redirects"])

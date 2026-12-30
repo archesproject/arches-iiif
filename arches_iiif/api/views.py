@@ -12,19 +12,32 @@ from rest_framework import generics, status
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import BasePermission, DjangoModelPermissions
+from rest_framework.permissions import (
+    SAFE_METHODS,
+    BasePermission,
+    DjangoModelPermissions,
+)
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from arches.app.models.models import Plugin
 
-from arches_iiif import checks, ordering, publishing, server_checks, uploads
+from arches_iiif import (
+    checks,
+    ordering,
+    partners,
+    publishing,
+    server_checks,
+    uploads,
+)
 from arches_iiif.api.serializers import (
     FieldDefinitionSerializer,
     FieldValueSerializer,
     ImageServerDetailSerializer,
     ImageServerSerializer,
     ImageUploadSerializer,
+    PartnerCheckSerializer,
+    PartnerServiceSerializer,
     PublishedVersionDetailSerializer,
     ServerCheckSerializer,
     PublishedVersionSerializer,
@@ -60,6 +73,31 @@ class Conflict(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_detail = _("This change conflicts with the service's current state.")
     default_code = "conflict"
+
+
+LINKED_READ_ONLY = _(
+    "This service follows a partner's manifest, so it can't be changed here. "
+    "Make an editable copy to change it."
+)
+
+
+class LinkedServicesAreReadOnly(BasePermission):
+    """A linked service follows its partner: nothing in it can be changed
+    here, though it can be removed. Make an editable copy first."""
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS or not hasattr(view, "get_service"):
+            return True
+        if view.get_service().is_linked:
+            raise Conflict(LINKED_READ_ONLY)
+        return True
+
+    def has_object_permission(self, request, view, obj):
+        if request.method in SAFE_METHODS or request.method == "DELETE":
+            return True
+        if isinstance(obj, Service) and obj.is_linked:
+            raise Conflict(LINKED_READ_ONLY)
+        return True
 
 
 class ServicePagination(LimitOffsetPagination):
@@ -285,6 +323,7 @@ class ServiceListCreateView(ImageServicesAPIView, generics.ListCreateAPIView):
 
 class ServiceDetailView(ImageServicesAPIView, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ServiceSerializer
+    permission_classes = [CanUseImageServices, LinkedServicesAreReadOnly]
 
     def get_queryset(self):
         return services_with_summary()
@@ -339,7 +378,10 @@ class ServiceNeighboursView(ImageServicesAPIView, APIView):
 
 
 class ServiceChildMixin(ImageServicesAPIView):
-    """Views for things that belong to one service (from the URL)."""
+    """Views for things that belong to one service (from the URL). A linked
+    service's are read only."""
+
+    permission_classes = [CanUseImageServices, LinkedServicesAreReadOnly]
 
     def get_service(self):
         if not hasattr(self, "_service"):
@@ -688,6 +730,71 @@ class RestoreVersionView(ServiceChildMixin, APIView):
             raise Conflict(str(error))
         return Response(
             PublishedVersionSerializer(version).data, status=status.HTTP_201_CREATED
+        )
+
+
+class PartnerCheckView(ImageServicesAPIView, APIView):
+    """Read a partner's manifest and say what adding it would give. Nothing
+    is saved."""
+
+    def post(self, request):
+        serializer = PartnerCheckSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            found = partners.preview(serializer.validated_data["url"])
+        except partners.SourceError as error:
+            raise ValidationError({"url": [str(error)]})
+        return Response(found)
+
+
+class PartnerServiceCreateView(ImageServicesAPIView, APIView):
+    """Add a partner's manifest as a linked service or an editable copy."""
+
+    def post(self, request):
+        serializer = PartnerServiceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            service, report = partners.add(data["url"], data["mode"], request.user)
+        except partners.SourceError as error:
+            raise ValidationError({"url": [str(error)]})
+        body = ServiceSerializer(
+            services_with_summary().get(pk=service.pk), context={"request": request}
+        ).data
+        return Response(
+            {**body, "warnings": report.warnings}, status=status.HTTP_201_CREATED
+        )
+
+
+class ServiceSourceCheckView(ServiceChildMixin, APIView):
+    """Check now: read a linked service's manifest again if it changed."""
+
+    permission_classes = [CanUseImageServices]
+
+    def post(self, request, service_id):
+        try:
+            result = partners.check_now(self.get_service())
+        except partners.SourceError as error:
+            raise Conflict(str(error))
+        return Response(result)
+
+
+class ServiceSourceCopyView(ServiceChildMixin, APIView):
+    """Make an editable copy: the service stops following its partner."""
+
+    permission_classes = [CanUseImageServices]
+
+    def post(self, request, service_id):
+        service = self.get_service()
+        try:
+            partners.make_copy(service)
+        except partners.SourceError as error:
+            raise Conflict(str(error))
+        return Response(
+            ServiceSerializer(
+                services_with_summary().get(pk=service.pk),
+                context={"request": request},
+            ).data
         )
 
 

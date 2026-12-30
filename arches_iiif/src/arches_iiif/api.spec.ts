@@ -34,6 +34,10 @@ import {
     deleteImageServer,
     testImageServer,
     checkImageServer,
+    checkPartnerService,
+    addPartnerService,
+    checkServiceSource,
+    copyServiceSource,
     fetchService,
     fetchServiceNeighbours,
     fetchServiceImages,
@@ -279,6 +283,31 @@ describe("arches-iiif API client", () => {
             method: "POST",
         },
         {
+            name: "checkPartnerService",
+            call: () => checkPartnerService("https://partner.example/m.json"),
+            url: "arches_iiif:api_partner_service_check",
+            method: "POST",
+        },
+        {
+            name: "addPartnerService",
+            call: () =>
+                addPartnerService("https://partner.example/m.json", "link"),
+            url: "arches_iiif:api_partner_services",
+            method: "POST",
+        },
+        {
+            name: "checkServiceSource",
+            call: () => checkServiceSource("s1"),
+            url: "arches_iiif:api_service_source_check/s1",
+            method: "POST",
+        },
+        {
+            name: "copyServiceSource",
+            call: () => copyServiceSource("s1"),
+            url: "arches_iiif:api_service_source_copy/s1",
+            method: "POST",
+        },
+        {
             name: "fetchVersion",
             call: () => fetchVersion("s1", 2),
             url: "arches_iiif:api_service_version/s1/2",
@@ -398,6 +427,23 @@ describe("arches-iiif API client", () => {
 
         expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
             sections: tree,
+        });
+    });
+
+    it("sends the partner's manifest and how to add it", async () => {
+        fetchMock.mockImplementation(() =>
+            Promise.resolve(jsonResponse(200, {})),
+        );
+
+        await checkPartnerService("https://partner.example/m.json");
+        await addPartnerService("https://partner.example/m.json", "copy");
+
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+            url: "https://partner.example/m.json",
+        });
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+            url: "https://partner.example/m.json",
+            mode: "copy",
         });
     });
 

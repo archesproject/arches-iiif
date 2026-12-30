@@ -16,6 +16,8 @@ There are two kinds:
 
 Anyone who can use the IIIF images plugin can see the servers and test them. Adding, changing and removing one need Django's `arches_iiif.add_imageserver`, `change_imageserver` and `delete_imageserver` permissions. Superusers have them, and a site can give them to a group in Django's admin, which works the same under either of Arches' permission frameworks. `GET image-servers/setup` says which the user has, so the page can show or disable its controls.
 
+Adding a partner's service adds the partner servers its images are on, without these permissions ([Partner services](partner-services.md#who-can-add-them)).
+
 A server that a service, or any image, uses can't be removed (`409`): those images would lose their server.
 
 ## Testing a server
@@ -30,13 +32,15 @@ The IIIF Image API has no request for a whole server, only for one image's `info
 
 | Code | Level | Meaning |
 | --- | --- | --- |
-| `reachable` / `unreachable` | passed / problem | It answered (with how many ms), or not: timed out after 10 s, no answer, or a 5xx status. A server that doesn't answer can't be added |
+| `reachable` / `unreachable` | passed / problem | It answered (with how many ms), or not: timed out after 10 s, no answer, a 5xx status, or (partners only) a private address. A server that doesn't answer can't be added |
 | `image_api` / `image_api_unknown` | passed / warning | The Image API version and compliance level the image's `info.json` declares; unknown when there was no image to ask for |
 | `login_needed` / `no_login` | warning / passed | The image asked for a login (401 or 403), or its `info.json` lists an authorization service |
 | `cors_allowed` / `cors_blocked` | passed / warning | Partners only: whether the server lets browsers on this site load its images. Without it viewers fail; routing them through Arches comes later |
 | `folder_writable` / `folder_missing` / `folder_not_writable` | passed / warning | Local servers with an upload directory: whether Arches can write there |
 
 A server's `status` is `online` or `offline` from its last test, or `unknown` before the first.
+
+A partner server is tested the way partners' manifests are fetched ([Partner services](partner-services.md#fetching-safely)): an address on a private network is refused, unless `ARCHES_IIIF_ALLOW_PRIVATE_SOURCES` is set (default: `DEBUG`), and redirects aren't followed. Local servers are expected to be on the site's network, so they aren't limited this way.
 
 ## The server in Arches' settings
 

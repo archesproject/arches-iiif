@@ -73,6 +73,15 @@ describe("checkText", () => {
                 reason: "no_answer",
             }),
         ).toBe(`No answer from ${URL}`);
+        expect(
+            textOf({
+                code: "unreachable",
+                level: "problem",
+                reason: "private",
+            }),
+        ).toBe(
+            `${URL} is on a private network. Partner servers must be public.`,
+        );
     });
 
     it("names the Image API version and compliance level", () => {
