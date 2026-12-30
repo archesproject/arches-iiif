@@ -2,9 +2,8 @@
 import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import Tag from "openvue/tag";
-
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
 import ServiceActions from "@/arches_iiif/LibraryPage/components/ServiceActions.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
@@ -20,6 +19,7 @@ const props = defineProps<{
     imageCount: number;
     coverUrl: string | null;
     updatedAt: string;
+    publishedVersion: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -68,11 +68,7 @@ const sourceText = computed((): string =>
                 />
                 <span>{{ imageCountText }}</span>
             </span>
-            <Tag
-                class="status"
-                severity="secondary"
-                :value="$gettext('Draft')"
-            />
+            <PublishStatus :published-version="props.publishedVersion" />
         </div>
         <div class="body">
             <div class="heading-row">

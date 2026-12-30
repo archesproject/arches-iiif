@@ -2,21 +2,12 @@
 import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 
-interface LiveTab {
+interface ServiceTab {
     routeName: string;
     label: string;
     count: number | null;
-}
-
-interface LaterTab {
-    id: string;
-    label: string;
-    message: string;
 }
 
 const props = defineProps<{
@@ -26,9 +17,8 @@ const props = defineProps<{
 }>();
 
 const { $gettext } = useGettext();
-const laterFeatures = useLaterFeatures();
 
-const liveTabs = computed((): LiveTab[] => [
+const tabs = computed((): ServiceTab[] => [
     {
         routeName: routeNames.serviceImages,
         label: $gettext("Images"),
@@ -49,14 +39,10 @@ const liveTabs = computed((): LiveTab[] => [
         label: $gettext("Details"),
         count: null,
     },
-]);
-
-// The tabs later releases switch on, in the boards' order after Viewer.
-const laterTabs = computed((): LaterTab[] => [
     {
-        id: "publish",
+        routeName: routeNames.servicePublish,
         label: $gettext("Publish"),
-        message: laterFeatures.publishing,
+        count: null,
     },
 ]);
 </script>
@@ -67,7 +53,7 @@ const laterTabs = computed((): LaterTab[] => [
         :aria-label="$gettext('Service sections')"
     >
         <router-link
-            v-for="tab in liveTabs"
+            v-for="tab in tabs"
             v-slot="{ href, navigate, isActive }"
             :key="tab.routeName"
             custom
@@ -92,18 +78,6 @@ const laterTabs = computed((): LaterTab[] => [
                 </span>
             </a>
         </router-link>
-        <LaterFeature
-            v-for="tab in laterTabs"
-            :key="tab.id"
-            :message="tab.message"
-        >
-            <span
-                class="tab disabled"
-                aria-disabled="true"
-            >
-                <span>{{ tab.label }}</span>
-            </span>
-        </LaterFeature>
     </nav>
 </template>
 
@@ -112,10 +86,6 @@ const laterTabs = computed((): LaterTab[] => [
     display: flex;
     align-self: stretch;
     gap: 2rem;
-}
-
-.service-tabs .later-feature {
-    align-self: stretch;
 }
 
 .service-tabs .tab {
@@ -136,15 +106,6 @@ const laterTabs = computed((): LaterTab[] => [
     border-block-end-color: var(--p-primary-color);
     color: var(--p-primary-color);
     font-weight: 600;
-}
-
-.service-tabs .tab.disabled {
-    cursor: default;
-    opacity: 0.6;
-}
-
-.service-tabs .tab.disabled:hover {
-    color: var(--p-text-muted-color);
 }
 
 .service-tabs .tab .count {

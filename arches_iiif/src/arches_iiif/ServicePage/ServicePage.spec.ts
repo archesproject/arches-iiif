@@ -102,13 +102,11 @@ describe("ServicePage", () => {
         );
     });
 
-    it("shows the later tabs and actions disabled, saying why", async () => {
+    it("shows the later actions disabled, saying why", async () => {
         fetchServiceMock.mockResolvedValue(makeService({ section_count: 3 }));
 
         const { wrapper } = await mountService();
 
-        const later = wrapper.findAll(".service-tabs .tab.disabled");
-        expect(later.map((tab) => tab.text())).toEqual(["Publish"]);
         expect(wrapper.find(".service-tabs a.tab:nth-of-type(3)").text()).toBe(
             "Sections3",
         );
@@ -130,6 +128,18 @@ describe("ServicePage", () => {
             "The Images, Viewer and Sections tabs save each change as you make it.",
         );
         expect(wrapper.find(".service-header .status").text()).toBe("Draft");
+    });
+
+    it("shows the live version in the header", async () => {
+        fetchServiceMock.mockResolvedValue(
+            makeService({ published_version: 4 }),
+        );
+
+        const { wrapper } = await mountService();
+
+        const status = wrapper.find(".service-header .status");
+        expect(status.text()).toBe("Version 4 live");
+        expect(status.classes()).toContain("live");
     });
 
     it.each([
@@ -160,6 +170,7 @@ describe("ServicePage", () => {
             "Viewer",
             "Sections",
             "Details",
+            "Publish",
         ]);
         expect(wrapper.find(".service-tabs .tab.active").text()).toBe("Viewer");
         await tabs()[0].trigger("click");

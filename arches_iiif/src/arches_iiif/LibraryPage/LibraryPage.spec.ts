@@ -166,7 +166,24 @@ describe("LibraryPage", () => {
             .findAll(".later-feature .visually-hidden")
             .map((reason) => reason.text());
         expect(reasons).toContain(
-            "Publishing is coming in a later release. Until then every service is a draft.",
+            "Filtering by publishing status is coming in a later release.",
+        );
+    });
+
+    it("shows each service's live version", async () => {
+        fetchServicesMock.mockResolvedValue(
+            page([makeService({ published_version: 2 })]),
+        );
+        const { wrapper } = await mountLibrary();
+
+        expect(wrapper.find(".service-card .status").text()).toBe(
+            "Version 2 live",
+        );
+
+        await chooseLayout(wrapper, "List");
+
+        expect(wrapper.find(".service-table tbody .status").text()).toBe(
+            "Version 2 live",
         );
     });
 
@@ -310,7 +327,7 @@ describe("LibraryPage", () => {
             "/plugins/arches-iiif/services/service-1",
         );
         expect(row.find(".summary").text()).toBe("Accounts, 1921–1924");
-        expect(row.text()).toContain("Draft");
+        expect(row.find(".status").text()).toBe("Draft");
         expect(row.text()).toContain("Hosted here");
         expect(row.text()).toContain("Today");
         expect(localStorage.getItem("arches-iiif.library-layout")).toBe("list");

@@ -347,14 +347,14 @@ describe("ViewerTab", () => {
         expect(toolbarButton(wrapper, "Full screen").exists()).toBe(true);
     });
 
-    it("shows the view link disabled until publishing arrives", async () => {
+    it("shows the view link disabled, saying it comes later", async () => {
         const { wrapper } = await mountTab(makeImages(2));
 
         const link = wrapper.find(".viewer-toolbar .outlined");
         expect(link.text()).toBe("Copy link to this view");
         expect(link.attributes("disabled")).toBeDefined();
         expect(wrapper.find(".viewer-toolbar").text()).toContain(
-            "comes with publishing",
+            "is coming in a later release",
         );
     });
 

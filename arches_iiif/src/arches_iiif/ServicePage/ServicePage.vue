@@ -112,6 +112,7 @@ function applyService(changed: Service): void {
             :title="title"
             :image-count="service.image_count"
             :section-count="service.section_count"
+            :published-version="service.published_version"
             :can-save="edits?.hasChanges.value ?? false"
             :is-saving="edits?.isSaving.value ?? false"
             :has-edits="edits !== null"

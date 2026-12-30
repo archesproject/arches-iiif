@@ -36,3 +36,11 @@ export function formatShortDate(
         ...(sameYear ? {} : { year: "numeric" }),
     }).format(date);
 }
+
+// The time of day, in the language's own style: "11:49 AM", "11:49".
+export function formatTime(isoDate: string, language: string): string {
+    return new Intl.DateTimeFormat(language, {
+        hour: "numeric",
+        minute: "2-digit",
+    }).format(new Date(isoDate));
+}

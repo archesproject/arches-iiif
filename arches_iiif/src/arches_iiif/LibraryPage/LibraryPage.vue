@@ -65,6 +65,7 @@ const rows = computed((): ServiceRow[] =>
             ? thumbnailUrl(service.cover_image_service_url, COVER_SIZE)
             : null,
         updatedAt: service.updated_at,
+        publishedVersion: service.published_version,
     })),
 );
 
@@ -251,6 +252,7 @@ async function removeService(serviceId: string, title: string): Promise<void> {
                             :image-count="row.imageCount"
                             :cover-url="row.coverUrl"
                             :updated-at="row.updatedAt"
+                            :published-version="row.publishedVersion"
                             @delete-requested="requestDelete(row.serviceId)"
                         />
                     </li>
