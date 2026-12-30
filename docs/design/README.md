@@ -16,6 +16,7 @@ The palette and why it lives here are in [ADR 0006](../decisions/0006-theme.md).
 Two more things about OpenVue's tokens:
 
 - **Overlays sit outside `.iiif-app`.** Dialogs, popovers, menus and toasts are attached to the body, so `app-base.css` declares the app's `--iiif-*` tokens on them too.
+- **Links that are buttons.** `.iiif-app a` gives links the primary colour; it skips `.p-button`, so a router-link Button keeps its own text colour.
 - **Component tokens exist only while the component is on the page.** OpenVue adds `--p-tag-*` once a `Tag` is mounted, so a pill styled with them has no colour on a page without one (the Image servers page has none). Pills and badges use `--iiif-tag-{primary,secondary,warn,danger}-{background,color}` instead, which take OpenVue's value when there is one and the same palette colour when not.
 
 ### Controls for later releases
@@ -66,7 +67,7 @@ The Images and Viewer tabs change with the number of images in a service.
 | Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceCard`, `OtherFieldsCard`, `SectionsLinkCard`, `ManifestPanel`, `LeaveDialog`, `service-draft.ts`, `manifest-preview.ts` (4d); editing in `OtherFieldsCard`, `DeleteFieldDialog`, `fields-draft.ts`, `use-field-editing.ts` (4e) |
 | Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishStatusCard`, `ManifestAddressCard`, `AccessCard`, `LinkedResourcesCard`, `PackageExportCard`, `VersionsPanel`, `use-publishing.ts`, and `PublishStatus` in the header and library (5b); `ChecksCard`, `PendingChanges`, `use-publish-wording.ts` (5c); `VersionDialog`, `RestoreVersionDialog` (5d) |
 | SrvLocal, SrvRemote, SrvAdd | 6 | `ImageServersPage`, `ServerList`, `ServerDetails`, `AddServerDialog`, `CheckList`, `use-image-servers.ts`, `use-server-wording.ts`, `server-draft.ts`, and the app bar's Image servers tab (6b) |
-| First* | 6 | `FirstRunPanel` |
+| FirstLibrary, FirstLibraryEditor, FirstServers, FirstNew | 6 | `GetStarted`, `SuggestedServerCard` and the first-run cards in `ImageServersPage`, the missing-server notice in `NewServicePage`, `use-server-setup.ts` (6c) |
 | Remote*, MainImport | 6 | `SourceTab`, `ImportPartnerDialog` |
 
 Component names are a starting point; each PR may adjust them. Pieces both the Images and Viewer tabs use (`ImageEditPanel`, `SidePanel`, `ImageHeading`, `EditingLanguage`, `useServiceImages`, `useImageDraft`, `useMetadataFields`, the image filters and the size bands) live in `ServicePage/` rather than in either tab.
@@ -116,3 +117,14 @@ The boards show View and Restore on each version but not what they open, so thes
 The Image servers page follows SrvLocal and SrvRemote: the servers in two groups on the left (managed by this Arches, partners), and the one picked on the right ([Image servers](../image-servers.md#the-image-servers-page)). The page tests every server when it opens, so a card shows "Checking…" until its result is in, then the app bar counts the servers online. A partner's card says Arches only reads from it, and its Login and scheduled-check fields are shown disabled until the releases that bring them.
 
 The boards give the delete capability as allowed for a local server; Arches never deletes image files (removing an image leaves its file, see [Uploading images](../uploads.md)), so the page says "Delete: Arches leaves image files in place". SrvAdd's "Route through Arches proxy" is shown disabled: Phase 6 checks CORS and warns, and the proxy comes later.
+
+## First run
+
+The FirstLibrary, FirstLibraryEditor, FirstServers and FirstNew boards show the screens before any image server exists ([Image servers](../image-servers.md#first-run)). What an administrator sees there comes from `GET image-servers/setup`'s `can_add`; the boards' "viewing as" switch and "simulate no Cantaloupe" checkbox are mockup controls and aren't built.
+
+Differences from the boards:
+
+- "Ask an administrator" is shown disabled (a later release).
+- The partner option keeps "No image server needed" rather than the board's "Works now" until 6e makes it work.
+- After **Test and add**, the page shows the server's details card (6b) under the banner, rather than the board's one-line summary.
+- The board's fourth check, "Public address works through the Arches proxy", isn't made: the test reaches the server at its internal address.

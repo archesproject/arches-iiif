@@ -12,6 +12,7 @@ import { useToast } from "openvue/usetoast";
 import AddServerDialog from "@/arches_iiif/ImageServersPage/components/AddServerDialog.vue";
 import ServerDetails from "@/arches_iiif/ImageServersPage/components/ServerDetails.vue";
 import ServerList from "@/arches_iiif/ImageServersPage/components/ServerList.vue";
+import SuggestedServerCard from "@/arches_iiif/ImageServersPage/components/SuggestedServerCard.vue";
 
 import { ApiError } from "@/arches_iiif/api.ts";
 import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
@@ -23,6 +24,13 @@ import type {
     ImageServerChanges,
     ImageServerKind,
 } from "@/arches_iiif/types.ts";
+
+interface KindOption {
+    kind: ImageServerKind;
+    title: string;
+    text: string;
+    addLabel: string;
+}
 
 const TOAST_LIFE_MS = 4000;
 
@@ -50,10 +58,14 @@ const {
 } = useImageServers();
 
 const isAddOpen = ref(false);
+// The kind the Add dialog opens on, when a button chose one.
+const requestedKind = ref<ImageServerKind | null>(null);
 const isAdding = ref(false);
 const addError = ref<string | null>(null);
 const isSaving = ref(false);
 const fieldErrors = ref<Record<string, string>>({});
+// The first server Arches manages, once added here: it became the default.
+const firstAdded = ref<string | null>(null);
 
 const host = window.location.host;
 
@@ -69,10 +81,47 @@ const addTitle = computed((): string =>
     canAdd.value ? "" : $gettext("Only administrators can add image servers."),
 );
 
-const initialKind = computed((): ImageServerKind =>
-    servers.value.some((server) => server.kind === "local")
-        ? "partner"
-        : "local",
+const hasLocal = computed((): boolean =>
+    servers.value.some((server) => server.kind === "local"),
+);
+
+const initialKind = computed(
+    (): ImageServerKind =>
+        requestedKind.value ?? (hasLocal.value ? "partner" : "local"),
+);
+
+const addYourselfTitle = computed((): string =>
+    setup.value?.suggested
+        ? $gettext("Or add a server yourself")
+        : $gettext("Add a server"),
+);
+
+const kindOptions = computed((): KindOption[] => [
+    {
+        kind: "local",
+        title: $gettext("A server Arches manages"),
+        text: $gettext(
+            "Your own Cantaloupe, IIPImage or similar. Needed to upload images. Arches puts files in its image folder and the server delivers them.",
+        ),
+        addLabel: $gettext("Add a server Arches manages"),
+    },
+    {
+        kind: "partner",
+        title: $gettext("A partner’s image server"),
+        text: $gettext(
+            "Another organization’s IIIF Image API. Only needed to build your own services from their images; linking their whole manifest doesn’t need it.",
+        ),
+        addLabel: $gettext("Add a partner’s image server"),
+    },
+]);
+
+const addedText = computed((): string =>
+    interpolate(
+        $gettext(
+            "%{name} added and set as the default for new image services.",
+        ),
+        { name: firstAdded.value },
+    ),
 );
 
 const hasDefault = computed((): boolean =>
@@ -99,11 +148,15 @@ function showServer(serverId: string | null): void {
 }
 
 async function addServer(changes: ImageServerChanges): Promise<void> {
+    const isFirstLocal = !hasLocal.value && changes.kind === "local";
     isAdding.value = true;
     addError.value = null;
     try {
         const added = await add(changes);
         isAddOpen.value = false;
+        if (isFirstLocal) {
+            firstAdded.value = added.name;
+        }
         changed.notify();
         showServer(added.id);
     } catch (caught) {
@@ -203,7 +256,8 @@ async function testOne(serverId: string): Promise<void> {
     changed.notify();
 }
 
-function openAdd(): void {
+function openAdd(kind: ImageServerKind | null = null): void {
+    requestedKind.value = kind;
     addError.value = null;
     isAddOpen.value = true;
 }
@@ -227,7 +281,7 @@ function openAdd(): void {
                     icon="pi pi-plus"
                     :label="$gettext('Add image server')"
                     :disabled="!canAdd"
-                    @click="openAdd"
+                    @click="openAdd()"
                 />
             </span>
         </div>
@@ -270,39 +324,81 @@ function openAdd(): void {
                 />
             </div>
         </Message>
-        <p
-            v-else-if="servers.length === 0"
-            class="no-servers"
-        >
-            {{
-                $gettext(
-                    "No image servers yet. Uploading images needs one; linking a partner’s service doesn’t.",
-                )
-            }}
-        </p>
         <div
-            v-else
-            class="servers"
+            v-else-if="servers.length === 0"
+            class="first-run"
         >
-            <ServerList
-                :servers="servers"
-                :selected-id="selected?.id"
-                :testing="testing"
-            />
-            <ServerDetails
-                v-if="selected"
-                :server="selected"
-                :is-testing="testing.includes(selected.id)"
-                :is-saving="isSaving"
-                :can-change="!!setup?.can_change"
-                :can-delete="!!setup?.can_delete"
+            <SuggestedServerCard
+                v-if="setup?.suggested"
+                :suggested="setup.suggested"
+                :can-add="canAdd"
                 :host="host"
-                :field-errors="fieldErrors"
-                @test-requested="testOne(selected.id)"
-                @save-requested="saveServer"
-                @remove-requested="requestRemove"
+                :is-adding="isAdding"
+                :error="isAddOpen ? null : addError"
+                @add-requested="addServer"
+                @other-requested="openAdd('local')"
             />
+            <section
+                class="add-yourself"
+                :aria-label="$gettext('Add a server yourself')"
+            >
+                <h2>{{ addYourselfTitle }}</h2>
+                <div class="kinds">
+                    <div
+                        v-for="option in kindOptions"
+                        :key="option.kind"
+                        class="kind"
+                    >
+                        <strong>{{ option.title }}</strong>
+                        <span class="muted">{{ option.text }}</span>
+                        <Button
+                            v-if="canAdd"
+                            size="small"
+                            variant="outlined"
+                            :label="$gettext('Add')"
+                            :aria-label="option.addLabel"
+                            @click="openAdd(option.kind)"
+                        />
+                    </div>
+                </div>
+            </section>
         </div>
+        <template v-else>
+            <div
+                v-if="firstAdded"
+                class="added"
+                role="status"
+            >
+                <strong>{{ addedText }}</strong>
+                <Button
+                    v-if="canAdd"
+                    as="router-link"
+                    size="small"
+                    :label="$gettext('Create an image service')"
+                    :to="{ name: routeNames.newService }"
+                />
+            </div>
+            <div class="servers">
+                <ServerList
+                    :servers="servers"
+                    :selected-id="selected?.id"
+                    :testing="testing"
+                />
+                <ServerDetails
+                    v-if="selected"
+                    :server="selected"
+                    :is-testing="testing.includes(selected.id)"
+                    :is-saving="isSaving"
+                    :can-change="!!setup?.can_change"
+                    :can-delete="!!setup?.can_delete"
+                    :host="host"
+                    :field-errors="fieldErrors"
+                    @test-requested="testOne(selected.id)"
+                    @save-requested="saveServer"
+                    @remove-requested="requestRemove"
+                />
+            </div>
+        </template>
 
         <AddServerDialog
             v-model:visible="isAddOpen"
@@ -346,14 +442,60 @@ function openAdd(): void {
     font-size: 2rem;
 }
 
-.image-servers-page .subtitle,
-.image-servers-page .no-servers {
+.image-servers-page .subtitle {
     color: var(--p-text-muted-color);
 }
 
-.image-servers-page .no-servers {
-    padding-block: 4.8rem;
-    text-align: center;
+.image-servers-page .first-run {
+    display: flex;
+    flex-direction: column;
+    gap: 1.6rem;
+}
+
+.image-servers-page .add-yourself {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.image-servers-page .add-yourself h2 {
+    font-size: 1.5rem;
+}
+
+.image-servers-page .add-yourself .kinds {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(32rem, 1fr));
+    gap: 1.4rem;
+}
+
+.image-servers-page .add-yourself .kind {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 1.4rem 1.8rem;
+    border: 0.1rem solid var(--iiif-card-border);
+    border-radius: var(--p-content-border-radius);
+    background: var(--p-content-background);
+}
+
+.image-servers-page .add-yourself .kind .muted {
+    color: var(--p-text-muted-color);
+}
+
+.image-servers-page .added {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.4rem;
+    border-radius: var(--p-content-border-radius);
+    background: var(--iiif-live-background);
+    color: var(--iiif-live-color);
+}
+
+.image-servers-page .added strong {
+    flex: 1;
 }
 
 .image-servers-page .error {

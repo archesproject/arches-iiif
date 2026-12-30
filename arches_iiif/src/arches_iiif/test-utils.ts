@@ -14,6 +14,7 @@ import type { Router } from "vue-router";
 
 import type {
     ImageServer,
+    ImageServerSetup,
     Page,
     Section,
     Service,
@@ -82,6 +83,19 @@ export function makeImageServer(
         status: "unknown",
         service_count: 0,
         image_count: 0,
+        ...overrides,
+    };
+}
+
+// What an administrator may do with servers, and nothing suggested.
+export function makeServerSetup(
+    overrides: Partial<ImageServerSetup> = {},
+): ImageServerSetup {
+    return {
+        can_add: true,
+        can_change: true,
+        can_delete: true,
+        suggested: null,
         ...overrides,
     };
 }

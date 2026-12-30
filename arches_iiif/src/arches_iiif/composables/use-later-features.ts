@@ -7,6 +7,7 @@ export interface LaterFeatures {
     partnerLogin: string;
     scheduledChecks: string;
     corsProxy: string;
+    askAdministrator: string;
     statusFilter: string;
     access: string;
     packageExport: string;
@@ -38,6 +39,9 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         corsProxy: $gettext(
             "Routing a partner's images through Arches is coming in a later release.",
+        ),
+        askAdministrator: $gettext(
+            "Asking an administrator from here is coming in a later release.",
         ),
         statusFilter: $gettext(
             "Filtering by publishing status is coming in a later release.",

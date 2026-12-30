@@ -7,10 +7,12 @@ import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
 import {
     ApiError,
     createService,
+    fetchImageServerSetup,
     fetchImageServers,
 } from "@/arches_iiif/api.ts";
 import {
     makeImageServer,
+    makeServerSetup,
     makeService,
     mountPage,
 } from "@/arches_iiif/test-utils.ts";
@@ -21,10 +23,12 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
     createService: vi.fn(),
     fetchImageServers: vi.fn(),
+    fetchImageServerSetup: vi.fn(),
 }));
 
 const createServiceMock = vi.mocked(createService);
 const fetchImageServersMock = vi.mocked(fetchImageServers);
+const fetchSetupMock = vi.mocked(fetchImageServerSetup);
 
 function server(overrides: Partial<ImageServer>): ImageServer {
     return makeImageServer(overrides);
@@ -46,6 +50,8 @@ beforeEach(() => {
         server({ id: "local-b", name: "Local B", is_default: true }),
         server({ id: "partner", name: "Partner", kind: "partner" }),
     ]);
+    fetchSetupMock.mockReset();
+    fetchSetupMock.mockResolvedValue(makeServerSetup());
 });
 
 describe("NewServicePage", () => {
@@ -99,13 +105,15 @@ describe("NewServicePage", () => {
         expect(createServiceMock.mock.calls[0][0].image_server).toBe("only");
     });
 
-    it("disables the server choice when there are no local servers", async () => {
-        fetchImageServersMock.mockResolvedValue([server({ kind: "partner" })]);
-        createServiceMock.mockResolvedValue(makeService());
+    it("still works when the servers can't be loaded", async () => {
+        fetchImageServersMock.mockRejectedValue(new Error("offline"));
+
         const { wrapper } = await mountForm();
 
         expect(wrapper.find(".p-select").classes()).toContain("p-disabled");
         expect(wrapper.text()).toContain("No image server is set up yet");
+        expect(wrapper.find(".needs-server").exists()).toBe(false);
+        createServiceMock.mockResolvedValue(makeService());
         await wrapper.find("#new-service-title").setValue("Ledger");
         await wrapper.find("form").trigger("submit");
         await flushPromises();
@@ -113,15 +121,6 @@ describe("NewServicePage", () => {
             summary: {},
             image_server: null,
         });
-    });
-
-    it("still works when the servers can't be loaded", async () => {
-        fetchImageServersMock.mockRejectedValue(new Error("offline"));
-
-        const { wrapper } = await mountForm();
-
-        expect(wrapper.find(".p-select").classes()).toContain("p-disabled");
-        expect(wrapper.find("#new-service-title").exists()).toBe(true);
     });
 
     it("asks for a title before saving", async () => {
@@ -201,5 +200,76 @@ describe("NewServicePage", () => {
         await wrapper.find("form").trigger("submit");
         await flushPromises();
         expect(wrapper.find(".p-message-error").text()).toContain("offline");
+    });
+
+    describe("before an image server is set up", () => {
+        beforeEach(() => {
+            fetchImageServersMock.mockResolvedValue([
+                server({ id: "partner", name: "Partner", kind: "partner" }),
+            ]);
+        });
+
+        it("explains why, and an administrator can set one up", async () => {
+            const { wrapper } = await mountForm();
+
+            const alert = wrapper.find(".needs-server");
+            expect(alert.attributes("role")).toBe("alert");
+            expect(alert.text()).toContain(
+                "Uploading images needs an image server, and none is set up yet.",
+            );
+            expect(alert.find(".set-up").attributes("href")).toBe(
+                "/plugins/arches-iiif/servers",
+            );
+            expect(alert.text()).toContain(
+                "Add one on the Image servers page.",
+            );
+            expect(wrapper.findComponent(Select).exists()).toBe(false);
+            expect(wrapper.find(".drop-area").classes()).toContain("waiting");
+            expect(wrapper.find(".drop-area").text()).toContain(
+                "Available once an image server is set up.",
+            );
+            const create = wrapper.find("button[type='submit']");
+            expect(create.attributes("disabled")).toBeDefined();
+            expect(wrapper.find(".create-note").text()).toBe(
+                "Needs an image server",
+            );
+        });
+
+        it("says when Arches found one in its settings", async () => {
+            fetchSetupMock.mockResolvedValue(
+                makeServerSetup({
+                    suggested: {
+                        name: "Local Cantaloupe",
+                        kind: "local",
+                        base_url: "http://testserver/iiifserver/iiif/3/",
+                        internal_url: "http://localhost:8182/iiif/3/",
+                        upload_directory: "",
+                        api_version: "3",
+                        is_arches_default: true,
+                    },
+                }),
+            );
+
+            const { wrapper } = await mountForm();
+
+            expect(wrapper.find(".needs-server").text()).toContain(
+                "Arches found one in your settings; it takes a minute to test and add.",
+            );
+        });
+
+        it("tells an editor only administrators can add one", async () => {
+            fetchSetupMock.mockResolvedValue(
+                makeServerSetup({ can_add: false }),
+            );
+
+            const { wrapper } = await mountForm();
+
+            const alert = wrapper.find(".needs-server");
+            expect(alert.find(".set-up").exists()).toBe(false);
+            expect(alert.text()).toContain("Only administrators can add one.");
+            expect(
+                alert.find(".later-feature button").attributes("disabled"),
+            ).toBeDefined();
+        });
     });
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchEffect } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
@@ -14,17 +14,12 @@ import Textarea from "openvue/textarea";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 
-import {
-    ApiError,
-    createService,
-    fetchImageServers,
-} from "@/arches_iiif/api.ts";
+import { ApiError, createService } from "@/arches_iiif/api.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
+import { useServerSetup } from "@/arches_iiif/composables/use-server-setup.ts";
 import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { singleLanguageMap } from "@/arches_iiif/utils/language-map.ts";
-
-import type { ImageServer } from "@/arches_iiif/types.ts";
 
 const TITLE_INPUT_ID = "new-service-title";
 const SUMMARY_INPUT_ID = "new-service-summary";
@@ -37,15 +32,32 @@ const router = useRouter();
 const { $gettext, current } = useGettext();
 const laterFeatures = useLaterFeatures();
 const servicesChanged = useServicesChanged();
+const { localServers, needsServer, setup, canAdd } = useServerSetup();
 
 const title = ref("");
 const summary = ref("");
 const imageServerId = ref<string | null>(null);
-const localServers = ref<ImageServer[]>([]);
 const isSaving = ref(false);
 const titleMissing = ref(false);
 const fieldErrors = ref<Record<string, string[]>>({});
 const formError = ref<string | null>(null);
+
+// What the administrator's button leads to.
+const setUpText = computed((): string =>
+    setup.value?.suggested
+        ? $gettext(
+              "Arches found one in your settings; it takes a minute to test and add.",
+          )
+        : $gettext("Add one on the Image servers page."),
+);
+
+const dropHelp = computed((): string =>
+    needsServer.value
+        ? $gettext("Available once an image server is set up.")
+        : $gettext(
+              "JPEG, PNG, TIFF or JPEG 2000, up to 500 MB each. Large images are tiled for deep zoom.",
+          ),
+);
 
 const titleError = computed((): string | null => {
     if (titleMissing.value) {
@@ -58,21 +70,10 @@ watch(title, () => {
     titleMissing.value = false;
 });
 
-watchEffect(async () => {
-    try {
-        const servers = await fetchImageServers();
-        localServers.value = servers.filter(
-            (server) => server.kind === "local",
-        );
-        const preferred =
-            localServers.value.find((server) => server.is_default) ??
-            localServers.value[0];
-        imageServerId.value = preferred?.id ?? null;
-    } catch {
-        // The server choice is optional: without the list, the service is
-        // created with no server and one can be picked later.
-        localServers.value = [];
-    }
+// The default server first. Without the list, the service is created with
+// no server and one can be picked later.
+watch(localServers, (servers) => {
+    imageServerId.value = servers[0]?.id ?? null;
 });
 
 async function save(): Promise<void> {
@@ -150,7 +151,10 @@ async function save(): Promise<void> {
                 class="images"
                 :aria-label="$gettext('Images')"
             >
-                <div class="drop-area">
+                <div
+                    class="drop-area"
+                    :class="{ waiting: needsServer }"
+                >
                     <i
                         class="pi pi-cloud-upload drop-area-icon"
                         aria-hidden="true"
@@ -158,13 +162,7 @@ async function save(): Promise<void> {
                     <p class="drop-area-title">
                         {{ $gettext("Drop images here") }}
                     </p>
-                    <p class="drop-area-help">
-                        {{
-                            $gettext(
-                                "JPEG, PNG, TIFF or JPEG 2000, up to 500 MB each. Large images are tiled for deep zoom.",
-                            )
-                        }}
-                    </p>
+                    <p class="drop-area-help">{{ dropHelp }}</p>
                     <LaterFeature :message="laterFeatures.upload">
                         <Button
                             variant="outlined"
@@ -227,7 +225,61 @@ async function save(): Promise<void> {
                     />
                 </div>
 
-                <div class="field">
+                <div
+                    v-if="needsServer"
+                    class="field"
+                >
+                    <span class="field-label">{{
+                        $gettext("Image server")
+                    }}</span>
+                    <div
+                        class="needs-server"
+                        role="alert"
+                    >
+                        <strong>{{
+                            $gettext(
+                                "Uploading images needs an image server, and none is set up yet.",
+                            )
+                        }}</strong>
+                        <span
+                            v-if="canAdd"
+                            class="needs-server-row"
+                        >
+                            <Button
+                                as="router-link"
+                                class="set-up"
+                                size="small"
+                                :label="$gettext('Set up an image server')"
+                                :to="{ name: routeNames.imageServers }"
+                            />
+                            <span class="needs-server-text">{{
+                                setUpText
+                            }}</span>
+                        </span>
+                        <span
+                            v-else
+                            class="needs-server-row"
+                        >
+                            <LaterFeature
+                                :message="laterFeatures.askAdministrator"
+                            >
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    :label="$gettext('Ask an administrator')"
+                                    :disabled="true"
+                                />
+                            </LaterFeature>
+                            <span class="needs-server-text">{{
+                                $gettext("Only administrators can add one.")
+                            }}</span>
+                        </span>
+                    </div>
+                </div>
+                <div
+                    v-else
+                    class="field"
+                >
                     <label :for="SERVER_INPUT_ID">{{
                         $gettext("Image server")
                     }}</label>
@@ -283,7 +335,14 @@ async function save(): Promise<void> {
                         type="submit"
                         :label="$gettext('Create image service')"
                         :loading="isSaving"
+                        :disabled="needsServer"
                     />
+                    <span
+                        v-if="needsServer"
+                        class="create-note"
+                    >
+                        {{ $gettext("Needs an image server") }}
+                    </span>
                 </div>
             </form>
         </div>
@@ -425,6 +484,48 @@ async function save(): Promise<void> {
     gap: 1rem;
     padding-block-start: 1.6rem;
     border-block-start: 0.1rem solid var(--p-content-border-color);
+}
+
+.new-service-page .details .actions .create-note {
+    flex-basis: 100%;
+    text-align: end;
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+}
+
+.new-service-page .details .field .field-label {
+    color: var(--iiif-subdued-title);
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+
+.new-service-page .details .needs-server {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    padding: 1.2rem 1.4rem;
+    border-radius: var(--p-content-border-radius);
+    background: var(--iiif-tag-warn-background);
+    color: var(--iiif-tag-warn-color);
+}
+
+.new-service-page .details .needs-server .needs-server-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+}
+
+.new-service-page .details .needs-server .needs-server-text {
+    color: var(--p-text-color);
+}
+
+.new-service-page .details .needs-server :deep(a.p-button) {
+    text-decoration: none;
+}
+
+.new-service-page .images .drop-area.waiting {
+    opacity: 0.45;
 }
 
 .new-service-page .details .actions :deep(a.p-button) {

@@ -216,6 +216,9 @@ def suggested_server(request):
         "internal_url": internal_root + SUGGESTED_API_PATH,
         "upload_directory": getattr(settings, "CANTALOUPE_DIR", "") or "",
         "api_version": ImageServer.ApiVersion.V3,
+        # Core's own value, which projects copy into their settings, so the
+        # server may never have been installed.
+        "is_arches_default": internal_root == CORE_DEFAULT_ENDPOINT,
     }
 
 
@@ -223,6 +226,8 @@ def suggested_server(request):
 # (arches/urls.py, IIIFServerProxyView). Cantaloupe offers Image API 3 here.
 CORE_PROXY_PATH = "/iiifserver/"
 SUGGESTED_API_PATH = "iiif/3/"
+# CANTALOUPE_HTTP_ENDPOINT in core's settings.py.
+CORE_DEFAULT_ENDPOINT = "http://localhost:8182/"
 
 
 # The library's order. Previous and next service follow it too.

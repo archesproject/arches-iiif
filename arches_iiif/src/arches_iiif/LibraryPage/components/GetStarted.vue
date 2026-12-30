@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from "vue";
+import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -7,37 +7,27 @@ import Tag from "openvue/tag";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 
-import { fetchImageServers } from "@/arches_iiif/api.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
+import { useServerSetup } from "@/arches_iiif/composables/use-server-setup.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 
 import type { ImageServer } from "@/arches_iiif/types.ts";
 
 const { $gettext, interpolate } = useGettext();
 const laterFeatures = useLaterFeatures();
+const { localServers, isLoaded, canAdd } = useServerSetup();
 
-const localServer = ref<ImageServer | null>(null);
-const isLoading = ref(true);
+// The server uploads go to: the default. A list that couldn't be loaded
+// shows as none set up; creating a service still asks.
+const readyServer = computed(
+    (): ImageServer | undefined => localServers.value[0],
+);
 
 const readyText = computed((): string =>
     interpolate($gettext("%{name} ready"), {
-        name: localServer.value?.name ?? "",
+        name: readyServer.value?.name,
     }),
 );
-
-watchEffect(async () => {
-    try {
-        const servers = await fetchImageServers();
-        const local = servers.filter((server) => server.kind === "local");
-        localServer.value =
-            local.find((server) => server.is_default) ?? local[0] ?? null;
-    } catch {
-        // Shown as "needs an image server"; creating a service still works.
-        localServer.value = null;
-    } finally {
-        isLoading.value = false;
-    }
-});
 </script>
 
 <template>
@@ -74,11 +64,8 @@ watchEffect(async () => {
                         )
                     }}
                 </p>
-                <template v-if="!isLoading">
-                    <div
-                        v-if="localServer"
-                        class="status"
-                    >
+                <template v-if="isLoaded && readyServer">
+                    <div class="status">
                         <span class="live">
                             <i
                                 class="pi pi-circle-fill"
@@ -87,10 +74,17 @@ watchEffect(async () => {
                             <span>{{ readyText }}</span>
                         </span>
                     </div>
-                    <div
-                        v-else
-                        class="status"
-                    >
+                    <div class="actions">
+                        <Button
+                            as="router-link"
+                            class="create"
+                            :label="$gettext('Create an image service')"
+                            :to="{ name: routeNames.newService }"
+                        />
+                    </div>
+                </template>
+                <template v-else-if="isLoaded">
+                    <div class="status">
                         <Tag
                             severity="warn"
                             :value="$gettext('Needs an image server')"
@@ -99,24 +93,40 @@ watchEffect(async () => {
                             $gettext("None is set up yet.")
                         }}</span>
                     </div>
+                    <div
+                        v-if="canAdd"
+                        class="actions"
+                    >
+                        <Button
+                            as="router-link"
+                            class="set-up"
+                            :label="$gettext('Set up an image server')"
+                            :to="{ name: routeNames.imageServers }"
+                        />
+                        <span class="muted step">{{
+                            $gettext("Step 1 of 2. Then create the service.")
+                        }}</span>
+                    </div>
+                    <div
+                        v-else
+                        class="admin-needed"
+                        role="note"
+                    >
+                        <span>{{
+                            $gettext(
+                                "An administrator needs to set up an image server before anyone can upload images.",
+                            )
+                        }}</span>
+                        <LaterFeature :message="laterFeatures.askAdministrator">
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                :label="$gettext('Ask an administrator')"
+                                :disabled="true"
+                            />
+                        </LaterFeature>
+                    </div>
                 </template>
-                <div class="actions">
-                    <Button
-                        v-if="!isLoading && !localServer"
-                        as="router-link"
-                        class="set-up"
-                        :label="$gettext('Set up an image server')"
-                        :to="{ name: routeNames.imageServers }"
-                    />
-                    <Button
-                        as="router-link"
-                        class="create"
-                        :severity="localServer ? undefined : 'secondary'"
-                        :variant="localServer ? undefined : 'outlined'"
-                        :label="$gettext('Create an image service')"
-                        :to="{ name: routeNames.newService }"
-                    />
-                </div>
             </div>
 
             <div class="option">
@@ -254,6 +264,22 @@ watchEffect(async () => {
 
 .get-started .option .status .live .pi {
     font-size: 0.8rem;
+}
+
+.get-started .option .actions .step {
+    font-size: 1.2rem;
+}
+
+.get-started .option .admin-needed {
+    display: flex;
+    align-self: stretch;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.8rem;
+    padding: 1rem 1.2rem;
+    border-radius: var(--p-content-border-radius);
+    background: var(--iiif-tag-warn-background);
+    color: var(--iiif-tag-warn-color);
 }
 
 .get-started .option .actions .create {

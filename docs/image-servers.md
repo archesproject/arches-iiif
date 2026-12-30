@@ -40,7 +40,7 @@ A server's `status` is `online` or `offline` from its last test, or `unknown` be
 
 ## The server in Arches' settings
 
-Core's settings already name a Cantaloupe server: `CANTALOUPE_HTTP_ENDPOINT` (default `http://localhost:8182/`), which core serves to browsers under `/iiifserver/`, and `CANTALOUPE_DIR`, its folder. `GET image-servers/setup` suggests it, with Image API 3, until a server at either address is added. The setting has a default, so the server may not exist; the first-run screen tests it before adding it.
+Core's settings already name a Cantaloupe server: `CANTALOUPE_HTTP_ENDPOINT` (default `http://localhost:8182/`), which core serves to browsers under `/iiifserver/`, and `CANTALOUPE_DIR`, its folder. `GET image-servers/setup` suggests it, with Image API 3, until a server at either address is added. The setting has a default, which projects copy into their own settings, so the server may not exist: `is_arches_default` says the setting still has core's value, and the first-run screen tests the server before adding it.
 
 The first local server added becomes the default.
 
@@ -56,6 +56,14 @@ The app bar's **Image servers** tab (`/plugins/arches-iiif/servers`, or `…/ser
 
 Those without the permissions above see the same page read only, with a note saying so. The app bar's badge says how many servers are online, or "Not set up" when there are none.
 
+## First run
+
+Until there is a server Arches manages, the screens say what uploading waits for:
+
+- The empty library's **Use your own images** says it needs an image server. Administrators (those who may add servers) get **Set up an image server**, step 1 of 2; others are told an administrator needs to, and **Ask an administrator** is shown disabled until a later release. **Link a partner's IIIF manifest** needs no server.
+- The Image servers page offers the server from Arches' settings (**Found in your Arches settings**): its address, folder and public address through core's proxy. **Test and add** checks it and adds it only if it answers, as the default; if it doesn't, the checks say why. Below, two cards open the Add dialog on either kind. Once the first server Arches manages is added, a banner says it is the default and links to creating a service.
+- The New service form explains the missing server in place of the server choice, dims the drop area, and disables **Create image service**. If the server list couldn't be loaded, it doesn't guess: the form works as before.
+
 ## Not yet
 
-First-run setup (6c) uses this API too. Daily reachability checks, partner logins and routing a partner's images through Arches when it doesn't allow CORS come later ([PLAN.md](PLAN.md)).
+Daily reachability checks, partner logins and routing a partner's images through Arches when it doesn't allow CORS come later ([PLAN.md](PLAN.md)).
