@@ -7,6 +7,7 @@ import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 
 import PartnerNote from "@/arches_iiif/ServicePage/components/PartnerNote.vue";
+import PreviewManifestDialog from "@/arches_iiif/ServicePage/components/PreviewManifestDialog.vue";
 import ServiceHeader from "@/arches_iiif/ServicePage/components/ServiceHeader.vue";
 
 import { ApiError, fetchService } from "@/arches_iiif/api.ts";
@@ -42,6 +43,7 @@ const reloads = ref(0);
 
 const filters = reactive(noFilters());
 const edits = shallowRef<ServiceEdits | null>(null);
+const isPreviewOpen = ref(false);
 
 const isReadOnly = computed((): boolean => !!service.value?.is_linked);
 
@@ -148,6 +150,7 @@ function applyService(changed: Service): void {
             :is-saving="edits?.isSaving.value ?? false"
             :has-edits="edits !== null"
             @save-requested="edits?.save()"
+            @preview-requested="isPreviewOpen = true"
         />
         <div
             v-else
@@ -185,6 +188,11 @@ function applyService(changed: Service): void {
                     :show-source-link="route.name !== routeNames.serviceSource"
                 />
                 <router-view />
+                <PreviewManifestDialog
+                    v-model:visible="isPreviewOpen"
+                    :service-id="service.id"
+                    :has-unsaved-changes="edits?.hasChanges.value ?? false"
+                />
             </template>
         </main>
     </div>

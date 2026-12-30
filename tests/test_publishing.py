@@ -196,6 +196,31 @@ class PublishAPITests(APITestCase):
         self.assertEqual(response.status_code, 403)
         self.assertFalse(PublishedVersion.objects.exists())
 
+    def test_preview_builds_both_manifests_without_publishing(self):
+        service = make_service()
+        add_images(service, 2)
+
+        response = self.client.get(reverse("api_service_preview", args=[service.pk]))
+
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual(
+            body["manifest_v3"]["id"],
+            f"http://testserver{publishing.manifest_path(service.pk)}",
+        )
+        self.assertEqual(len(body["manifest_v3"]["items"]), 2)
+        self.assertEqual(body["manifest_v2"]["@type"], "sc:Manifest")
+        self.assertFalse(PublishedVersion.objects.exists())
+        self.assertFalse(IIIFManifest.objects.filter(globalid=service.pk).exists())
+
+    def test_preview_needs_the_plugin_permission(self):
+        service = make_service()
+        self.client.force_authenticate(self.plain_user)
+
+        response = self.client.get(reverse("api_service_preview", args=[service.pk]))
+
+        self.assertEqual(response.status_code, 403)
+
     def test_versions_are_listed_newest_first(self):
         service = make_service()
         add_images(service, 1)

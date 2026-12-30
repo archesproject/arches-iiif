@@ -76,6 +76,17 @@ Phase 6, image servers and partner services, is seven PRs:
 
 Daily checks, updating a linked service automatically, routing a partner's images through Arches when their server doesn't allow CORS, asking an administrator from the app, and partner logins are shown disabled and come later.
 
+## Phase 7: Editing gaps
+
+Phase 7 switches on what the editing screens show disabled. It is six PRs:
+
+- 7a: Preview manifest: an endpoint that builds both manifests from what is saved, without publishing, and the header's button, which shows them in IIIF 3 or 2.
+- 7b: setting the provider (Details' Change): who provides the images, by name and homepage.
+- 7c: bold, italic and links in summaries: the B / I / a tools format the selected text; the summary is stored as the HTML IIIF allows (`b`, `i`, `a`, `br`, `p`), cleaned on the server when saved.
+- 7d: editing in more languages: "+ Language" and the language tags on the Details card and image panels pick one editing language for the service page (starting as the Arches menu's), which every editor then edits; values in other languages are kept.
+- 7e: adding images from a IIIF manifest (Add images › From a IIIF manifest): check it, pick its canvases (all ticked), and add them at the end or after the selected image, with their labels, rights and metadata. The images stay on the partner's server, which is added as a partner server; the manifest's own title and sections aren't imported.
+- 7f: adding images from image URLs (Add images › From image URLs): image service or `info.json` addresses, one per line.
+
 Each screen is split into small components per the style guide. Screens match the boards' layout, sizes and palette; each PR that builds one shows screenshots beside the boards it follows. The design boards are a visual specification, not code to port; [docs/design](design/README.md) maps boards to components.
 
 ## Later (not yet planned in detail)

@@ -49,6 +49,7 @@ from arches_iiif.api.serializers import (
     ServiceSerializer,
 )
 from arches_iiif.constants import PLUGIN_SLUG
+from arches_iiif.manifests import build_v2, build_v3
 from arches_iiif import sections as section_tree
 from arches_iiif.models import (
     FieldDefinition,
@@ -676,6 +677,21 @@ class ServiceChangesView(ServiceChildMixin, APIView):
             service, publishing.public_root(request, service.pk), live
         )
         return Response({"live_version": live.number, "changes": found})
+
+
+class ServicePreviewView(ServiceChildMixin, APIView):
+    """The manifests publishing now would make, from what is saved. Nothing is
+    published or written: the Preview manifest dialog shows them."""
+
+    def get(self, request, service_id):
+        service = self.get_service()
+        base_url = publishing.public_root(request, service.pk)
+        return Response(
+            {
+                "manifest_v3": build_v3(service, base_url),
+                "manifest_v2": build_v2(service, base_url),
+            }
+        )
 
 
 class PublishedVersionListView(ServiceChildMixin, generics.ListAPIView):

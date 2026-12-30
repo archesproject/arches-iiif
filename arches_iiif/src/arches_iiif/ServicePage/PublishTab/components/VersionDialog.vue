@@ -5,20 +5,14 @@ import { useGettext } from "vue3-gettext";
 import Button from "openvue/button";
 import Dialog from "openvue/dialog";
 import Message from "openvue/message";
-import SelectButton from "openvue/selectbutton";
 import Skeleton from "openvue/skeleton";
+
+import ManifestJson from "@/arches_iiif/ServicePage/components/ManifestJson.vue";
 
 import { fetchVersion } from "@/arches_iiif/api.ts";
 import { usePublishWording } from "@/arches_iiif/ServicePage/PublishTab/composables/use-publish-wording.ts";
 
 import type { PublishedVersionDetail } from "@/arches_iiif/types.ts";
-
-type IiifVersion = "3" | "2";
-
-interface VersionOption {
-    label: string;
-    value: IiifVersion;
-}
 
 interface RestoreRequestedEvent {
     number: number;
@@ -31,11 +25,12 @@ interface VersionView {
     note: string;
     isLive: boolean;
     changeLines: string[];
-    json: string;
+    id: string;
+    manifestV3: Record<string, unknown>;
+    manifestV2: Record<string, unknown>;
 }
 
 const RESTORE_REQUESTED_EVENT = "restore-requested" as const;
-const JSON_INDENT = 2;
 
 // One published version: what restoring it would change for viewers, and its
 // manifests as they were published.
@@ -60,12 +55,6 @@ const { changeText, versionDetail, versionOrigin } = usePublishWording();
 
 const version = ref<PublishedVersionDetail | null>(null);
 const error = ref<string | null>(null);
-const iiifVersion = ref<IiifVersion>("3");
-
-const versionOptions = computed((): VersionOption[] => [
-    { label: $gettext("Version 3"), value: "3" },
-    { label: $gettext("Version 2"), value: "2" },
-]);
 
 const header = computed((): string =>
     interpolate($gettext("Version %{number}"), { number: props.number }),
@@ -88,11 +77,9 @@ const view = computed((): VersionView | null => {
         note: shown.note,
         isLive: shown.changes_from_live === null,
         changeLines: (shown.changes_from_live ?? []).map(changeText),
-        json: JSON.stringify(
-            iiifVersion.value === "3" ? shown.manifest_v3 : shown.manifest_v2,
-            null,
-            JSON_INDENT,
-        ),
+        id: shown.id,
+        manifestV3: shown.manifest_v3,
+        manifestV2: shown.manifest_v2,
     };
 });
 
@@ -107,7 +94,6 @@ watchEffect(() => {
 async function load(serviceId: string, number: number): Promise<void> {
     error.value = null;
     version.value = null;
-    iiifVersion.value = "3";
     let loaded: PublishedVersionDetail | null = null;
     let message: string | null = null;
     try {
@@ -200,24 +186,11 @@ function requestRestore(): void {
                         </ul>
                     </template>
                 </section>
-                <section
-                    class="manifest"
-                    :aria-label="$gettext('Manifest')"
-                >
-                    <div class="manifest-heading">
-                        <h3>{{ $gettext("Manifest") }}</h3>
-                        <SelectButton
-                            v-model="iiifVersion"
-                            size="small"
-                            option-label="label"
-                            option-value="value"
-                            :options="versionOptions"
-                            :allow-empty="false"
-                            :aria-label="$gettext('IIIF version')"
-                        />
-                    </div>
-                    <pre>{{ view.json }}</pre>
-                </section>
+                <ManifestJson
+                    :key="view.id"
+                    :manifest-v3="view.manifestV3"
+                    :manifest-v2="view.manifestV2"
+                />
             </template>
             <Skeleton
                 v-else
@@ -256,16 +229,14 @@ function requestRestore(): void {
 }
 
 .version-view .about,
-.version-view .compared,
-.version-view .manifest {
+.version-view .compared {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
     min-inline-size: 0;
 }
 
-.version-view .compared,
-.version-view .manifest {
+.version-view .compared {
     gap: 0.8rem;
 }
 
@@ -285,27 +256,6 @@ function requestRestore(): void {
     gap: 0.4rem;
     margin: 0;
     padding-inline-start: 1.8rem;
-}
-
-.version-view .manifest-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.8rem;
-}
-
-.version-view pre {
-    max-block-size: 40vh;
-    margin: 0;
-    padding: 1.2rem;
-    border: 0;
-    border-radius: 0.4rem;
-    background: var(--iiif-viewer-background);
-    color: var(--iiif-viewer-text);
-    font-size: 1.1rem;
-    line-height: 1.5;
-    white-space: pre;
-    overflow: auto;
 }
 
 .version-view .actions {

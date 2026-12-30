@@ -16,6 +16,7 @@ import type {
     ImageUpload,
     IndentResult,
     LanguageMap,
+    ManifestPreview,
     NewSection,
     PartnerMode,
     PartnerPreview,
@@ -68,6 +69,7 @@ const URL_NAMES = {
     publish: "arches_iiif:api_service_publish",
     versions: "arches_iiif:api_service_versions",
     version: "arches_iiif:api_service_version",
+    preview: "arches_iiif:api_service_preview",
     restore: "arches_iiif:api_service_version_restore",
     checks: "arches_iiif:api_service_checks",
     changes: "arches_iiif:api_service_changes",
@@ -638,6 +640,16 @@ export function fetchVersion(
 ): Promise<PublishedVersionDetail> {
     return request(
         generateArchesURL(URL_NAMES.version, { service_id: serviceId, number }),
+    );
+}
+
+// The manifests publishing now would make, from what is saved. Nothing is
+// published.
+export function fetchManifestPreview(
+    serviceId: string,
+): Promise<ManifestPreview> {
+    return request(
+        generateArchesURL(URL_NAMES.preview, { service_id: serviceId }),
     );
 }
 

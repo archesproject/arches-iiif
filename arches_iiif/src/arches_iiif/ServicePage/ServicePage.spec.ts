@@ -1,12 +1,14 @@
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 
 import IiifApp from "@/arches_iiif/IiifApp.vue";
+import PreviewManifestDialog from "@/arches_iiif/ServicePage/components/PreviewManifestDialog.vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     ApiError,
     deleteServiceImage,
     fetchFieldValues,
+    fetchManifestPreview,
     fetchImageServers,
     fetchFields,
     fetchSections,
@@ -27,6 +29,7 @@ import {
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
     fetchService: vi.fn(),
+    fetchManifestPreview: vi.fn(),
     fetchServiceNeighbours: vi.fn(),
     fetchServices: vi.fn(),
     fetchServiceImages: vi.fn(),
@@ -102,7 +105,7 @@ describe("ServicePage", () => {
         );
     });
 
-    it("shows the later actions disabled, saying why", async () => {
+    it("offers Preview manifest, and Save only when a tab has changes", async () => {
         fetchServiceMock.mockResolvedValue(makeService({ section_count: 3 }));
 
         const { wrapper } = await mountService();
@@ -116,10 +119,10 @@ describe("ServicePage", () => {
             "Save",
         ]);
         expect(
-            buttons.every(
+            buttons.map(
                 (button) => button.attributes("disabled") !== undefined,
             ),
-        ).toBe(true);
+        ).toEqual([false, true]);
         expect(
             wrapper
                 .find(".service-header .actions span[title]")
@@ -177,6 +180,108 @@ describe("ServicePage", () => {
         await flushPromises();
 
         expect(router.currentRoute.value.name).toBe("service-images");
+    });
+
+    describe("previewing the manifest", () => {
+        const PREVIEW = {
+            manifest_v3: { type: "Manifest", id: "v3-id" },
+            manifest_v2: { "@type": "sc:Manifest", "@id": "v2-id" },
+        };
+
+        function dialog(): HTMLElement {
+            return [
+                ...document.body.querySelectorAll<HTMLElement>(".p-dialog"),
+            ].at(-1)!;
+        }
+
+        async function openPreview(path?: string) {
+            fetchServiceMock.mockResolvedValue(makeService());
+            const mounted = path
+                ? await mountPage(RouterViewHost, { path })
+                : await mountService();
+            await flushPromises();
+            await mounted.wrapper
+                .findAll(".service-header .actions button")
+                .find((button) => button.text() === "Preview manifest")!
+                .trigger("click");
+            await flushPromises();
+            return mounted;
+        }
+
+        it("shows the manifest publishing would make, in either version", async () => {
+            vi.mocked(fetchManifestPreview).mockResolvedValue(PREVIEW);
+
+            await openPreview();
+
+            expect(fetchManifestPreview).toHaveBeenCalledWith("service-1");
+            expect(dialog().querySelector(".p-dialog-title")!.textContent).toBe(
+                "Preview manifest",
+            );
+            expect(dialog().textContent).toContain(
+                "It isn’t published, so viewers can’t open it yet.",
+            );
+            expect(dialog().querySelector(".p-message")).toBeNull();
+            expect(dialog().querySelector("pre")!.textContent).toContain(
+                '"id": "v3-id"',
+            );
+
+            [...dialog().querySelectorAll<HTMLElement>(".p-togglebutton")]
+                .find((button) => button.textContent === "Version 2")!
+                .click();
+            await flushPromises();
+
+            expect(dialog().querySelector("pre")!.textContent).toContain(
+                '"@id": "v2-id"',
+            );
+        });
+
+        it("says the Details tab's unsaved changes aren't in it", async () => {
+            vi.mocked(fetchManifestPreview).mockResolvedValue(PREVIEW);
+            const { wrapper } = await openPreview(
+                "/plugins/arches-iiif/services/service-1/details",
+            );
+            dialog()
+                .querySelector<HTMLButtonElement>(".p-dialog-close-button")!
+                .click();
+            await flushPromises();
+            expect(
+                wrapper.findComponent(PreviewManifestDialog).props("visible"),
+            ).toBe(false);
+
+            await wrapper.find("#service-details-label").setValue("Renamed");
+            await wrapper
+                .findAll(".service-header .actions button")
+                .find((button) => button.text() === "Preview manifest")!
+                .trigger("click");
+            await flushPromises();
+
+            expect(dialog().querySelector(".p-message")!.textContent).toContain(
+                "Changes not saved yet aren’t in it.",
+            );
+            expect(fetchManifestPreview).toHaveBeenCalledTimes(2);
+        });
+
+        it("says why the preview couldn't be made", async () => {
+            vi.mocked(fetchManifestPreview).mockRejectedValue(
+                new Error("Server error"),
+            );
+
+            const { wrapper } = await openPreview();
+
+            expect(dialog().querySelector(".p-message")!.textContent).toContain(
+                "Server error",
+            );
+            expect(dialog().querySelector("pre")).toBeNull();
+
+            dialog()
+                .querySelector<HTMLButtonElement>(".actions button")!
+                .click();
+            await flushPromises();
+
+            expect(
+                wrapper.findComponent(PreviewManifestDialog).props("visible"),
+            ).toBe(false);
+        });
     });
 
     describe("a service linked to a partner's manifest", () => {

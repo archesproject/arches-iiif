@@ -15,7 +15,6 @@ export interface LaterFeatures {
     openInViewer: string;
     resourceLinks: string;
     upload: string;
-    manifestPreview: string;
     provider: string;
     contentState: string;
     viewLinks: string;
@@ -62,9 +61,6 @@ export function useLaterFeatures(): LaterFeatures {
             "Linking image services to resources is coming in a later release.",
         ),
         upload: $gettext("Uploading images is coming soon."),
-        manifestPreview: $gettext(
-            "Previewing the manifest is coming in a later release.",
-        ),
         contentState: $gettext(
             "Opening images in another IIIF viewer is coming in a later release.",
         ),

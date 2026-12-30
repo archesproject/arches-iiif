@@ -65,6 +65,10 @@ Only problems stop publishing, and `publish()` checks them again itself. Images 
 
 Before the first publish there is nothing to compare, and `changes` is `null`.
 
+## Previewing
+
+`GET services/<id>/preview` builds both manifests as `publish()` would, from what is saved, and returns them without publishing or writing anything. It doesn't run the checks, so a service that couldn't be published yet still has a preview. The header's **Preview manifest** shows it.
+
 ## Viewing and restoring a version
 
 Every version keeps both manifests as they were published. `GET services/<id>/versions/<number>` returns them, with what restoring that version would change for viewers: `checks.compare()` from the live version's Presentation 3 manifest to this one's, in the codes above (`null` for the live version itself).
