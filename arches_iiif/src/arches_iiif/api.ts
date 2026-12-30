@@ -17,6 +17,8 @@ import type {
     NewServiceImage,
     Page,
     PageRequest,
+    PublishChanges,
+    PublishCheck,
     PublishedVersion,
     Service,
     ServiceChanges,
@@ -46,6 +48,8 @@ const URL_NAMES = {
     fieldValues: "arches_iiif:api_service_field_values",
     publish: "arches_iiif:api_service_publish",
     versions: "arches_iiif:api_service_versions",
+    checks: "arches_iiif:api_service_checks",
+    changes: "arches_iiif:api_service_changes",
 } as const;
 
 const HTTP_NO_CONTENT = 204;
@@ -490,5 +494,21 @@ export function publishService(
 export function fetchVersions(serviceId: string): Promise<PublishedVersion[]> {
     return request(
         generateArchesURL(URL_NAMES.versions, { service_id: serviceId }),
+    );
+}
+
+// What the Publish tab checks. Fetching each image's info.json can take a
+// few seconds.
+export async function fetchChecks(serviceId: string): Promise<PublishCheck[]> {
+    const body: { checks: PublishCheck[] } = await request(
+        generateArchesURL(URL_NAMES.checks, { service_id: serviceId }),
+    );
+    return body.checks;
+}
+
+// What publishing now would change since the live version.
+export function fetchChanges(serviceId: string): Promise<PublishChanges> {
+    return request(
+        generateArchesURL(URL_NAMES.changes, { service_id: serviceId }),
     );
 }

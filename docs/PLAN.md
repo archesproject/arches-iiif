@@ -79,5 +79,6 @@ Each screen is split into small components per the style guide. Screens match th
 
 - **Two copies of published manifests** (ours and core's table) until core's manager is retired. The copy is written only on publish and is covered by tests.
 - **Existing data:** the importer has to handle whatever sites already have in `iiif_manifests`. It runs as a dry run first and reports what it can't map.
+- **Checking images through Arches:** image URLs often go through Arches' own image server proxy, so the Publish tab's image check makes requests to the server it runs on. A deployment with a single worker process would wait on itself until the check's deadline; the check reports those images as not responding rather than hanging.
 - **Image storage:** Cantaloupe reads image files directly. Sites using S3 or other storage need Cantaloupe configured to match; the app can test a server but can't configure it.
 - **Permissions:** who can edit services and who can manage image servers has to work under both Arches permission frameworks used by our projects.

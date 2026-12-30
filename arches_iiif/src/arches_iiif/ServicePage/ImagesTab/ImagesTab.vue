@@ -351,6 +351,7 @@ function showAdded(added: AddedEvent): void {
     missingKey.value = null;
     sectionId.value = null;
     outsideSections.value = false;
+    filters.onlyReason = "added";
     justAddedIds.value = new Set(added.imageIds);
     lastAdded.value = added;
 }

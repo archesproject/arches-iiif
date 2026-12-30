@@ -63,7 +63,7 @@ const rows = computed((): VersionRow[] =>
 
 <template>
     <div class="versions-panel">
-        <h2>{{ $gettext("Versions") }}</h2>
+        <h2 class="divided">{{ $gettext("Versions") }}</h2>
         <Skeleton
             v-if="props.isLoading"
             height="4rem"

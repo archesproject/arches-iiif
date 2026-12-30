@@ -23,6 +23,7 @@ export function noFilters(): ImageFilters {
         sectionId: null,
         outsideSections: false,
         onlyIds: null,
+        onlyReason: "added",
     };
 }
 

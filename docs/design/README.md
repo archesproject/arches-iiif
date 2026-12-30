@@ -59,7 +59,7 @@ The Images and Viewer tabs change with the number of images in a service.
 | Svc200Sections (open section) | 4 | `SectionImages`, `SectionFields`, `useSectionFields` |
 | Svc200SectionsFields | 4 | `CreateFromFieldsDialog`, `section-grouping.ts`, Undo in `useSectionEditing` |
 | Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceCard`, `OtherFieldsCard`, `SectionsLinkCard`, `ManifestPanel`, `LeaveDialog`, `service-draft.ts`, `manifest-preview.ts` (4d); editing in `OtherFieldsCard`, `DeleteFieldDialog`, `fields-draft.ts`, `use-field-editing.ts` (4e) |
-| Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishStatusCard`, `ManifestAddressCard`, `AccessCard`, `LinkedResourcesCard`, `PackageExportCard`, `VersionsPanel`, `use-publishing.ts`, and `PublishStatus` in the header and library (5b); checks and changes waiting (5c); View and Restore (5d) |
+| Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishStatusCard`, `ManifestAddressCard`, `AccessCard`, `LinkedResourcesCard`, `PackageExportCard`, `VersionsPanel`, `use-publishing.ts`, and `PublishStatus` in the header and library (5b); `ChecksCard`, `PendingChanges`, `use-publish-wording.ts` (5c); View and Restore (5d) |
 | SrvLocal, SrvRemote, SrvAdd, First* | 6 | `ImageServersPage`, `ServerForm`, `FirstRunPanel` |
 | Remote*, MainImport | 6 | `SourceTab`, `ImportPartnerDialog` |
 
@@ -97,6 +97,8 @@ OpenSeadragon draws with its canvas drawer, not its default WebGL one. WebGL can
 
 ## Publish
 
-The Publish tab publishes the service as it is saved: a draft on the Details tab must be saved first, and its leave dialog asks. Publish makes the next numbered version, which goes live at once ([Publishing](../publishing.md)); the header, the library's cards and table, and the tab then show "Version N live" (`PublishStatus`), and a service never published shows "Draft". A service without images can't be published, and the tab says so.
+The Publish tab publishes the service as it is saved: a draft on the Details tab must be saved first, and its leave dialog asks. Publish makes the next numbered version, which goes live at once ([Publishing](../publishing.md)); the header, the library's cards and table, and the tab then show "Version N live" (`PublishStatus`), and a service never published shows "Draft". The status card says whether the live version is up to date, and how ready the service is ("Ready, with 2 warnings"). Publish is disabled while a check finds a problem, or when nothing has changed since the live version.
+
+The Checks card lists the checks (see [Publishing](../publishing.md#checks)); each problem or warning has a button to the tab that fixes it. Missing labels, rights or summaries open the Images tab's Missing filter, images outside every section its "Not in a section" filter, and images that don't respond just those images ("Not responding"). The side panel lists what changed since the live version above the versions.
 
 The manifest address card gives the address for IIIF Presentation 3 or 2, with Copy, and for 2 lists what the 2.1 copy can't hold. The side panel lists the versions, newest first, with when, who and any note. Who can see it, linked resources, package export, the change feed, opening in Mirador or Universal Viewer, and viewing or restoring a version are shown disabled until the releases that bring them.

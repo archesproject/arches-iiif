@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     ApiError,
+    fetchChanges,
+    fetchChecks,
+    fetchFieldValues,
+    fetchFields,
+    fetchSections,
     fetchService,
+    fetchServiceImages,
     fetchServiceNeighbours,
     fetchServices,
     fetchVersions,
@@ -11,6 +17,7 @@ import {
 } from "@/arches_iiif/api.ts";
 import {
     RouterViewHost,
+    makeImages,
     makeService,
     mountPage,
     pageOf,
@@ -18,7 +25,11 @@ import {
 
 import type { VueWrapper } from "@vue/test-utils";
 
-import type { PublishedVersion, Service } from "@/arches_iiif/types.ts";
+import type {
+    PublishCheck,
+    PublishedVersion,
+    Service,
+} from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
@@ -26,7 +37,14 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchServiceNeighbours: vi.fn(),
     fetchServices: vi.fn(),
     fetchVersions: vi.fn(),
+    fetchChecks: vi.fn(),
+    fetchChanges: vi.fn(),
     publishService: vi.fn(),
+    // For the Images tab, where a check's fix goes.
+    fetchServiceImages: vi.fn(),
+    fetchFields: vi.fn(),
+    fetchFieldValues: vi.fn(),
+    fetchSections: vi.fn(),
 }));
 
 const PUBLISH_PATH = "/plugins/arches-iiif/services/service-1/publish";
@@ -62,6 +80,15 @@ beforeEach(() => {
     });
     vi.mocked(fetchServices).mockResolvedValue(pageOf([]));
     vi.mocked(fetchVersions).mockResolvedValue([]);
+    vi.mocked(fetchChecks).mockResolvedValue([]);
+    vi.mocked(fetchChanges).mockResolvedValue({
+        live_version: null,
+        changes: null,
+    });
+    vi.mocked(fetchServiceImages).mockResolvedValue(pageOf(makeImages(3)));
+    vi.mocked(fetchFields).mockResolvedValue([]);
+    vi.mocked(fetchFieldValues).mockResolvedValue(pageOf([]));
+    vi.mocked(fetchSections).mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -137,15 +164,6 @@ describe("PublishTab", () => {
         );
     });
 
-    it("can't publish a service without images", async () => {
-        const { wrapper } = await mountTab(makeService({ image_count: 0 }));
-
-        expect(publishButton(wrapper).attributes("disabled")).toBeDefined();
-        expect(text(wrapper, ".publish-status-card")).toContain(
-            "Add images before publishing.",
-        );
-    });
-
     it("publishes, then shows the new version everywhere", async () => {
         const { wrapper } = await mountTab();
         vi.mocked(publishService).mockResolvedValue(
@@ -154,6 +172,10 @@ describe("PublishTab", () => {
         vi.mocked(fetchService).mockResolvedValue(
             makeService({ published_version: 1 }),
         );
+        vi.mocked(fetchChanges).mockResolvedValue({
+            live_version: 1,
+            changes: [],
+        });
 
         await publishButton(wrapper).trigger("click");
         await flushPromises();
@@ -167,11 +189,17 @@ describe("PublishTab", () => {
         );
         expect(text(wrapper, ".service-header .status")).toBe("Version 1 live");
         expect(statusParts(wrapper)).toEqual([
-            "Published",
+            "Published and up to date",
             "Version 1 live",
-            "Viewers and linked resources see version 1. Edits you save reach them when you publish again.",
+            "Viewers and linked resources see the latest version.",
         ]);
         expect(publishButton(wrapper).text()).toBe("Publish version 2");
+        expect(publishButton(wrapper).attributes("disabled")).toBeDefined();
+        expect(
+            wrapper.find(".publish-status-card button").element.parentElement
+                ?.title,
+        ).toBe("Nothing has changed since version 1.");
+        expect(text(wrapper, ".pending-changes")).toContain("Nothing waiting.");
         expect(versionRows(wrapper)).toEqual([
             "Version 1 · live | Today, 9:30 AM",
         ]);
@@ -342,5 +370,273 @@ describe("PublishTab", () => {
 
         expect(wrapper.find(".versions-panel").exists()).toBe(false);
         expect(text(wrapper, ".panel-rail")).toBe("Versions");
+    });
+});
+
+// Each check's level, text and fix, joined by " | ".
+function checkRows(wrapper: VueWrapper): string[] {
+    return wrapper.findAll(".checks-card .check").map((row) =>
+        [".visually-hidden", ".check-text", "button"]
+            .map((selector) => row.find(selector))
+            .filter((part) => part.exists())
+            .map((part) => part.text())
+            .join(" | "),
+    );
+}
+
+async function openFix(wrapper: VueWrapper, label: string, row = 0) {
+    const buttons = wrapper
+        .findAll(".checks-card .check button")
+        .filter((button) => button.text() === label);
+    await buttons[row].trigger("click");
+    await flushPromises();
+}
+
+const WARNINGS: PublishCheck[] = [
+    {
+        code: "images_not_responding",
+        level: "warning",
+        count: 2,
+        total: 3,
+        image_ids: ["image-1", "image-3"],
+    },
+    { code: "images_without_label", level: "warning", count: 1 },
+    { code: "images_with_rights", level: "passed" },
+];
+
+describe("PublishTab checks", () => {
+    it("lists the checks, saying how serious each is", async () => {
+        vi.mocked(fetchChecks).mockResolvedValue(WARNINGS);
+
+        const { wrapper } = await mountTab();
+
+        expect(checkRows(wrapper)).toEqual([
+            "Warning: | 2 of 3 images don't respond from their image server. Viewers won't be able to show them. | Show them",
+            "Warning: | 1 image has no label. Viewers will show its number. | Fix on Images tab",
+            "Passed: | Every image has rights",
+        ]);
+        expect(
+            wrapper.findAll(".checks-card .check").map((row) => row.classes()),
+        ).toEqual([
+            expect.arrayContaining(["warning"]),
+            expect.arrayContaining(["warning"]),
+            expect.arrayContaining(["passed"]),
+        ]);
+        expect(text(wrapper, ".publish-status-card .readiness")).toBe(
+            "Ready, with 2 warnings",
+        );
+        expect(publishButton(wrapper).attributes("disabled")).toBeUndefined();
+    });
+
+    it("says when every check passed", async () => {
+        vi.mocked(fetchChecks).mockResolvedValue([
+            { code: "images_respond", level: "passed", count: 3 },
+        ]);
+
+        const { wrapper } = await mountTab();
+
+        expect(text(wrapper, ".publish-status-card .readiness")).toBe(
+            "Ready, all checks passed",
+        );
+        expect(wrapper.find(".readiness").classes()).toContain("ready");
+    });
+
+    it("can't publish while there are problems", async () => {
+        vi.mocked(fetchChecks).mockResolvedValue([
+            { code: "no_images", level: "problem" },
+            { code: "no_label", level: "problem" },
+        ]);
+
+        const { wrapper } = await mountTab(makeService({ image_count: 0 }));
+
+        expect(checkRows(wrapper)).toEqual([
+            "Problem: | There are no images. A manifest needs at least one. | Add images",
+            "Problem: | The service has no title. | Add a title",
+        ]);
+        expect(text(wrapper, ".publish-status-card .readiness")).toBe(
+            "2 problems to fix first",
+        );
+        expect(publishButton(wrapper).attributes("disabled")).toBeDefined();
+        expect(publishButton(wrapper).element.parentElement?.title).toBe(
+            "Fix the problems in the checks before publishing.",
+        );
+    });
+
+    it("says it is checking until the checks arrive", async () => {
+        let answer!: (checks: PublishCheck[]) => void;
+        vi.mocked(fetchChecks).mockReturnValue(
+            new Promise((resolve) => {
+                answer = resolve;
+            }),
+        );
+
+        const { wrapper } = await mountTab();
+
+        expect(text(wrapper, ".publish-status-card .readiness")).toBe(
+            "Checking…",
+        );
+        expect(wrapper.find(".checks-card").attributes("aria-busy")).toBe(
+            "true",
+        );
+        expect(text(wrapper, ".checks-card")).toContain(
+            "Checking the images with their image servers.",
+        );
+
+        answer(WARNINGS);
+        await flushPromises();
+
+        expect(checkRows(wrapper)).toHaveLength(3);
+    });
+
+    it("checks again when asked", async () => {
+        const { wrapper } = await mountTab();
+        vi.mocked(fetchChecks).mockResolvedValue(WARNINGS);
+
+        await wrapper
+            .findAll(".checks-card .title-row button")[0]
+            .trigger("click");
+        await flushPromises();
+
+        expect(vi.mocked(fetchChecks)).toHaveBeenCalledTimes(2);
+        expect(checkRows(wrapper)).toHaveLength(3);
+    });
+
+    it("says why the checks couldn't run", async () => {
+        vi.mocked(fetchChecks).mockRejectedValue(new Error("Timed out"));
+
+        const { wrapper } = await mountTab();
+
+        expect(text(wrapper, ".checks-card .checks-error")).toBe("Timed out");
+        expect(checkRows(wrapper)).toEqual([]);
+    });
+
+    it("shows the images that don't respond on the Images tab", async () => {
+        vi.mocked(fetchChecks).mockResolvedValue(WARNINGS);
+        const { wrapper, router } = await mountTab();
+
+        await openFix(wrapper, "Show them");
+
+        expect(router.currentRoute.value.name).toBe("service-images");
+        expect(text(wrapper, ".results-bar")).toContain("2 of 3 images");
+        expect(text(wrapper, ".results-bar")).toContain("Not responding");
+    });
+
+    it.each([
+        [
+            { code: "images_without_label", level: "warning", count: 1 },
+            "Fix on Images tab",
+            "Missing: Label",
+        ],
+        [
+            { code: "images_without_rights", level: "warning", count: 1 },
+            "Fix on Images tab",
+            "Missing: Rights",
+        ],
+        [
+            { code: "images_without_summary", level: "warning", count: 1 },
+            "Fix on Images tab",
+            "Missing: Summary",
+        ],
+        [
+            { code: "images_not_in_section", level: "warning", count: 3 },
+            "Show them",
+            "Not in a section",
+        ],
+    ] as [PublishCheck, string, string][])(
+        "fixes %o on the Images tab",
+        async (check, label, filterLabel) => {
+            vi.mocked(fetchChecks).mockResolvedValue([check]);
+            const { wrapper, router } = await mountTab();
+
+            await openFix(wrapper, label);
+
+            expect(router.currentRoute.value.name).toBe("service-images");
+            expect(text(wrapper, ".results-bar")).toContain(filterLabel);
+        },
+    );
+
+    it.each([
+        [
+            { code: "no_images", level: "problem" },
+            "Add images",
+            "service-images",
+        ],
+        [
+            { code: "no_label", level: "problem" },
+            "Add a title",
+            "service-details",
+        ],
+        [
+            { code: "no_sections", level: "warning" },
+            "Add sections",
+            "service-sections",
+        ],
+    ] as [PublishCheck, string, string][])(
+        "opens the tab that fixes %o",
+        async (check, label, routeName) => {
+            vi.mocked(fetchChecks).mockResolvedValue([check]);
+            const { wrapper, router } = await mountTab();
+
+            await openFix(wrapper, label);
+
+            expect(router.currentRoute.value.name).toBe(routeName);
+        },
+    );
+});
+
+describe("PublishTab changes", () => {
+    it("lists the changes waiting since the live version", async () => {
+        vi.mocked(fetchVersions).mockResolvedValue([makeVersion(2)]);
+        vi.mocked(fetchChanges).mockResolvedValue({
+            live_version: 2,
+            changes: [
+                { code: "service_changed", properties: ["label", "rights"] },
+                { code: "images_added", count: 2 },
+                { code: "images_reordered" },
+            ],
+        });
+
+        const { wrapper } = await mountTab(
+            makeService({ published_version: 2 }),
+        );
+
+        expect(statusParts(wrapper)).toEqual([
+            "Published, with changes waiting",
+            "Version 2 live",
+            "3 changes since version 2. Viewers and linked resources still see version 2.",
+        ]);
+        expect(wrapper.find(".publish-status-card").classes()).toContain(
+            "waiting",
+        );
+        expect(
+            wrapper.findAll(".pending-changes li").map((line) => line.text()),
+        ).toEqual([
+            "Service changed: title, rights",
+            "2 images added",
+            "Images reordered",
+        ]);
+        expect(publishButton(wrapper).attributes("disabled")).toBeUndefined();
+    });
+
+    it("says everything is new before the first publish", async () => {
+        const { wrapper } = await mountTab();
+
+        expect(text(wrapper, ".pending-changes")).toContain(
+            "Everything is new: the first publish makes the whole service visible.",
+        );
+    });
+
+    it("says when the changes couldn't be loaded", async () => {
+        vi.mocked(fetchChanges).mockRejectedValue(new Error("Server down"));
+
+        const { wrapper } = await mountTab(
+            makeService({ published_version: 1 }),
+        );
+
+        expect(text(wrapper, ".pending-changes")).toContain(
+            "What changed couldn't be loaded.",
+        );
+        expect(statusParts(wrapper)[0]).toBe("Published");
+        expect(publishButton(wrapper).attributes("disabled")).toBeUndefined();
     });
 });

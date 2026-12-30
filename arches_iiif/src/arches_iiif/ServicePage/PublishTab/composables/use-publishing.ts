@@ -1,10 +1,19 @@
 import { ref, watchEffect } from "vue";
 
-import { fetchVersions, publishService } from "@/arches_iiif/api.ts";
+import {
+    fetchChanges,
+    fetchChecks,
+    fetchVersions,
+    publishService,
+} from "@/arches_iiif/api.ts";
 
 import type { Ref } from "vue";
 
-import type { PublishedVersion } from "@/arches_iiif/types.ts";
+import type {
+    PublishChanges,
+    PublishCheck,
+    PublishedVersion,
+} from "@/arches_iiif/types.ts";
 
 export interface Publishing {
     // Newest (live) first.
@@ -12,10 +21,25 @@ export interface Publishing {
     isLoading: Ref<boolean>;
     // Why the versions couldn't be loaded, or the last publish failed.
     error: Ref<string | null>;
+    checks: Ref<PublishCheck[]>;
+    isChecking: Ref<boolean>;
+    checksError: Ref<string | null>;
+    // Null until loaded, or if they couldn't be.
+    changes: Ref<PublishChanges | null>;
+    isLoadingChanges: Ref<boolean>;
     isPublishing: Ref<boolean>;
+    // Runs the checks again.
+    recheck: () => void;
     // Publishes the service as its next version. Resolves to the new
     // version, or null if publishing failed (see error).
     publish: () => Promise<PublishedVersion | null>;
+}
+
+interface Loader<Result> {
+    fetch: (serviceId: string) => Promise<Result>;
+    apply: (result: Result) => void;
+    fail: (message: string) => void;
+    loading: Ref<boolean>;
 }
 
 function messageOf(caught: unknown): string {
@@ -26,28 +50,87 @@ export function usePublishing(serviceId: Ref<string>): Publishing {
     const versions = ref<PublishedVersion[]>([]);
     const isLoading = ref(true);
     const error = ref<string | null>(null);
+    const checks = ref<PublishCheck[]>([]);
+    const isChecking = ref(true);
+    const checksError = ref<string | null>(null);
+    const changes = ref<PublishChanges | null>(null);
+    const isLoadingChanges = ref(true);
     const isPublishing = ref(false);
+    const checkRuns = ref(0);
 
-    watchEffect(async () => {
-        const id = serviceId.value;
-        isLoading.value = true;
-        error.value = null;
+    // Loads for the service shown, and drops answers that arrive after it
+    // changed.
+    async function load<Result>(
+        id: string,
+        loader: Loader<Result>,
+    ): Promise<void> {
+        loader.loading.value = true;
         try {
-            const loaded = await fetchVersions(id);
+            const result = await loader.fetch(id);
             if (id === serviceId.value) {
-                versions.value = loaded;
+                loader.apply(result);
             }
         } catch (caught) {
             if (id === serviceId.value) {
-                versions.value = [];
-                error.value = messageOf(caught);
+                loader.fail(messageOf(caught));
             }
         } finally {
             if (id === serviceId.value) {
-                isLoading.value = false;
+                loader.loading.value = false;
             }
         }
+    }
+
+    function loadChanges(id: string): Promise<void> {
+        return load(id, {
+            fetch: fetchChanges,
+            apply: (loaded) => {
+                changes.value = loaded;
+            },
+            fail: () => {
+                changes.value = null;
+            },
+            loading: isLoadingChanges,
+        });
+    }
+
+    watchEffect(() => {
+        const id = serviceId.value;
+        error.value = null;
+        void load(id, {
+            fetch: fetchVersions,
+            apply: (loaded) => {
+                versions.value = loaded;
+            },
+            fail: (message) => {
+                versions.value = [];
+                error.value = message;
+            },
+            loading: isLoading,
+        });
+        void loadChanges(id);
     });
+
+    watchEffect(() => {
+        const id = serviceId.value;
+        void checkRuns.value;
+        checksError.value = null;
+        void load(id, {
+            fetch: fetchChecks,
+            apply: (loaded) => {
+                checks.value = loaded;
+            },
+            fail: (message) => {
+                checks.value = [];
+                checksError.value = message;
+            },
+            loading: isChecking,
+        });
+    });
+
+    function recheck(): void {
+        checkRuns.value += 1;
+    }
 
     async function publish(): Promise<PublishedVersion | null> {
         isPublishing.value = true;
@@ -55,6 +138,7 @@ export function usePublishing(serviceId: Ref<string>): Publishing {
         try {
             const version = await publishService(serviceId.value);
             versions.value = [version, ...versions.value];
+            void loadChanges(serviceId.value);
             return version;
         } catch (caught) {
             error.value = messageOf(caught);
@@ -64,5 +148,17 @@ export function usePublishing(serviceId: Ref<string>): Publishing {
         }
     }
 
-    return { versions, isLoading, error, isPublishing, publish };
+    return {
+        versions,
+        isLoading,
+        error,
+        checks,
+        isChecking,
+        checksError,
+        changes,
+        isLoadingChanges,
+        isPublishing,
+        recheck,
+        publish,
+    };
 }

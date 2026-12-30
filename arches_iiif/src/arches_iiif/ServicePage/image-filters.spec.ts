@@ -27,6 +27,7 @@ const NO_FILTERS = {
     sectionId: null,
     outsideSections: false,
     onlyIds: null,
+    onlyReason: "added" as const,
 };
 
 function positions(filters: Partial<typeof NO_FILTERS>): number[] {

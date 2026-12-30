@@ -8,11 +8,16 @@ import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
 
 const PUBLISH_REQUESTED_EVENT = "publish-requested" as const;
 
-// Whether the service is published, and the Publish button.
+// Whether the service is published and up to date, whether the checks let
+// it be published, and the Publish button.
 const props = defineProps<{
     // The live version; null if the service has never been published.
     publishedVersion: number | null;
-    imageCount: number;
+    // How many kinds of change wait to be published; null if not known.
+    changeCount: number | null;
+    problemCount: number;
+    warningCount: number;
+    isChecking: boolean;
     isPublishing: boolean;
 }>();
 
@@ -20,26 +25,100 @@ const emit = defineEmits<{
     (event: typeof PUBLISH_REQUESTED_EVENT): void;
 }>();
 
-const { $gettext, interpolate } = useGettext();
+const { $gettext, $ngettext, interpolate } = useGettext();
 
 const isPublished = computed((): boolean => props.publishedVersion !== null);
-
-const title = computed((): string =>
-    isPublished.value ? $gettext("Published") : $gettext("Not published yet"),
+const hasChanges = computed(
+    (): boolean => props.changeCount !== null && props.changeCount > 0,
+);
+const isUpToDate = computed(
+    (): boolean => isPublished.value && props.changeCount === 0,
 );
 
-const explanation = computed((): string =>
-    props.publishedVersion === null
-        ? $gettext(
-              "Nobody outside this editor can see the manifest until you publish it.",
-          )
+const title = computed((): string => {
+    if (!isPublished.value) {
+        return $gettext("Not published yet");
+    }
+    if (hasChanges.value) {
+        return $gettext("Published, with changes waiting");
+    }
+    return isUpToDate.value
+        ? $gettext("Published and up to date")
+        : $gettext("Published");
+});
+
+const explanation = computed((): string => {
+    const number = props.publishedVersion;
+    if (number === null) {
+        return $gettext(
+            "Nobody outside this editor can see the manifest until you publish it.",
+        );
+    }
+    if (hasChanges.value) {
+        return interpolate(
+            $ngettext(
+                "%{count} change since version %{number}. Viewers and linked resources still see version %{number}.",
+                "%{count} changes since version %{number}. Viewers and linked resources still see version %{number}.",
+                props.changeCount as number,
+            ),
+            { count: props.changeCount as number, number },
+        );
+    }
+    return isUpToDate.value
+        ? $gettext("Viewers and linked resources see the latest version.")
         : interpolate(
               $gettext(
                   "Viewers and linked resources see version %{number}. Edits you save reach them when you publish again.",
               ),
-              { number: props.publishedVersion },
-          ),
-);
+              { number },
+          );
+});
+
+const readiness = computed((): { text: string; level: string } => {
+    if (props.isChecking) {
+        return { text: $gettext("Checking…"), level: "checking" };
+    }
+    if (props.problemCount > 0) {
+        return {
+            text: interpolate(
+                $ngettext(
+                    "%{count} problem to fix first",
+                    "%{count} problems to fix first",
+                    props.problemCount,
+                ),
+                { count: props.problemCount },
+            ),
+            level: "problem",
+        };
+    }
+    if (props.warningCount > 0) {
+        return {
+            text: interpolate(
+                $ngettext(
+                    "Ready, with %{count} warning",
+                    "Ready, with %{count} warnings",
+                    props.warningCount,
+                ),
+                { count: props.warningCount },
+            ),
+            level: "warning",
+        };
+    }
+    return { text: $gettext("Ready, all checks passed"), level: "ready" };
+});
+
+// Why Publish is disabled, other than while publishing.
+const blockedReason = computed((): string => {
+    if (props.problemCount > 0) {
+        return $gettext("Fix the problems in the checks before publishing.");
+    }
+    return isUpToDate.value
+        ? interpolate(
+              $gettext("Nothing has changed since version %{number}."),
+              { number: props.publishedVersion as number },
+          )
+        : "";
+});
 
 const publishLabel = computed((): string =>
     props.publishedVersion === null
@@ -48,14 +127,12 @@ const publishLabel = computed((): string =>
               number: props.publishedVersion + 1,
           }),
 );
-
-const hasImages = computed((): boolean => props.imageCount > 0);
 </script>
 
 <template>
     <section
         class="publish-status-card"
-        :class="{ published: isPublished }"
+        :class="{ published: isPublished, waiting: hasChanges }"
         :aria-label="$gettext('Publishing status')"
     >
         <div class="text">
@@ -66,17 +143,19 @@ const hasImages = computed((): boolean => props.imageCount > 0);
             <span class="muted">{{ explanation }}</span>
         </div>
         <span
-            v-if="!hasImages"
-            class="needs-images"
+            class="readiness"
+            :class="readiness.level"
         >
-            {{ $gettext("Add images before publishing.") }}
+            {{ readiness.text }}
         </span>
-        <Button
-            :label="publishLabel"
-            :loading="props.isPublishing"
-            :disabled="!hasImages || props.isPublishing"
-            @click="emit(PUBLISH_REQUESTED_EVENT)"
-        />
+        <span :title="blockedReason">
+            <Button
+                :label="publishLabel"
+                :loading="props.isPublishing"
+                :disabled="props.isPublishing || blockedReason !== ''"
+                @click="emit(PUBLISH_REQUESTED_EVENT)"
+            />
+        </span>
     </section>
 </template>
 
@@ -119,9 +198,28 @@ const hasImages = computed((): boolean => props.imageCount > 0);
     color: var(--p-text-muted-color);
 }
 
-.publish-status-card .needs-images {
-    color: var(--p-text-muted-color);
+.publish-status-card.waiting {
+    border-inline-start-color: var(--p-tag-warn-color);
+}
+
+.publish-status-card .readiness {
     font-size: 1.2rem;
     font-weight: 600;
+}
+
+.publish-status-card .readiness.checking {
+    color: var(--p-text-muted-color);
+}
+
+.publish-status-card .readiness.problem {
+    color: var(--p-message-error-color);
+}
+
+.publish-status-card .readiness.warning {
+    color: var(--p-tag-warn-color);
+}
+
+.publish-status-card .readiness.ready {
+    color: var(--iiif-live-color);
 }
 </style>

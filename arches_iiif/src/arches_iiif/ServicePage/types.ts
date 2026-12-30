@@ -60,6 +60,8 @@ export interface ImageFilters {
     sectionId: string | null;
     // Only the images no top-level section holds.
     outsideSections: boolean;
-    // Only these images (the ones just added), or null for all.
+    // Only these images, or null for all, and why: the ones just added, or
+    // the ones whose image server didn't answer the Publish tab's check.
     onlyIds: Set<string> | null;
+    onlyReason: "added" | "not-responding";
 }

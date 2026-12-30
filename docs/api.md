@@ -44,7 +44,9 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | `DELETE services/<id>/fields/<id>` | Deletes a field and all its values | |
 | `GET services/<id>/field-values` | Values, filtered by `definition`, `image` or `section` | Paged like images |
 | `PUT services/<id>/field-values` | Sets one value: `{definition, image?, section?, value}` | `201` new, `200` changed; an empty `value` (`{}`) removes it (`204`). The target must match the field's level |
-| `POST services/<id>/publish` | Publishes the service as its next version, which goes live at once | Optional `{note}`. Returns the version (`201`). `409` if the service has no images. Also writes core's copy; see [Publishing](publishing.md) |
+| `POST services/<id>/publish` | Publishes the service as its next version, which goes live at once | Optional `{note}`. Returns the version (`201`). `409` if the service has a problem (no images, or no title). Also writes core's copy; see [Publishing](publishing.md) |
+| `GET services/<id>/checks` | What the Publish tab checks | `{checks: [{code, level, count?, total?, image_ids?, service_has_rights?}]}`, problems first. Fetches each image's `info.json`, so it can take a few seconds. See [Publishing](publishing.md#checks) |
+| `GET services/<id>/changes` | What publishing now would change since the live version | `{live_version, changes: [{code, count?, properties?}]}`; `changes` is `null` before the first publish |
 | `GET services/<id>/versions` | The published versions, newest (live) first | Not paged. `{id, number, note, published_by, published_at}`; `published_by` is the user's name, or `null` |
 
 The live version's manifests are served outside the API, to anyone: `/iiif/services/<id>/manifest` (Presentation 3) and `/iiif/services/<id>/manifest/v2` (2.1). See [Publishing](publishing.md).

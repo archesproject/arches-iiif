@@ -16,11 +16,11 @@ from django.db import transaction
 from django.db.models import Max
 from django.urls import reverse
 from django.utils import translation
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _
 
 from arches.app.models.models import IIIFManifest
 
-from arches_iiif import ordering
+from arches_iiif import checks, ordering
 from arches_iiif.importer import manifest_hash
 from arches_iiif.manifests import build_v2, build_v3
 from arches_iiif.models import PublishedVersion
@@ -28,6 +28,13 @@ from arches_iiif.models import PublishedVersion
 
 class NotPublishable(Exception):
     pass
+
+
+# What a 409 says for the first problem found (see checks.problems).
+PROBLEM_MESSAGES = {
+    "no_images": _("Add images before publishing."),
+    "no_label": _("Give the service a title before publishing."),
+}
 
 
 def manifest_path(service_id, version=3):
@@ -68,8 +75,9 @@ def write_core_copy(service, manifest_v2):
 def publish(service, user, base_url, note=""):
     """Publish the service's current state as its next version."""
     service = ordering.lock_service(service.pk)
-    if not service.images.exists():
-        raise NotPublishable(_("Add images before publishing."))
+    found = checks.problems(service)
+    if found:
+        raise NotPublishable(str(PROBLEM_MESSAGES[found[0]["code"]]))
     manifest_v3 = build_v3(service, base_url)
     manifest_v2 = build_v2(service, base_url)
     last = service.published_versions.aggregate(number=Max("number"))["number"]

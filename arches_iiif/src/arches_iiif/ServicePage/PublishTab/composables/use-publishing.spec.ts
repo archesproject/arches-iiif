@@ -2,7 +2,12 @@ import { flushPromises } from "@vue/test-utils";
 import { effectScope, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchVersions, publishService } from "@/arches_iiif/api.ts";
+import {
+    fetchChanges,
+    fetchChecks,
+    fetchVersions,
+    publishService,
+} from "@/arches_iiif/api.ts";
 import { usePublishing } from "@/arches_iiif/ServicePage/PublishTab/composables/use-publishing.ts";
 
 import type { EffectScope } from "vue";
@@ -10,6 +15,8 @@ import type { EffectScope } from "vue";
 import type { PublishedVersion } from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", () => ({
+    fetchChanges: vi.fn(),
+    fetchChecks: vi.fn(),
     fetchVersions: vi.fn(),
     publishService: vi.fn(),
 }));
@@ -39,6 +46,11 @@ let scope: EffectScope;
 
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(fetchChecks).mockResolvedValue([]);
+    vi.mocked(fetchChanges).mockResolvedValue({
+        live_version: null,
+        changes: null,
+    });
     scope = effectScope();
 });
 
@@ -98,5 +110,27 @@ describe("usePublishing", () => {
         expect(version).toEqual(makeVersion(2));
         expect(publishing.versions.value.map((v) => v.number)).toEqual([2, 1]);
         expect(publishing.isPublishing.value).toBe(false);
+    });
+});
+
+describe("usePublishing after publishing", () => {
+    it("loads the changes again", async () => {
+        vi.mocked(fetchVersions).mockResolvedValue([]);
+        vi.mocked(publishService).mockResolvedValue(makeVersion(1));
+        const publishing = scope.run(() => usePublishing(ref("service-1")))!;
+        await flushPromises();
+        vi.mocked(fetchChanges).mockResolvedValue({
+            live_version: 1,
+            changes: [],
+        });
+
+        await publishing.publish();
+        await flushPromises();
+
+        expect(publishing.changes.value).toEqual({
+            live_version: 1,
+            changes: [],
+        });
+        expect(publishing.isLoadingChanges.value).toBe(false);
     });
 });

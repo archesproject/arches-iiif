@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 
 from arches.app.models.models import Plugin
 
-from arches_iiif import ordering, publishing, uploads
+from arches_iiif import checks, ordering, publishing, uploads
 from arches_iiif.api.serializers import (
     FieldDefinitionSerializer,
     FieldValueSerializer,
@@ -452,6 +452,30 @@ class ServicePublishView(ServiceChildMixin, APIView):
         return Response(
             PublishedVersionSerializer(version).data, status=status.HTTP_201_CREATED
         )
+
+
+class ServiceChecksView(ServiceChildMixin, APIView):
+    """What the Publish tab checks: problems, warnings and checks passed."""
+
+    def get(self, request, service_id):
+        return Response({"checks": checks.run_checks(self.get_service())})
+
+
+class ServiceChangesView(ServiceChildMixin, APIView):
+    """What publishing now would change since the live version.
+
+    changes is null for a service never published: everything is new.
+    """
+
+    def get(self, request, service_id):
+        service = self.get_service()
+        live = publishing.live_version(service.pk)
+        if live is None:
+            return Response({"live_version": None, "changes": None})
+        found = checks.changes(
+            service, publishing.public_root(request, service.pk), live
+        )
+        return Response({"live_version": live.number, "changes": found})
 
 
 class PublishedVersionListView(ServiceChildMixin, generics.ListAPIView):
