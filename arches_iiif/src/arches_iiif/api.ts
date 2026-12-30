@@ -10,6 +10,7 @@ import type {
     FieldValueFilter,
     FieldValueTarget,
     ImageServer,
+    ImageUpload,
     IndentResult,
     LanguageMap,
     NewSection,
@@ -32,6 +33,7 @@ const URL_NAMES = {
     serviceNeighbours: "arches_iiif:api_service_neighbours",
     serviceImages: "arches_iiif:api_service_images",
     serviceImagesReorder: "arches_iiif:api_service_images_reorder",
+    serviceImagesUpload: "arches_iiif:api_service_images_upload",
     serviceImage: "arches_iiif:api_service_image",
     sections: "arches_iiif:api_service_sections",
     section: "arches_iiif:api_service_section",
@@ -43,6 +45,10 @@ const URL_NAMES = {
 } as const;
 
 const HTTP_NO_CONTENT = 204;
+const HTTP_CREATED = 201;
+// The status of an ApiError for an upload that never got an answer (the
+// connection failed or the upload was cancelled).
+export const NO_RESPONSE = 0;
 
 // An API error with the server's message, ready to show to the user.
 // `fields` holds per-field validation messages from a 400 response.
@@ -81,26 +87,40 @@ function pageQuery(
     return query;
 }
 
+// An ApiError from an error response's parsed body (undefined when it
+// wasn't JSON).
+function errorFromBody(
+    status: number,
+    statusText: string,
+    body: unknown,
+): ApiError {
+    if (body && typeof body === "object" && "detail" in body) {
+        return new ApiError(status, String(body.detail));
+    }
+    if (body && typeof body === "object") {
+        const fields = body as Record<string, string[]>;
+        const firstMessage = Object.values(fields).flat()[0];
+        return new ApiError(status, firstMessage ?? statusText, fields);
+    }
+    return new ApiError(status, statusText);
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
     let body: unknown;
     try {
         body = await response.json();
     } catch {
-        return new ApiError(response.status, response.statusText);
+        body = undefined;
     }
-    if (body && typeof body === "object" && "detail" in body) {
-        return new ApiError(response.status, String(body.detail));
+    return errorFromBody(response.status, response.statusText, body);
+}
+
+function parseJson(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
     }
-    if (body && typeof body === "object") {
-        const fields = body as Record<string, string[]>;
-        const firstMessage = Object.values(fields).flat()[0];
-        return new ApiError(
-            response.status,
-            firstMessage ?? response.statusText,
-            fields,
-        );
-    }
-    return new ApiError(response.status, response.statusText);
 }
 
 async function request<Result>(
@@ -197,6 +217,58 @@ export function createServiceImage(
         "POST",
         image,
     );
+}
+
+// Uploads one image file to the service's image server and adds it to the
+// service. onProgress gets the share of the file sent so far, from 0 to 1.
+// Uses XMLHttpRequest, as fetch can't report upload progress.
+export function uploadServiceImage(
+    serviceId: string,
+    file: File,
+    upload: ImageUpload = {},
+    onProgress: (sent: number) => void = () => {},
+): Promise<ServiceImage> {
+    const form = new FormData();
+    form.append("file", file);
+    for (const [key, value] of Object.entries(upload)) {
+        if (value !== undefined && value !== null) {
+            form.append(
+                key,
+                typeof value === "object"
+                    ? JSON.stringify(value)
+                    : String(value),
+            );
+        }
+    }
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open(
+            "POST",
+            generateArchesURL(URL_NAMES.serviceImagesUpload, {
+                service_id: serviceId,
+            }),
+        );
+        xhr.setRequestHeader("X-CSRFToken", Cookies.get("csrftoken") || "");
+        xhr.upload.addEventListener("progress", (event) => {
+            if (event.lengthComputable) {
+                onProgress(event.loaded / event.total);
+            }
+        });
+        xhr.addEventListener("load", () => {
+            const body = parseJson(xhr.responseText);
+            if (xhr.status === HTTP_CREATED) {
+                resolve(body as ServiceImage);
+            } else {
+                reject(errorFromBody(xhr.status, xhr.statusText, body));
+            }
+        });
+        for (const failure of ["error", "abort"]) {
+            xhr.addEventListener(failure, () =>
+                reject(new ApiError(NO_RESPONSE, failure)),
+            );
+        }
+        xhr.send(form);
+    });
 }
 
 export function updateServiceImage(

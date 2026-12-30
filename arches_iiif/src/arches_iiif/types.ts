@@ -103,6 +103,16 @@ export type NewServiceImage = Pick<
         Omit<ServiceImage, "id" | "canvas_id" | "created_at" | "updated_at">
     >;
 
+// What an upload starts with. Omit position to add at the end, and
+// image_server to use the default image server.
+export interface ImageUpload {
+    position?: number;
+    image_server?: string;
+    label?: LanguageMap;
+    rights?: string;
+    nav_date?: string | null;
+}
+
 export type ServiceImageChanges = Partial<
     Omit<
         ServiceImage,

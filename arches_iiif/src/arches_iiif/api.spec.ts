@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     ApiError,
+    NO_RESPONSE,
     createField,
     createSection,
     deleteField,
@@ -26,6 +27,7 @@ import {
     reorderServiceImages,
     updateService,
     updateServiceImage,
+    uploadServiceImage,
 } from "@/arches_iiif/api.ts";
 
 vi.mock("@/arches_vue_components/application", () => ({
@@ -309,5 +311,163 @@ describe("arches-iiif API client", () => {
             value: { en: ["Vol. 1"] },
             image: "i1",
         });
+    });
+});
+
+// Stands in for XMLHttpRequest: records the request, and lets a test fire
+// its progress, load and failure events.
+class FakeXhr {
+    static latest: FakeXhr;
+    method = "";
+    url = "";
+    headers: Record<string, string> = {};
+    body: FormData | null = null;
+    status = 0;
+    statusText = "";
+    responseText = "";
+    listeners: Record<string, (() => void)[]> = {};
+    uploadListeners: ((event: ProgressEvent) => void)[] = [];
+    upload = {
+        addEventListener: (
+            _event: string,
+            listener: (event: ProgressEvent) => void,
+        ): void => {
+            this.uploadListeners.push(listener);
+        },
+    };
+
+    constructor() {
+        FakeXhr.latest = this;
+    }
+
+    open(method: string, url: string): void {
+        this.method = method;
+        this.url = url;
+    }
+
+    setRequestHeader(name: string, value: string): void {
+        this.headers[name] = value;
+    }
+
+    addEventListener(event: string, listener: () => void): void {
+        (this.listeners[event] ??= []).push(listener);
+    }
+
+    send(body: FormData): void {
+        this.body = body;
+    }
+
+    progress(loaded: number, total: number, lengthComputable = true): void {
+        for (const listener of this.uploadListeners) {
+            listener({ loaded, total, lengthComputable } as ProgressEvent);
+        }
+    }
+
+    answer(status: number, body: string, statusText = ""): void {
+        this.status = status;
+        this.statusText = statusText;
+        this.responseText = body;
+        this.fire("load");
+    }
+
+    fire(event: string): void {
+        for (const listener of this.listeners[event] ?? []) {
+            listener();
+        }
+    }
+}
+
+describe("uploadServiceImage", () => {
+    beforeEach(() => {
+        vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const file = new File(["image bytes"], "page.jpg", { type: "image/jpeg" });
+
+    it("sends the file and its starting fields, reporting progress", async () => {
+        const progress = vi.fn();
+        const uploaded = uploadServiceImage(
+            "service-1",
+            file,
+            {
+                position: 2,
+                label: { en: ["Front"] },
+                rights: "http://creativecommons.org/publicdomain/zero/1.0/",
+                nav_date: null,
+            },
+            progress,
+        );
+        const xhr = FakeXhr.latest;
+
+        expect(xhr.method).toBe("POST");
+        expect(xhr.url).toBe("arches_iiif:api_service_images_upload/service-1");
+        expect(xhr.headers["X-CSRFToken"]).toBe("token-123");
+        expect(xhr.body!.get("file")).toBeInstanceOf(File);
+        expect(xhr.body!.get("position")).toBe("2");
+        expect(xhr.body!.get("label")).toBe('{"en":["Front"]}');
+        expect(xhr.body!.has("nav_date")).toBe(false);
+
+        xhr.progress(5, 10);
+        xhr.progress(5, 0, false);
+        expect(progress.mock.calls).toEqual([[0.5]]);
+
+        xhr.answer(201, JSON.stringify({ id: "image-9" }));
+        await expect(uploaded).resolves.toEqual({ id: "image-9" });
+    });
+
+    it("works without starting fields or a progress callback", async () => {
+        const uploaded = uploadServiceImage("service-1", file);
+        const xhr = FakeXhr.latest;
+
+        expect([...xhr.body!.keys()]).toEqual(["file"]);
+        xhr.progress(10, 10);
+        xhr.answer(201, "{}");
+        await expect(uploaded).resolves.toEqual({});
+    });
+
+    it("rejects with the server's reason", async () => {
+        const uploaded = uploadServiceImage("service-1", file);
+
+        FakeXhr.latest.answer(
+            400,
+            JSON.stringify({
+                file: ["This isn't a JPEG, PNG, TIFF or JPEG 2000 image."],
+            }),
+            "Bad Request",
+        );
+
+        await expect(uploaded).rejects.toMatchObject({
+            status: 400,
+            message: "This isn't a JPEG, PNG, TIFF or JPEG 2000 image.",
+        });
+    });
+
+    it("rejects with the status text when the answer isn't JSON", async () => {
+        const uploaded = uploadServiceImage("service-1", file);
+
+        FakeXhr.latest.answer(502, "<html>Bad gateway</html>", "Bad Gateway");
+
+        await expect(uploaded).rejects.toMatchObject({
+            status: 502,
+            message: "Bad Gateway",
+        });
+    });
+
+    it("rejects with no status when there is no answer", async () => {
+        const failed = uploadServiceImage("service-1", file);
+        FakeXhr.latest.fire("error");
+        const cancelled = uploadServiceImage("service-1", file);
+        FakeXhr.latest.fire("abort");
+
+        await expect(failed).rejects.toBeInstanceOf(ApiError);
+        await expect(failed).rejects.toMatchObject({
+            status: NO_RESPONSE,
+            message: "error",
+        });
+        await expect(cancelled).rejects.toMatchObject({ message: "abort" });
     });
 });

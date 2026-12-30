@@ -29,6 +29,7 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | `GET services/<id>/images/<id>` | One image | |
 | `PATCH services/<id>/images/<id>` | Changes an image | Setting `position` moves it. `image_service_url` can't change: core annotations refer to images by it |
 | `DELETE services/<id>/images/<id>` | Removes an image and closes the gap | `409` if it starts or ends a section, or has core annotations |
+| `POST services/<id>/images/upload` | Uploads an image file and adds it | Multipart: `file`, and optional `position`, `image_server`, `label` (a JSON-encoded language map), `rights`, `nav_date`. Returns the new image (`201`). `400` with a reason in `file` if it isn't a JPEG, PNG, TIFF or JPEG 2000 image, or no image server takes uploads. See [Uploading images](uploads.md) |
 | `POST services/<id>/images/reorder` | Sets the whole order | Body `{"image_ids": [...]}` listing every image once; `204` |
 | `GET services/<id>/sections` | All sections, in tree order | Not paged. Ordered by first image, longer first on ties; each has `parent`, `first_position` and `last_position` |
 | `POST services/<id>/sections` | Adds a section | `first_image`, `last_image`, optional `parent`. `400` if it doesn't fit inside its parent |
