@@ -13,6 +13,7 @@ import {
     indentSection,
     outdentSection,
     renameField,
+    replaceSections,
     setFieldValue,
     updateSection,
     createService,
@@ -141,6 +142,12 @@ describe("arches-iiif API client", () => {
             method: "PATCH",
         },
         {
+            name: "replaceSections",
+            call: () => replaceSections("s1", []),
+            url: "arches_iiif:api_service_sections/s1",
+            method: "PUT",
+        },
+        {
             name: "deleteSection",
             call: () => deleteSection("s1", "r1"),
             url: "arches_iiif:api_service_section/s1/r1?children=keep",
@@ -260,6 +267,24 @@ describe("arches-iiif API client", () => {
         ).resolves.toBeUndefined();
         expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
             image_ids: ["b", "a"],
+        });
+    });
+
+    it("sends a replacement tree of sections", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(200, []));
+        const tree = [
+            {
+                key: "a",
+                parent: null,
+                first_image: "i1",
+                last_image: "i2",
+            },
+        ];
+
+        await replaceSections("s1", tree);
+
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+            sections: tree,
         });
     });
 

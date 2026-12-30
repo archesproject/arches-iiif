@@ -159,10 +159,62 @@ class SectionSerializer(ModelCleanMixin, serializers.ModelSerializer):
             "last_position",
             "range_id",
             "linked_resource",
+            "extra_properties",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["range_id", "created_at", "updated_at"]
+        # extra_properties are shown so a replacement tree (Undo) can send
+        # them back; they are only set by imports and replacements.
+        read_only_fields = [
+            "range_id",
+            "extra_properties",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class SectionFieldValueEntrySerializer(serializers.Serializer):
+    definition = serializers.UUIDField()
+    value = serializers.JSONField()
+
+
+class SectionTreeEntrySerializer(serializers.Serializer):
+    """One section of a replacement tree (see sections.replace_sections).
+
+    Only the shape is checked here; the model checks the values when the
+    tree is saved.
+    """
+
+    key = serializers.CharField(
+        help_text=_("Names this entry for the entries inside it.")
+    )
+    parent = serializers.CharField(
+        allow_null=True,
+        required=False,
+        help_text=_("The key of the entry it is inside; null at the top level."),
+    )
+    id = serializers.UUIDField(
+        required=False,
+        help_text=_("Brings back a section with this id, as Undo does."),
+    )
+    first_image = serializers.UUIDField()
+    last_image = serializers.UUIDField()
+    label = serializers.JSONField(required=False)
+    summary = serializers.JSONField(required=False)
+    rights = serializers.CharField(allow_blank=True, required=False)
+    required_statement = serializers.JSONField(allow_null=True, required=False)
+    nav_date = serializers.DateTimeField(allow_null=True, required=False)
+    behavior = serializers.JSONField(required=False)
+    extra_properties = serializers.JSONField(required=False)
+    range_id = serializers.CharField(allow_blank=True, required=False)
+    linked_resource = serializers.UUIDField(
+        allow_null=True, required=False, source="linked_resource_id"
+    )
+    field_values = SectionFieldValueEntrySerializer(many=True, required=False)
+
+
+class SectionTreeSerializer(serializers.Serializer):
+    sections = SectionTreeEntrySerializer(many=True, allow_empty=True)
 
 
 class FieldDefinitionSerializer(serializers.ModelSerializer):

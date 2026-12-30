@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import { useToast } from "openvue/usetoast";
@@ -9,6 +9,7 @@ import {
     fetchSections,
     indentSection,
     outdentSection,
+    replaceSections,
     updateSection,
 } from "@/arches_iiif/api.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
@@ -18,20 +19,23 @@ import {
 } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
-import type { Ref } from "vue";
+import type { ComputedRef, Ref } from "vue";
 
+import type { PlannedSection } from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
 import type { PositionRange } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
 import type {
     DeleteSectionChildren,
     LanguageMap,
     Section,
     SectionChanges,
+    SectionTreeEntry,
     ServiceImage,
 } from "@/arches_iiif/types.ts";
 
 const TOAST_LIFE_MS = 6000;
 
 type SectionEdges = Pick<Section, "first_image" | "last_image">;
+type ValuesBySection = Map<string, Map<string, LanguageMap>>;
 
 export interface SectionEditing {
     isSaving: Ref<boolean>;
@@ -50,6 +54,17 @@ export interface SectionEditing {
         section: Section,
         children: DeleteSectionChildren,
     ) => Promise<void>;
+    // Replaces every section with those planned, such as from the images'
+    // labels or fields.
+    createFrom: (
+        planned: PlannedSection[],
+        doneMessage: string,
+    ) => Promise<boolean>;
+    // Whether the last change to the outline can be undone, and undoing it.
+    canUndo: ComputedRef<boolean>;
+    undo: () => Promise<void>;
+    // Called after any other change, which Undo would otherwise lose.
+    forgetUndo: () => void;
     // Saves a section's own fields. Resolves to the error to show beside
     // them, or "" when saved.
     change: (section: Section, changes: SectionChanges) => Promise<string>;
@@ -61,13 +76,43 @@ function errorText(caught: unknown): string {
     return caught instanceof Error ? caught.message : String(caught);
 }
 
+// The sections as they are, as a tree that brings them back with their ids
+// and Other field values.
+function treeOf(
+    sections: Section[],
+    values: ValuesBySection,
+): SectionTreeEntry[] {
+    return sections.map((section) => ({
+        key: section.id,
+        id: section.id,
+        parent: section.parent,
+        first_image: section.first_image,
+        last_image: section.last_image,
+        label: section.label,
+        summary: section.summary,
+        rights: section.rights,
+        required_statement: section.required_statement,
+        nav_date: section.nav_date,
+        behavior: section.behavior,
+        range_id: section.range_id,
+        linked_resource: section.linked_resource,
+        extra_properties: section.extra_properties,
+        field_values: [...(values.get(section.id) ?? new Map())].map(
+            ([definition, value]) => ({ definition, value }),
+        ),
+    }));
+}
+
 // Changes to a service's sections, each saved straight away. After each the
 // tab's sections are loaded again, since one change can move several
 // (indent can stretch the section above; delete can move those inside).
+// The last change to the outline (add, indent, outdent, delete, create) can
+// be undone by putting back the tree from before it.
 export function useSectionEditing(
     serviceId: Ref<string>,
     sections: Ref<Section[]>,
     images: Ref<ServiceImage[]>,
+    sectionFieldValues: Ref<ValuesBySection>,
 ): SectionEditing {
     const { $gettext, $ngettext, interpolate, current } = useGettext();
     const toast = useToast();
@@ -75,6 +120,10 @@ export function useSectionEditing(
 
     const isSaving = ref(false);
     const message = ref("");
+    // The tree from before the last outline change.
+    const undoTree = ref<SectionTreeEntry[] | null>(null);
+
+    const canUndo = computed((): boolean => undoTree.value !== null);
 
     function nameOf(section: Section): string {
         return textIn(section.label, current) || $gettext("Untitled section");
@@ -98,9 +147,11 @@ export function useSectionEditing(
         work: () => Promise<Result>,
         doneMessage: (result: Result) => string,
     ): Promise<Result | null> {
+        const before = treeOf(sections.value, sectionFieldValues.value);
         isSaving.value = true;
         try {
             const result = await work();
+            undoTree.value = before;
             await refresh();
             message.value = doneMessage(result);
             return result;
@@ -233,6 +284,52 @@ export function useSectionEditing(
         );
     }
 
+    async function createFrom(
+        planned: PlannedSection[],
+        doneMessage: string,
+    ): Promise<boolean> {
+        const tree = planned.map((section): SectionTreeEntry => ({
+            key: section.key,
+            parent: section.parent,
+            label: { [current]: [section.label] },
+            ...rangeChanges(section),
+        }));
+        const created = await save(
+            () => replaceSections(serviceId.value, tree),
+            () => doneMessage,
+        );
+        return created !== null;
+    }
+
+    async function undo(): Promise<void> {
+        const tree = undoTree.value as SectionTreeEntry[];
+        const restored = await save(
+            () => replaceSections(serviceId.value, tree),
+            () => $gettext("Undone."),
+        );
+        if (restored) {
+            // Undo is one step: it can't be undone in turn.
+            undoTree.value = null;
+            const values: ValuesBySection = new Map(sectionFieldValues.value);
+            for (const entry of tree) {
+                values.set(
+                    entry.id as string,
+                    new Map(
+                        entry.field_values?.map(({ definition, value }) => [
+                            definition,
+                            value,
+                        ]),
+                    ),
+                );
+            }
+            sectionFieldValues.value = values;
+        }
+    }
+
+    function forgetUndo(): void {
+        undoTree.value = null;
+    }
+
     async function change(
         section: Section,
         changes: SectionChanges,
@@ -240,6 +337,7 @@ export function useSectionEditing(
         isSaving.value = true;
         try {
             await updateSection(serviceId.value, section.id, changes);
+            forgetUndo();
             await refresh();
             return "";
         } catch (caught) {
@@ -256,6 +354,10 @@ export function useSectionEditing(
         indent,
         outdent,
         remove,
+        createFrom,
+        canUndo,
+        undo,
+        forgetUndo,
         change,
         rangeChanges,
     };

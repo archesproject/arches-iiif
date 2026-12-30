@@ -129,6 +129,8 @@ export interface Section extends DescriptiveFields {
     last_position: number;
     range_id: string;
     linked_resource: string | null;
+    // IIIF properties kept from an import, read only.
+    extra_properties: Record<string, unknown>;
     created_at: string;
     updated_at: string;
 }
@@ -138,6 +140,23 @@ export type NewSection = Pick<Section, "first_image" | "last_image"> &
     Partial<DescriptiveFields>;
 
 export type SectionChanges = Partial<NewSection>;
+
+// One section of a tree that replaces all of a service's sections. key
+// names it for the sections inside it (their parent); id brings back a
+// section with that id, as Undo does.
+export interface SectionTreeEntry
+    extends
+        Partial<DescriptiveFields>,
+        Partial<
+            Pick<Section, "range_id" | "linked_resource" | "extra_properties">
+        > {
+    key: string;
+    parent: string | null;
+    id?: string;
+    first_image: string;
+    last_image: string;
+    field_values?: { definition: string; value: LanguageMap }[];
+}
 
 // What happens to the sections inside a deleted section.
 export type DeleteSectionChildren = "keep" | "delete";

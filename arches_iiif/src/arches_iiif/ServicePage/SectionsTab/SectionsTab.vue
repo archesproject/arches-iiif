@@ -7,7 +7,7 @@ import Button from "openvue/button";
 import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import CreateFromFieldsDialog from "@/arches_iiif/ServicePage/SectionsTab/components/CreateFromFieldsDialog.vue";
 import DeleteSectionDialog from "@/arches_iiif/ServicePage/SectionsTab/components/DeleteSectionDialog.vue";
 import OutlineToolbar from "@/arches_iiif/ServicePage/SectionsTab/components/OutlineToolbar.vue";
 import SectionEditor from "@/arches_iiif/ServicePage/SectionsTab/components/SectionEditor.vue";
@@ -15,7 +15,6 @@ import SectionFields from "@/arches_iiif/ServicePage/SectionsTab/components/Sect
 import SectionImages from "@/arches_iiif/ServicePage/SectionsTab/components/SectionImages.vue";
 import SectionRow from "@/arches_iiif/ServicePage/SectionsTab/components/SectionRow.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { useServiceImages } from "@/arches_iiif/ServicePage/composables/use-service-images.ts";
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
@@ -24,6 +23,10 @@ import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { sizeBand } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { useSectionEditing } from "@/arches_iiif/ServicePage/SectionsTab/composables/use-section-editing.ts";
 import { useSectionFields } from "@/arches_iiif/ServicePage/SectionsTab/composables/use-section-fields.ts";
+import {
+    labelHead,
+    labelRuns,
+} from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
 import {
     ancestorsOf,
     descendantsOf,
@@ -43,8 +46,12 @@ import {
     withShownText,
 } from "@/arches_iiif/utils/language-map.ts";
 
+import type { PlannedSection } from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
 import type { PositionRange } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
-import type { SectionFieldRow } from "@/arches_iiif/ServicePage/SectionsTab/types.ts";
+import type {
+    GroupingColumn,
+    SectionFieldRow,
+} from "@/arches_iiif/ServicePage/SectionsTab/types.ts";
 import type {
     DeleteSectionChildren,
     LanguageMap,
@@ -73,6 +80,10 @@ const ROW_THUMBNAILS = 3;
 const THUMBNAIL_SIZE = 48;
 // IIIF's key for text in no particular language.
 const NO_LANGUAGE = "none";
+// The grouping column for the images' labels.
+const LABEL_COLUMN = "label";
+// Labels shown in the empty outline, as examples.
+const EXAMPLE_LABELS = 2;
 
 const props = defineProps<{
     serviceId: string;
@@ -80,10 +91,11 @@ const props = defineProps<{
 
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 const router = useRouter();
-const laterFeatures = useLaterFeatures();
 const { filters } = useService();
 const {
     images,
+    imageFields,
+    fieldValues,
     sections,
     sectionFields,
     sectionFieldValues,
@@ -98,9 +110,18 @@ const {
     indent,
     outdent,
     remove,
+    createFrom,
+    canUndo,
+    undo,
+    forgetUndo,
     change,
     rangeChanges,
-} = useSectionEditing(toRef(props, "serviceId"), sections, images);
+} = useSectionEditing(
+    toRef(props, "serviceId"),
+    sections,
+    images,
+    sectionFieldValues,
+);
 const {
     isSaving: isSavingField,
     setValue: setFieldText,
@@ -118,6 +139,7 @@ const openId = ref<string | null>(null);
 const collapsedIds = ref(new Set<string>());
 const editorError = ref("");
 const deleteDialogVisible = ref(false);
+const fieldsDialogVisible = ref(false);
 
 const band = computed(() => sizeBand(images.value.length));
 const canAdd = computed((): boolean => band.value !== "one");
@@ -203,15 +225,83 @@ const countLabel = computed((): string => {
         : top;
 });
 
-const emptyText = computed((): string =>
-    band.value === "one"
-        ? $gettext(
-              "Sections group two or more images, so a single image can’t have them. Add more images (other views, the back, details) and you can group them here.",
-          )
-        : $gettext(
-              "Use sections when the images fall into parts, for example front, back and detail, or one group per locality. Viewers then show them as a table of contents.",
-          ),
+// The images' labels, in the language shown.
+const imageLabels = computed((): string[] =>
+    images.value.map((image) => textIn(image.label, current)),
 );
+
+// One section per run of images whose labels start the same way.
+const labelGroups = computed(() =>
+    labelRuns(
+        imageLabels.value,
+        images.value.map((image) => image.file_name),
+    ),
+);
+
+// Offered for services of 13 images or more, when the labels fall into
+// runs: at least two, and not one per image.
+const canCreateFromLabels = computed(
+    (): boolean =>
+        (band.value === "some" || band.value === "many") &&
+        labelGroups.value.length >= 2 &&
+        labelGroups.value.length < images.value.length,
+);
+
+const labelsTitle = computed((): string =>
+    interpolate(
+        $ngettext(
+            "Makes one section per run of images whose labels start the same way (%{count} section)",
+            "Makes one section per run of images whose labels start the same way (%{count} sections)",
+            labelGroups.value.length,
+        ),
+        { count: labelGroups.value.length },
+    ),
+);
+
+const groupingColumns = computed((): GroupingColumn[] => [
+    {
+        id: LABEL_COLUMN,
+        label: $gettext("Label, up to the first comma"),
+        values: imageLabels.value.map((label) => labelHead(label)),
+    },
+    ...imageFields.value.map((field) => ({
+        id: field.id,
+        label: fieldName(field.label),
+        values: images.value.map((image) => {
+            const value = fieldValues.value.get(image.id)?.get(field.id);
+            return value ? textIn(value, current) : "";
+        }),
+    })),
+]);
+
+const emptyText = computed((): string => {
+    if (band.value === "one") {
+        return $gettext(
+            "Sections group two or more images, so a single image can’t have them. Add more images (other views, the back, details) and you can group them here.",
+        );
+    }
+    if (canCreateFromLabels.value) {
+        return interpolate(
+            $gettext(
+                "Your labels start with %{examples}… Create from labels would make %{count} sections from them, which you can then rename or merge.",
+            ),
+            {
+                examples: labelGroups.value
+                    .slice(0, EXAMPLE_LABELS)
+                    .map((group) =>
+                        interpolate($gettext("“%{label}”"), {
+                            label: group.label,
+                        }),
+                    )
+                    .join(NAME_JOINER),
+                count: labelGroups.value.length,
+            },
+        );
+    }
+    return $gettext(
+        "Use sections when the images fall into parts, for example front, back and detail, or one group per locality. Viewers then show them as a table of contents.",
+    );
+});
 
 const outsideCount = computed((): number =>
     imagesOutsideSections(sections.value, images.value.length),
@@ -426,6 +516,63 @@ function startChild(section: Section, position: number): void {
     );
 }
 
+async function replaceWith(
+    planned: PlannedSection[],
+    doneMessage: string,
+): Promise<void> {
+    if (await createFrom(planned, doneMessage)) {
+        openId.value = null;
+        collapsedIds.value = new Set();
+    }
+}
+
+function createFromLabels(): void {
+    const groups = labelGroups.value;
+    void replaceWith(
+        groups.map((group, index) => ({
+            key: String(index),
+            parent: null,
+            ...group,
+        })),
+        interpolate(
+            $ngettext(
+                "Created %{count} section from labels.",
+                "Created %{count} sections from labels.",
+                groups.length,
+            ),
+            { count: groups.length },
+        ),
+    );
+}
+
+function createFromFields(planned: PlannedSection[]): void {
+    void replaceWith(
+        planned,
+        interpolate(
+            $ngettext(
+                "Created %{count} section from fields.",
+                "Created %{count} sections from fields.",
+                planned.length,
+            ),
+            { count: planned.length },
+        ),
+    );
+}
+
+function changeFieldValue(
+    sectionId: string,
+    fieldId: string,
+    value: string,
+): void {
+    forgetUndo();
+    void setFieldText(sectionId, fieldId, value);
+}
+
+function addField(sectionId: string, label: string, value: string): void {
+    forgetUndo();
+    void addFieldValue(sectionId, label, value);
+}
+
 function indentSelected(): void {
     void indent(selected.value as Section);
 }
@@ -513,22 +660,22 @@ function addImages(): void {
                     </span>
                 </h2>
                 <template v-if="canAdd">
-                    <LaterFeature :message="laterFeatures.sectionsFromFields">
-                        <Button
-                            size="small"
-                            variant="outlined"
-                            :label="$gettext('Create from labels')"
-                            :disabled="true"
-                        />
-                    </LaterFeature>
-                    <LaterFeature :message="laterFeatures.sectionsFromFields">
-                        <Button
-                            size="small"
-                            variant="outlined"
-                            :label="$gettext('Create from fields…')"
-                            :disabled="true"
-                        />
-                    </LaterFeature>
+                    <Button
+                        v-if="canCreateFromLabels"
+                        size="small"
+                        variant="outlined"
+                        :label="$gettext('Create from labels')"
+                        :title="labelsTitle"
+                        :disabled="isSaving"
+                        @click="createFromLabels"
+                    />
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        :label="$gettext('Create from fields…')"
+                        :disabled="isSaving"
+                        @click="fieldsDialogVisible = true"
+                    />
                     <Button
                         size="small"
                         :label="$gettext('+ Add section')"
@@ -551,6 +698,22 @@ function addImages(): void {
                 <strong>{{ $gettext("No sections yet") }}</strong>
                 <span class="muted">{{ emptyText }}</span>
                 <div class="empty-actions">
+                    <Button
+                        v-if="canCreateFromLabels"
+                        :label="
+                            interpolate(
+                                $ngettext(
+                                    'Create %{count} section from labels',
+                                    'Create %{count} sections from labels',
+                                    labelGroups.length,
+                                ),
+                                { count: labelGroups.length },
+                            )
+                        "
+                        :title="labelsTitle"
+                        :disabled="isSaving"
+                        @click="createFromLabels"
+                    />
                     <Button
                         v-if="canAdd"
                         variant="outlined"
@@ -609,7 +772,16 @@ function addImages(): void {
                 class="done-message"
                 role="status"
             >
-                {{ doneMessage }}
+                <span>{{ doneMessage }}</span>
+                <button
+                    v-if="canUndo"
+                    class="undo"
+                    type="button"
+                    :disabled="isSaving"
+                    @click="undo"
+                >
+                    {{ $gettext("Undo") }}
+                </button>
             </div>
             <span
                 v-if="isDeep"
@@ -689,14 +861,14 @@ function addImages(): void {
                                 :suggestions="fieldSuggestions"
                                 :is-saving="isSavingField"
                                 @value-changed="
-                                    setFieldText(
+                                    changeFieldValue(
                                         row.section.id,
                                         $event.fieldId,
                                         $event.value,
                                     )
                                 "
                                 @field-added="
-                                    addFieldValue(
+                                    addField(
                                         row.section.id,
                                         $event.label,
                                         $event.value,
@@ -715,6 +887,13 @@ function addImages(): void {
             :inside-count="toDelete.insideCount"
             :parent-label="toDelete.parentLabel"
             @confirmed="removeSelected($event.children)"
+        />
+        <CreateFromFieldsDialog
+            v-model:visible="fieldsDialogVisible"
+            :columns="groupingColumns"
+            :image-count="images.length"
+            :section-count="sections.length"
+            @created="createFromFields($event.planned)"
         />
     </div>
 </template>
@@ -818,11 +997,29 @@ function addImages(): void {
 }
 
 .sections-tab .done-message {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
     padding: 0.6rem 1.2rem;
     border-radius: 0.4rem;
     background: var(--iiif-live-background);
     color: var(--iiif-live-color);
     font-size: 1.3rem;
+}
+
+.sections-tab .done-message span {
+    flex: 1;
+}
+
+.sections-tab .undo {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
 }
 
 .sections-tab .section-list {

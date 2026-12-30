@@ -115,6 +115,110 @@ class SectionAPITests(SectionTreeTestCase, APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertTrue(Section.objects.filter(pk=self.index.pk).exists())
 
+    def test_replace_the_tree(self):
+        response = self.client.put(
+            self.sections_url(),
+            {
+                "sections": [
+                    {
+                        "key": "part-1",
+                        "parent": None,
+                        "label": {"en": ["Part 1"]},
+                        "first_image": str(self.images[0].pk),
+                        "last_image": str(self.images[5].pk),
+                    },
+                    {
+                        "key": "letters",
+                        "parent": "part-1",
+                        "label": {"en": ["Letters"]},
+                        "first_image": str(self.images[0].pk),
+                        "last_image": str(self.images[2].pk),
+                    },
+                ]
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            [
+                (s["label"]["en"][0], s["first_position"], s["last_position"])
+                for s in response.json()
+            ],
+            [("Part 1", 1, 6), ("Letters", 1, 3)],
+        )
+        self.assertEqual(self.tree(), {"Part 1": None, "Letters": "Part 1"})
+
+    def test_replace_keeps_extra_properties_to_show_them(self):
+        extra = {"seeAlso": [{"id": "https://example.org/a", "type": "Dataset"}]}
+        self.client.put(
+            self.sections_url(),
+            {
+                "sections": [
+                    {
+                        "key": "part-1",
+                        "parent": None,
+                        "label": {"en": ["Part 1"]},
+                        "first_image": str(self.images[0].pk),
+                        "last_image": str(self.images[1].pk),
+                        "extra_properties": extra,
+                    }
+                ]
+            },
+            format="json",
+        )
+
+        response = self.client.get(self.sections_url())
+
+        self.assertEqual(response.json()[0]["extra_properties"], extra)
+
+    def test_replace_names_the_section_at_fault(self):
+        response = self.client.put(
+            self.sections_url(),
+            {
+                "sections": [
+                    {
+                        "key": "a",
+                        "first_image": str(self.images[0].pk),
+                        "last_image": str(self.images[1].pk),
+                    },
+                    {
+                        "key": "b",
+                        "parent": "a",
+                        "first_image": str(self.images[0].pk),
+                        "last_image": str(self.images[5].pk),
+                    },
+                ]
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("sections[1]", response.json())
+        self.assertEqual(len(self.tree()), 5)
+
+    def test_replace_reports_a_problem_with_the_whole_tree(self):
+        section = {
+            "key": "a",
+            "id": str(self.index.pk),
+            "first_image": str(self.images[0].pk),
+            "last_image": str(self.images[1].pk),
+        }
+        response = self.client.put(
+            self.sections_url(),
+            {"sections": [section, {**section, "key": "b"}]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("sections", response.json())
+
+    def test_replace_needs_a_well_formed_tree(self):
+        response = self.client.put(
+            self.sections_url(), {"sections": [{"key": "a"}]}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+
 
 class FieldAPITests(APITestCase):
     def setUp(self):
