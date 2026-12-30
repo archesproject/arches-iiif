@@ -28,6 +28,7 @@ import {
 } from "@/arches_iiif/api.ts";
 import {
     makeImage,
+    makeImageServer,
     makeImages,
     makeSection,
     makeService,
@@ -64,23 +65,18 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
 const DETAILS_PATH = "/plugins/arches-iiif/services/service-1/details";
 const CC_BY_SA = "http://creativecommons.org/licenses/by-sa/4.0/";
 
-const LOCAL: ImageServer = {
+const LOCAL: ImageServer = makeImageServer({
     id: "local",
     name: "Cantaloupe",
-    kind: "local",
-    base_url: "http://localhost:8182/iiif/3/",
-    api_version: "3",
     is_default: true,
-};
+});
 
-const PARTNER: ImageServer = {
+const PARTNER: ImageServer = makeImageServer({
     id: "partner",
     name: "Partner museum",
     kind: "partner",
     base_url: "https://images.partner.example/iiif/",
-    api_version: "3",
-    is_default: false,
-};
+});
 
 const Host = defineComponent({
     setup() {

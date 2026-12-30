@@ -1,0 +1,49 @@
+# Image servers
+
+An image server delivers a service's images through the IIIF Image API: the zoomable tiles viewers ask for. Arches doesn't serve images itself; it stores which servers exist (`ImageServer`) and which server each image comes from.
+
+There are two kinds:
+
+- **Local** servers are run for this Arches, such as Cantaloupe. Uploads go to one that has an **upload directory** ([Uploading images](uploads.md)); the **default** server takes them when none is chosen.
+- **Partner** servers are another organization's. Arches only reads from them: it never uploads, changes or deletes their images. Services can still use their images. A partner server can't have an upload directory or be the default.
+
+## Addresses
+
+- `base_url` is the address viewers and manifests use. It becomes part of each image's service ID, which core's annotations refer to, so changing it doesn't change existing images.
+- `internal_url` is where Arches reaches the server, when that differs: a Cantaloupe at `http://localhost:8182/iiif/3/` that browsers reach through core's proxy at `https://arches.example.org/iiifserver/iiif/3/`. Tests use it; nothing else does.
+
+## Who can manage them
+
+Anyone who can use the IIIF images plugin can see the servers and test them. Adding, changing and removing one need Django's `arches_iiif.add_imageserver`, `change_imageserver` and `delete_imageserver` permissions. Superusers have them, and a site can give them to a group in Django's admin, which works the same under either of Arches' permission frameworks. `GET image-servers/setup` says which the user has, so the page can show or disable its controls.
+
+A server that a service, or any image, uses can't be removed (`409`): those images would lose their server.
+
+## Testing a server
+
+`arches_iiif/server_checks.py` tests a server, before adding it (`POST image-servers/check`, nothing saved) or once saved (`POST image-servers/<id>/test`, which keeps the result as `last_check` and `last_checked_at`, and so the server's `status`).
+
+The IIIF Image API has no request for a whole server, only for one image's `info.json`, so a test asks for an image:
+
+1. When checking a new server, the address given may be one of its images (or that image's `info.json`), as people often copy one from a viewer. If it answers as an image, the server's base URL is the folder above it.
+2. A saved server is tested with one of its images, if it has any, reached through `internal_url` when set.
+3. Otherwise the test can only ask the base URL whether the server answers.
+
+| Code | Level | Meaning |
+| --- | --- | --- |
+| `reachable` / `unreachable` | passed / problem | It answered (with how many ms), or not: timed out after 10 s, no answer, or a 5xx status. A server that doesn't answer can't be added |
+| `image_api` / `image_api_unknown` | passed / warning | The Image API version and compliance level the image's `info.json` declares; unknown when there was no image to ask for |
+| `login_needed` / `no_login` | warning / passed | The image asked for a login (401 or 403), or its `info.json` lists an authorization service |
+| `cors_allowed` / `cors_blocked` | passed / warning | Partners only: whether the server lets browsers on this site load its images. Without it viewers fail; routing them through Arches comes later |
+| `folder_writable` / `folder_missing` / `folder_not_writable` | passed / warning | Local servers with an upload directory: whether Arches can write there |
+
+A server's `status` is `online` or `offline` from its last test, or `unknown` before the first.
+
+## The server in Arches' settings
+
+Core's settings already name a Cantaloupe server: `CANTALOUPE_HTTP_ENDPOINT` (default `http://localhost:8182/`), which core serves to browsers under `/iiifserver/`, and `CANTALOUPE_DIR`, its folder. `GET image-servers/setup` suggests it, with Image API 3, until a server at either address is added. The setting has a default, so the server may not exist; the first-run screen tests it before adding it.
+
+The first local server added becomes the default.
+
+## Not yet
+
+The Image servers page (6b) and first-run setup (6c) use this API. Daily reachability checks, partner logins and routing a partner's images through Arches when it doesn't allow CORS come later ([PLAN.md](PLAN.md)).

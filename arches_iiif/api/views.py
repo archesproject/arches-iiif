@@ -1,28 +1,32 @@
+from django.conf import settings
 from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Cast, Coalesce
 from django.db.models import TextField
 from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views import View
 from django.utils.translation import gettext_lazy as _
 from rest_framework import generics, status
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import BasePermission, DjangoModelPermissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from arches.app.models.models import Plugin
 
-from arches_iiif import checks, ordering, publishing, uploads
+from arches_iiif import checks, ordering, publishing, server_checks, uploads
 from arches_iiif.api.serializers import (
     FieldDefinitionSerializer,
     FieldValueSerializer,
+    ImageServerDetailSerializer,
     ImageServerSerializer,
     ImageUploadSerializer,
     PublishedVersionDetailSerializer,
+    ServerCheckSerializer,
     PublishedVersionSerializer,
     PublishSerializer,
     ReorderSerializer,
@@ -72,10 +76,153 @@ class ImageServicesAPIView:
     permission_classes = [CanUseImageServices]
 
 
-class ImageServerListView(ImageServicesAPIView, generics.ListAPIView):
-    queryset = ImageServer.objects.order_by("-is_default", "name")
+class ManagesImageServers(DjangoModelPermissions):
+    """Reading needs only the plugin; adding, changing and removing a server
+    need Django's add, change and delete permissions on image servers.
+    Superusers have them; a site can grant them to a group."""
+
+
+def site_origin(request):
+    return request.build_absolute_uri("/").rstrip("/")
+
+
+class ImageServerListView(ImageServicesAPIView, generics.ListCreateAPIView):
+    """Image servers, the default first. Adding one needs the add permission.
+
+    The first local server added becomes the default for uploads.
+    """
+
+    permission_classes = [CanUseImageServices, ManagesImageServers]
+    queryset = ImageServer.objects.order_by("-is_default", "kind", "name")
     serializer_class = ImageServerSerializer
     pagination_class = None
+
+    def perform_create(self, serializer):
+        is_first_local = (
+            serializer.validated_data["kind"] == ImageServer.Kind.LOCAL
+            and not ImageServer.objects.filter(is_default=True).exists()
+        )
+        serializer.save(**({"is_default": True} if is_first_local else {}))
+
+
+class ImageServerDetailView(
+    ImageServicesAPIView, generics.RetrieveUpdateDestroyAPIView
+):
+    """One server, with the services that use it.
+
+    A server that services or images use can't be removed: their images would
+    lose their server.
+    """
+
+    permission_classes = [CanUseImageServices, ManagesImageServers]
+    queryset = ImageServer.objects.all()
+    serializer_class = ImageServerDetailSerializer
+    http_method_names = ["get", "patch", "delete"]
+
+    def perform_destroy(self, server):
+        if server.services_using().exists():
+            raise Conflict(_("Move its services to another server before removing it."))
+        server.delete()
+
+
+class ImageServerTestView(ImageServicesAPIView, APIView):
+    """Test a saved server's connection, and keep the result."""
+
+    def post(self, request, pk):
+        server = get_object_or_404(ImageServer, pk=pk)
+        sample = server.images.order_by("created_at").first()
+        result = server_checks.check_server(
+            server.kind,
+            server.base_url,
+            internal_url=server.internal_url,
+            upload_directory=server.upload_directory,
+            sample_image=sample.image_service_url if sample else "",
+            origin=site_origin(request),
+        )
+        server.last_check = result["checks"]
+        server.last_checked_at = timezone.now()
+        server.save(update_fields=["last_check", "last_checked_at", "updated_at"])
+        return Response(ImageServerDetailSerializer(server).data)
+
+
+class CanAddImageServers(BasePermission):
+    def has_permission(self, request, view):
+        return request.user.has_perm("arches_iiif.add_imageserver")
+
+
+class ServerCheckView(ImageServicesAPIView, APIView):
+    """Test a server before adding it. Nothing is saved.
+
+    Its url may be the server's base URL or one of its images; the answer
+    gives the base URL either way.
+    """
+
+    permission_classes = [CanUseImageServices, CanAddImageServers]
+
+    def post(self, request):
+        serializer = ServerCheckSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        result = server_checks.check_server(
+            data["kind"],
+            data["url"],
+            internal_url=data["internal_url"],
+            upload_directory=data["upload_directory"],
+            origin=site_origin(request),
+        )
+        result["can_add"] = server_checks.can_be_added(result)
+        return Response(result)
+
+
+class ImageServerSetupView(ImageServicesAPIView, APIView):
+    """What the user may do with servers, and a server found in settings.
+
+    Core's settings name a Cantaloupe server (CANTALOUPE_HTTP_ENDPOINT, served
+    to browsers through core's /iiifserver/ proxy) and its folder
+    (CANTALOUPE_DIR). It is suggested until a server at either address is
+    added. The setting has a default, so the server may not exist: adding it
+    tests it first.
+    """
+
+    def get(self, request):
+        user = request.user
+        return Response(
+            {
+                "can_add": user.has_perm("arches_iiif.add_imageserver"),
+                "can_change": user.has_perm("arches_iiif.change_imageserver"),
+                "can_delete": user.has_perm("arches_iiif.delete_imageserver"),
+                "suggested": suggested_server(request),
+            }
+        )
+
+
+def suggested_server(request):
+    endpoint = getattr(settings, "CANTALOUPE_HTTP_ENDPOINT", None)
+    if not endpoint:
+        return None
+    internal_root = endpoint.rstrip("/") + "/"
+    public_root = request.build_absolute_uri(CORE_PROXY_PATH)
+    taken = ImageServer.objects.filter(
+        Q(base_url__startswith=public_root)
+        | Q(base_url__startswith=internal_root)
+        | Q(internal_url__startswith=internal_root)
+    )
+    if taken.exists():
+        return None
+    return {
+        "name": str(_("Local Cantaloupe")),
+        "kind": ImageServer.Kind.LOCAL,
+        "base_url": public_root + SUGGESTED_API_PATH,
+        "internal_url": internal_root + SUGGESTED_API_PATH,
+        "upload_directory": getattr(settings, "CANTALOUPE_DIR", "") or "",
+        "api_version": ImageServer.ApiVersion.V3,
+    }
+
+
+# Core serves CANTALOUPE_HTTP_ENDPOINT to browsers under this path
+# (arches/urls.py, IIIFServerProxyView). Cantaloupe offers Image API 3 here.
+CORE_PROXY_PATH = "/iiifserver/"
+SUGGESTED_API_PATH = "iiif/3/"
 
 
 # The library's order. Previous and next service follow it too.

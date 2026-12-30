@@ -10,6 +10,9 @@ import type {
     FieldValueFilter,
     FieldValueTarget,
     ImageServer,
+    ImageServerChanges,
+    ImageServerDetail,
+    ImageServerSetup,
     ImageUpload,
     IndentResult,
     LanguageMap,
@@ -21,6 +24,8 @@ import type {
     PublishCheck,
     PublishedVersion,
     PublishedVersionDetail,
+    ServerCheckInput,
+    ServerCheckResult,
     Service,
     ServiceChanges,
     ServiceImage,
@@ -33,6 +38,10 @@ import type {
 
 const URL_NAMES = {
     imageServers: "arches_iiif:api_image_servers",
+    imageServer: "arches_iiif:api_image_server",
+    imageServerTest: "arches_iiif:api_image_server_test",
+    imageServerCheck: "arches_iiif:api_image_server_check",
+    imageServerSetup: "arches_iiif:api_image_server_setup",
     services: "arches_iiif:api_services",
     service: "arches_iiif:api_service",
     serviceNeighbours: "arches_iiif:api_service_neighbours",
@@ -162,6 +171,61 @@ async function request<Result>(
 
 export function fetchImageServers(): Promise<ImageServer[]> {
     return request(generateArchesURL(URL_NAMES.imageServers));
+}
+
+// One server, with the services that use it.
+export function fetchImageServer(serverId: string): Promise<ImageServerDetail> {
+    return request(generateArchesURL(URL_NAMES.imageServer, { pk: serverId }));
+}
+
+// Needs the add permission. The first local server becomes the default.
+export function createImageServer(
+    changes: ImageServerChanges,
+): Promise<ImageServer> {
+    return request(generateArchesURL(URL_NAMES.imageServers), "POST", changes);
+}
+
+export function updateImageServer(
+    serverId: string,
+    changes: ImageServerChanges,
+): Promise<ImageServerDetail> {
+    return request(
+        generateArchesURL(URL_NAMES.imageServer, { pk: serverId }),
+        "PATCH",
+        changes,
+    );
+}
+
+// Refused (409) while services use it.
+export function deleteImageServer(serverId: string): Promise<void> {
+    return request(
+        generateArchesURL(URL_NAMES.imageServer, { pk: serverId }),
+        "DELETE",
+    );
+}
+
+// Tests a saved server's connection; the server comes back with the result.
+export function testImageServer(serverId: string): Promise<ImageServerDetail> {
+    return request(
+        generateArchesURL(URL_NAMES.imageServerTest, { pk: serverId }),
+        "POST",
+    );
+}
+
+// Tests a server before adding it. Nothing is saved.
+export function checkImageServer(
+    input: ServerCheckInput,
+): Promise<ServerCheckResult> {
+    return request(
+        generateArchesURL(URL_NAMES.imageServerCheck),
+        "POST",
+        input,
+    );
+}
+
+// What the user may do with servers, and a server found in settings.
+export function fetchImageServerSetup(): Promise<ImageServerSetup> {
+    return request(generateArchesURL(URL_NAMES.imageServerSetup));
 }
 
 export function fetchServices(

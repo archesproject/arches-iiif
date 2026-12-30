@@ -82,7 +82,17 @@ class ImageServer(TimestampedModel):
     name = models.TextField()
     kind = models.CharField(max_length=16, choices=Kind.choices)
     base_url = models.URLField(
-        help_text=_("Image API base URL, for example http://localhost:8182/iiif/3/")
+        help_text=_(
+            "Image API base URL that viewers and manifests use, for example "
+            "https://arches.example.org/iiifserver/iiif/3/"
+        )
+    )
+    internal_url = models.URLField(
+        blank=True,
+        help_text=_(
+            "How Arches reaches the server, if not at its base URL, for "
+            "example http://localhost:8182/iiif/3/. Used to test it."
+        ),
     )
     api_version = models.CharField(
         max_length=1, choices=ApiVersion.choices, default=ApiVersion.V3
@@ -94,6 +104,18 @@ class ImageServer(TimestampedModel):
     is_default = models.BooleanField(
         default=False, help_text=_("Used for new uploads when none is chosen.")
     )
+    owner = models.TextField(
+        blank=True, help_text=_("Partner servers: the organization that runs it.")
+    )
+    contact = models.TextField(
+        blank=True, help_text=_("Partner servers: who to ask about changes.")
+    )
+    last_check = models.JSONField(
+        null=True,
+        blank=True,
+        help_text=_("The last connection test's checks (see server_checks.py)."),
+    )
+    last_checked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -110,6 +132,25 @@ class ImageServer(TimestampedModel):
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        super().clean()
+        if self.kind == self.Kind.PARTNER:
+            errors = {}
+            if self.upload_directory:
+                errors["upload_directory"] = _(
+                    "Arches doesn't upload to a partner's server."
+                )
+            if self.is_default:
+                errors["is_default"] = _("New uploads can't go to a partner's server.")
+            if errors:
+                raise ValidationError(errors)
+
+    def services_using(self):
+        """Services set to this server, or with images on it."""
+        return Service.objects.filter(
+            Q(image_server=self) | Q(images__image_server=self)
+        ).distinct()
 
 
 class Service(DescribedModel):
