@@ -9,6 +9,7 @@ import DeleteSectionDialog from "@/arches_iiif/ServicePage/SectionsTab/component
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
+    createField,
     createSection,
     deleteSection,
     fetchFieldValues,
@@ -17,9 +18,11 @@ import {
     fetchServiceImages,
     indentSection,
     outdentSection,
+    setFieldValue,
     updateSection,
 } from "@/arches_iiif/api.ts";
 import {
+    makeImage,
     makeImages,
     makeSection,
     makeService,
@@ -29,7 +32,13 @@ import {
 
 import type { DOMWrapper, VueWrapper } from "@vue/test-utils";
 
-import type { Section, Service, ServiceImage } from "@/arches_iiif/types.ts";
+import type {
+    FieldDefinition,
+    FieldValue,
+    Section,
+    Service,
+    ServiceImage,
+} from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
@@ -42,6 +51,8 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     deleteSection: vi.fn(),
     indentSection: vi.fn(),
     outdentSection: vi.fn(),
+    createField: vi.fn(),
+    setFieldValue: vi.fn(),
 }));
 
 const SECTIONS_PATH = "/plugins/arches-iiif/services/service-1/sections";
@@ -57,6 +68,32 @@ const INDEX = makeSection("index", 71, 80, {
     parent: "vol-2",
     label: { en: ["Index"] },
 });
+
+function makeSectionField(id: string, label: string): FieldDefinition {
+    return {
+        id,
+        level: "section",
+        label: { en: [label] },
+        position: 1,
+        filled_count: 1,
+        created_at: "",
+        updated_at: "",
+    };
+}
+
+function makeSectionValue(
+    definition: string,
+    section: string,
+    text: string,
+): FieldValue {
+    return {
+        id: `${definition}-${section}`,
+        definition,
+        image: null,
+        section,
+        value: { en: [text] },
+    };
+}
 
 const Host = defineComponent({
     setup() {
@@ -257,9 +294,7 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".outside strong").text()).toBe(
                 "40 images are not in any section",
             );
-            expect(
-                wrapper.find(".outside button").attributes("disabled"),
-            ).toBeDefined();
+            expect(wrapper.find(".outside button").text()).toBe("Show them");
         });
 
         it("notes an outline four levels deep", async () => {
@@ -737,5 +772,374 @@ describe("SectionsTab", () => {
             expect(hostFilters.sectionId).toBe("vol-2");
             expect(hostFilters.search).toBe("");
         });
+    });
+
+    describe("an open section's images", () => {
+        function tileTexts(wrapper: VueWrapper): string[] {
+            return wrapper.findAll(".image-tile").map((tile) => {
+                const stripe = tile.find(".stripe").classes();
+                return [
+                    tile.find(".number").text(),
+                    tile.classes("outside") ? "o" : "",
+                    stripe.includes("in-child") ? "c" : "",
+                    tile.find(".edge").exists()
+                        ? `[${tile.find(".edge").text()}]`
+                        : "",
+                ].join("");
+            });
+        }
+
+        function tile(wrapper: VueWrapper, position: number) {
+            return wrapper
+                .findAll(".image-tile")
+                .find(
+                    (each) => each.find(".number").text() === String(position),
+                )!;
+        }
+
+        function moveButton(wrapper: VueWrapper, name: string) {
+            return wrapper
+                .findAll<HTMLButtonElement>(".edge-moves button")
+                .find((button) => button.text().startsWith(name))!;
+        }
+
+        it("shows the section with four images either side", async () => {
+            const { wrapper } = await mountTab(makeImages(20), [
+                makeSection("part", 6, 12, { label: { en: ["Part"] } }),
+                makeSection("inner", 8, 9, {
+                    parent: "part",
+                    label: { en: ["Inner"] },
+                }),
+            ]);
+            await open(wrapper, "Part");
+
+            expect(tileTexts(wrapper)).toEqual([
+                "2o",
+                "3o",
+                "4o",
+                "5o",
+                "6[Starts]",
+                "7",
+                "8c",
+                "9c",
+                "10",
+                "11",
+                "12[Ends]",
+                "13o",
+                "14o",
+                "15o",
+                "16o",
+            ]);
+            expect(wrapper.find(".section-images .note").text()).toBe(
+                "Images 2–16: the section, plus 4 on each side so you can move its edges.",
+            );
+            expect(wrapper.find(".children-legend").text()).toBe(
+                "Inner (inside)",
+            );
+            expect(tile(wrapper, 2).attributes("title")).toBe("#2 Page 2");
+        });
+
+        it("stops at the first and last image", async () => {
+            const images = makeImages(5);
+            images[1] = makeImage(2, { label: {} });
+            images[2] = makeImage(3, { label: {}, file_name: "" });
+            const { wrapper } = await mountTab(images, [
+                makeSection("all", 1, 5, { label: { en: ["All"] } }),
+            ]);
+            await open(wrapper, "All");
+
+            expect(tile(wrapper, 2).attributes("title")).toBe("#2 page-2.jpg");
+            expect(tile(wrapper, 3).attributes("title")).toBe(
+                "#3 Untitled image",
+            );
+
+            expect(tileTexts(wrapper)).toEqual([
+                "1[Starts]",
+                "2",
+                "3",
+                "4",
+                "5[Ends]",
+            ]);
+            expect(wrapper.find(".children-legend").exists()).toBe(false);
+        });
+
+        it("moves the start or end to a picked image", async () => {
+            const part = makeSection("part", 6, 12, {
+                label: { en: ["Part"] },
+            });
+            const { wrapper } = await mountTab(makeImages(20), [part]);
+            vi.mocked(updateSection).mockResolvedValue(part);
+            await open(wrapper, "Part");
+
+            await tile(wrapper, 4).trigger("click");
+            expect(wrapper.find(".edge-moves .picked-name").text()).toBe(
+                "#4 Page 4",
+            );
+            expect(tile(wrapper, 4).attributes("aria-pressed")).toBe("true");
+            expect(moveButton(wrapper, "End it here").element.disabled).toBe(
+                true,
+            );
+            expect(
+                moveButton(wrapper, "Start a smaller").element.disabled,
+            ).toBe(true);
+            await moveButton(wrapper, "Start “Part” here").trigger("click");
+            await flushPromises();
+
+            expect(updateSection).toHaveBeenLastCalledWith(
+                "service-1",
+                "part",
+                {
+                    first_image: "image-4",
+                    last_image: "image-12",
+                },
+            );
+            expect(wrapper.find(".edge-moves").exists()).toBe(false);
+
+            await tile(wrapper, 14).trigger("click");
+            expect(
+                moveButton(wrapper, "Start “Part” here").element.disabled,
+            ).toBe(true);
+            await moveButton(wrapper, "End it here").trigger("click");
+            await flushPromises();
+
+            expect(updateSection).toHaveBeenLastCalledWith(
+                "service-1",
+                "part",
+                {
+                    first_image: "image-6",
+                    last_image: "image-14",
+                },
+            );
+        });
+
+        it("doesn't move an edge onto itself, and unpicks on a second click", async () => {
+            const { wrapper } = await mountTab(makeImages(20), [
+                makeSection("part", 6, 12, { label: { en: ["Part"] } }),
+            ]);
+            await open(wrapper, "Part");
+
+            await tile(wrapper, 6).trigger("click");
+            expect(
+                moveButton(wrapper, "Start “Part” here").element.disabled,
+            ).toBe(true);
+            await tile(wrapper, 12).trigger("click");
+            expect(moveButton(wrapper, "End it here").element.disabled).toBe(
+                true,
+            );
+            await tile(wrapper, 12).trigger("click");
+
+            expect(wrapper.find(".edge-moves").exists()).toBe(false);
+        });
+
+        it("starts a smaller section at a picked image", async () => {
+            const part = makeSection("part", 6, 12, {
+                label: { en: ["Part"] },
+            });
+            const { wrapper } = await mountTab(makeImages(20), [part]);
+            const added = makeSection("new", 11, 12, {
+                parent: "part",
+                label: { en: ["New section"] },
+            });
+            vi.mocked(createSection).mockResolvedValue(added);
+            fetchSectionsMock.mockResolvedValue([part, added]);
+            await open(wrapper, "Part");
+
+            await tile(wrapper, 11).trigger("click");
+            await moveButton(wrapper, "Start a smaller").trigger("click");
+            await flushPromises();
+
+            expect(createSection).toHaveBeenCalledWith("service-1", {
+                first_image: "image-11",
+                last_image: "image-12",
+                parent: "part",
+                label: { en: ["New section"] },
+            });
+            expect(wrapper.find(".done-message").text()).toBe(
+                "Added a smaller section inside “Part”, from image 11.",
+            );
+            expect(wrapper.find(".section-row.is-open .name").text()).toBe(
+                "New section",
+            );
+        });
+    });
+
+    describe("an open section's Other fields", () => {
+        const DATES = makeSectionField("dates", "Dates");
+        const CLERK = makeSectionField("clerk", "Clerk");
+
+        async function mountWithFields(values: FieldValue[]) {
+            vi.mocked(fetchFields).mockResolvedValue([DATES, CLERK]);
+            vi.mocked(fetchFieldValues).mockResolvedValue(pageOf(values));
+            const mounted = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+            await open(mounted.wrapper, "Vol. 1");
+            return mounted;
+        }
+
+        function fieldRows(wrapper: VueWrapper): string[] {
+            return wrapper
+                .findAll(".section-fields .field-row:not(.new-field)")
+                .map(
+                    (row) =>
+                        `${row.find("label").text()}: ${(row.find("input").element as HTMLInputElement).value}`,
+                );
+        }
+
+        it("lists the fields this section has a value for", async () => {
+            const { wrapper } = await mountWithFields([
+                makeSectionValue("dates", "vol-1", "1921–1930"),
+                makeSectionValue("clerk", "vol-2", "A. Smith"),
+            ]);
+
+            expect(fieldRows(wrapper)).toEqual(["Dates: 1921–1930"]);
+            expect(wrapper.find(".section-fields .none").exists()).toBe(false);
+        });
+
+        it("says when there are none", async () => {
+            const { wrapper } = await mountWithFields([]);
+
+            expect(wrapper.find(".section-fields .none").text()).toContain(
+                "None.",
+            );
+        });
+
+        it("changes and removes a value", async () => {
+            const { wrapper } = await mountWithFields([
+                makeSectionValue("dates", "vol-1", "1921–1930"),
+            ]);
+            vi.mocked(setFieldValue).mockResolvedValue(undefined);
+            const input = wrapper.find(".section-fields .field-row input");
+
+            await input.setValue("1921–1931");
+            await input.trigger("change");
+            await flushPromises();
+
+            expect(setFieldValue).toHaveBeenLastCalledWith(
+                "service-1",
+                "dates",
+                { en: ["1921–1931"] },
+                { section: "vol-1" },
+            );
+            expect(fieldRows(wrapper)).toEqual(["Dates: 1921–1931"]);
+
+            await wrapper
+                .find(".section-fields .remove-field")
+                .trigger("click");
+            await flushPromises();
+
+            expect(setFieldValue).toHaveBeenLastCalledWith(
+                "service-1",
+                "dates",
+                {},
+                { section: "vol-1" },
+            );
+            expect(fieldRows(wrapper)).toEqual([]);
+        });
+
+        it("adds a value to a field the service has, by name", async () => {
+            const { wrapper } = await mountWithFields([]);
+            vi.mocked(setFieldValue).mockResolvedValue(undefined);
+
+            await wrapper.find(".section-fields .add-field").trigger("click");
+            const options = wrapper
+                .findAll(".section-fields datalist option")
+                .map((option) => option.attributes("value"));
+            expect(options).toEqual(["Dates", "Clerk"]);
+            const [name, value] = wrapper.findAll(".new-field input");
+            const addButton = () =>
+                wrapper
+                    .findAll<HTMLButtonElement>(".new-field button")
+                    .find((button) => button.text() === "Add")!;
+            await name.setValue("dates");
+            expect(addButton().element.disabled).toBe(true);
+            await value.setValue("1921–1930");
+            await wrapper.find(".new-field").trigger("submit");
+            await flushPromises();
+
+            expect(createField).not.toHaveBeenCalled();
+            expect(setFieldValue).toHaveBeenCalledWith(
+                "service-1",
+                "dates",
+                { en: ["1921–1930"] },
+                { section: "vol-1" },
+            );
+            expect(fieldRows(wrapper)).toEqual(["Dates: 1921–1930"]);
+            expect(wrapper.find(".new-field").exists()).toBe(false);
+        });
+
+        it("sets up a new field for sections when the name is new", async () => {
+            const { wrapper } = await mountWithFields([]);
+            vi.mocked(createField).mockResolvedValue(
+                makeSectionField("locality", "Locality"),
+            );
+            vi.mocked(setFieldValue).mockResolvedValue(undefined);
+
+            await wrapper.find(".section-fields .add-field").trigger("click");
+            const [name, value] = wrapper.findAll(".new-field input");
+            await name.setValue(" Locality ");
+            await value.setValue("North ridge");
+            await wrapper.find(".new-field").trigger("submit");
+            await flushPromises();
+
+            expect(createField).toHaveBeenCalledWith("service-1", "section", {
+                en: ["Locality"],
+            });
+            expect(fieldRows(wrapper)).toEqual(["Locality: North ridge"]);
+        });
+
+        it("can stop adding, and says when a value wasn't saved", async () => {
+            const { wrapper } = await mountWithFields([
+                makeSectionValue("dates", "vol-1", "1921–1930"),
+            ]);
+            vi.mocked(setFieldValue).mockRejectedValue(new Error("Offline"));
+
+            await wrapper.find(".section-fields .add-field").trigger("click");
+            await wrapper
+                .findAll(".new-field button")
+                .find((button) => button.text() === "Cancel")!
+                .trigger("click");
+            expect(wrapper.find(".new-field").exists()).toBe(false);
+
+            await wrapper
+                .find(".section-fields .remove-field")
+                .trigger("click");
+            await flushPromises();
+
+            expect(document.body.textContent).toContain(
+                "The field wasn't saved",
+            );
+            expect(fieldRows(wrapper)).toEqual(["Dates: 1921–1930"]);
+        });
+
+        it("names an untitled field, and says when a new one wasn't set up", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([{ ...DATES, label: {} }]);
+            vi.mocked(fetchFieldValues).mockResolvedValue(
+                pageOf([makeSectionValue("dates", "vol-1", "1921")]),
+            );
+            vi.mocked(createField).mockRejectedValue("Refused");
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+            await open(wrapper, "Vol. 1");
+
+            expect(fieldRows(wrapper)).toEqual(["Untitled field: 1921"]);
+            await wrapper.find(".section-fields .add-field").trigger("click");
+            const [name, value] = wrapper.findAll(".new-field input");
+            await name.setValue("Locality");
+            await value.setValue("North ridge");
+            await wrapper.find(".new-field").trigger("submit");
+            await flushPromises();
+
+            expect(document.body.textContent).toContain("Refused");
+        });
+    });
+
+    it("shows the images outside every section on the Images tab", async () => {
+        const { wrapper, router } = await mountTab(makeImages(80), [VOL_1]);
+        hostFilters.sectionId = "vol-1";
+
+        await wrapper.find(".outside button").trigger("click");
+        await flushPromises();
+
+        expect(router.currentRoute.value.name).toBe("service-images");
+        expect(hostFilters.outsideSections).toBe(true);
+        expect(hostFilters.sectionId).toBeNull();
     });
 });

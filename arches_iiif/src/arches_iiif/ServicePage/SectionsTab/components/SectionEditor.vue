@@ -7,10 +7,7 @@ import InputNumber from "openvue/inputnumber";
 import InputText from "openvue/inputtext";
 import Message from "openvue/message";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import PanelField from "@/arches_iiif/ServicePage/components/PanelField.vue";
-
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 
 const LABEL_CHANGED_EVENT = "label-changed" as const;
 const RANGE_CHANGED_EVENT = "range-changed" as const;
@@ -26,8 +23,8 @@ interface RangeChangedEvent {
     last: number;
 }
 
-// An open section's own fields, each saved when it is left, and links to
-// its images. Its image grid and Other fields come in a later release.
+// An open section's own fields, each saved when it is left, then the
+// default slot (its images and Other fields), then links to its images.
 const props = defineProps<{
     sectionId: string;
     label: string;
@@ -50,7 +47,6 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext } = useGettext();
-const laterFeatures = useLaterFeatures();
 
 const labelText = ref(props.label);
 const first = ref<number | null>(props.firstPosition);
@@ -146,23 +142,7 @@ function saveRange(): void {
         >
             {{ props.error }}
         </Message>
-        <div class="other-fields">
-            <div class="heading-line">
-                <strong>{{ $gettext("Other fields for this section") }}</strong>
-                <span class="muted">
-                    {{ $gettext("IIIF “metadata” on the range") }}
-                </span>
-            </div>
-            <LaterFeature :message="laterFeatures.sectionDetails">
-                <button
-                    class="add-field"
-                    type="button"
-                    :disabled="true"
-                >
-                    {{ $gettext("+ Add field") }}
-                </button>
-            </LaterFeature>
-        </div>
+        <slot />
         <div class="actions">
             <Button
                 size="small"
@@ -202,54 +182,12 @@ function saveRange(): void {
     inline-size: 100%;
 }
 
-.section-editor .other-fields,
 .section-editor .actions {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 0.8rem;
     padding-block-start: 1.2rem;
     border-block-start: 0.1rem solid var(--p-content-border-color);
-}
-
-.section-editor .other-fields {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.6rem;
-}
-
-.section-editor .other-fields .heading-line {
-    display: flex;
-    align-items: baseline;
-    gap: 0.8rem;
-    align-self: stretch;
-}
-
-.section-editor .other-fields strong {
-    flex: 1;
-    font-size: 1.3rem;
-}
-
-.section-editor .other-fields .muted {
-    color: var(--p-text-muted-color);
-    font-size: 1.1rem;
-}
-
-.section-editor .add-field {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--p-primary-color);
-    font: inherit;
-    font-size: 1.2rem;
-    text-decoration: underline;
-}
-
-.section-editor .add-field:disabled {
-    cursor: default;
-    opacity: 0.6;
-}
-
-.section-editor .actions {
-    flex-wrap: wrap;
-    align-items: center;
 }
 </style>

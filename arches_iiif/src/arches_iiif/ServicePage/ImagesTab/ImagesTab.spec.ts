@@ -59,6 +59,7 @@ const updateMock = vi.mocked(updateServiceImage);
 const setValueMock = vi.mocked(setFieldValue);
 const reloadService = vi.fn();
 const hostService = ref<Service | null>(null);
+const hostFilters = reactive(noFilters());
 
 // The tab as the service page shows it: with the service context, and the
 // confirm dialog and toasts the app provides.
@@ -70,7 +71,7 @@ const Host = defineComponent({
                 hostService.value = changed;
             },
             reload: reloadService,
-            filters: reactive(noFilters()),
+            filters: hostFilters,
         });
         return () => [
             h(ImagesTab, { serviceId: "service-1" }),
@@ -118,6 +119,7 @@ enableAutoUnmount(afterEach);
 beforeEach(() => {
     vi.resetAllMocks();
     hostService.value = null;
+    Object.assign(hostFilters, noFilters());
     fetchFieldsMock.mockResolvedValue([]);
     fetchValuesMock.mockResolvedValue(pageOf([]));
     fetchSectionsMock.mockResolvedValue([]);
@@ -473,6 +475,44 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".results-bar .filter").text()).toBe(
                 "Section: Untitled section",
             );
+        });
+
+        it("shows the images outside every section, until cleared", async () => {
+            fetchSectionsMock.mockResolvedValue([
+                makeSection("Vol. 1", 1, 30),
+                makeSection("Index", 21, 30, { parent: "Vol. 1" }),
+            ]);
+            hostFilters.outsideSections = true;
+            const { wrapper } = await mountTab(IMAGES);
+
+            expect(barText(wrapper)).toBe("31 of 61 images");
+            expect(wrapper.find(".results-bar .filter").text()).toBe(
+                "Not in a section",
+            );
+            await wrapper.find(".results-bar .filter").trigger("click");
+
+            expect(hostFilters.outsideSections).toBe(false);
+            expect(barText(wrapper)).toBe("61 of 61 images");
+        });
+
+        it("drops “not in a section” when a section is picked", async () => {
+            fetchSectionsMock.mockResolvedValue([makeSection("Vol. 1", 1, 30)]);
+            hostFilters.outsideSections = true;
+            const { wrapper } = await mountTab(IMAGES);
+
+            wrapper
+                .findComponent(Select)
+                .vm.$emit("update:modelValue", "Vol. 1");
+            await flushPromises();
+
+            expect(hostFilters.outsideSections).toBe(false);
+            expect(wrapper.find(".results-bar .filter").text()).toBe(
+                "Section: Vol. 1",
+            );
+            await wrapper.find(".results-bar .filter").trigger("click");
+
+            expect(hostFilters.sectionId).toBeNull();
+            expect(hostFilters.outsideSections).toBe(false);
         });
 
         it("hides the section filter when there are no sections", async () => {

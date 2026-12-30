@@ -28,6 +28,10 @@ export interface ServiceImages {
     // For each image id, its Other field values by field id.
     fieldValues: Ref<Map<string, Map<string, LanguageMap>>>;
     sections: Ref<Section[]>;
+    // The Other fields set up for this service's sections, and each
+    // section's values by field id.
+    sectionFields: Ref<FieldDefinition[]>;
+    sectionFieldValues: Ref<Map<string, Map<string, LanguageMap>>>;
     isLoading: Ref<boolean>;
     error: Ref<string | null>;
     reload: () => void;
@@ -41,6 +45,32 @@ export interface ServiceImages {
         fieldId: string,
         value: LanguageMap,
     ) => void;
+    // The same for a section's value.
+    applySectionFieldValue: (
+        sectionId: string,
+        fieldId: string,
+        value: LanguageMap,
+    ) => void;
+}
+
+type ValuesByTarget = Map<string, Map<string, LanguageMap>>;
+
+// The map with one target's value set, or removed by an empty map.
+function withValue(
+    values: ValuesByTarget,
+    targetId: string,
+    fieldId: string,
+    value: LanguageMap,
+): ValuesByTarget {
+    const byTarget = new Map(values);
+    const targetValues = new Map(byTarget.get(targetId));
+    if (Object.keys(value).length > 0) {
+        targetValues.set(fieldId, value);
+    } else {
+        targetValues.delete(fieldId);
+    }
+    byTarget.set(targetId, targetValues);
+    return byTarget;
 }
 
 async function fetchEveryPage<Item>(
@@ -66,6 +96,8 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
     const imageFields = ref<FieldDefinition[]>([]);
     const fieldValues = ref(new Map<string, Map<string, LanguageMap>>());
     const sections = ref<Section[]>([]);
+    const sectionFields = ref<FieldDefinition[]>([]);
+    const sectionFieldValues = ref<ValuesByTarget>(new Map());
     const isLoading = ref(true);
     const error = ref<string | null>(null);
     const reloads = ref(0);
@@ -91,19 +123,26 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
             const fieldsForImages = fields.filter(
                 (field) => field.level === "image",
             );
-            const valuesByImage = new Map<string, Map<string, LanguageMap>>();
+            const valuesByImage: ValuesByTarget = new Map();
+            const valuesBySection: ValuesByTarget = new Map();
             for (const value of values) {
-                if (value.image) {
-                    const imageValues =
-                        valuesByImage.get(value.image) ?? new Map();
-                    imageValues.set(value.definition, value.value);
-                    valuesByImage.set(value.image, imageValues);
+                const [byTarget, targetId] = value.image
+                    ? [valuesByImage, value.image]
+                    : [valuesBySection, value.section];
+                if (targetId) {
+                    const targetValues = byTarget.get(targetId) ?? new Map();
+                    targetValues.set(value.definition, value.value);
+                    byTarget.set(targetId, targetValues);
                 }
             }
             images.value = loadedImages;
             imageFields.value = fieldsForImages;
             fieldValues.value = valuesByImage;
             sections.value = loadedSections;
+            sectionFields.value = fields.filter(
+                (field) => field.level === "section",
+            );
+            sectionFieldValues.value = valuesBySection;
         } catch (caught) {
             if (request === latestRequest) {
                 error.value =
@@ -138,15 +177,25 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
         fieldId: string,
         value: LanguageMap,
     ): void {
-        const byImage = new Map(fieldValues.value);
-        const imageValues = new Map(byImage.get(imageId));
-        if (Object.keys(value).length > 0) {
-            imageValues.set(fieldId, value);
-        } else {
-            imageValues.delete(fieldId);
-        }
-        byImage.set(imageId, imageValues);
-        fieldValues.value = byImage;
+        fieldValues.value = withValue(
+            fieldValues.value,
+            imageId,
+            fieldId,
+            value,
+        );
+    }
+
+    function applySectionFieldValue(
+        sectionId: string,
+        fieldId: string,
+        value: LanguageMap,
+    ): void {
+        sectionFieldValues.value = withValue(
+            sectionFieldValues.value,
+            sectionId,
+            fieldId,
+            value,
+        );
     }
 
     return {
@@ -154,11 +203,14 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
         imageFields,
         fieldValues,
         sections,
+        sectionFields,
+        sectionFieldValues,
         isLoading,
         error,
         reload,
         showOrder,
         applyImage,
         applyFieldValue,
+        applySectionFieldValue,
     };
 }

@@ -97,6 +97,18 @@ export function rangeInside(section: Section): PositionRange {
     };
 }
 
+// A new smaller section starting at one of a section's images, up to three
+// images and no further than the section.
+export function rangeFrom(section: Section, position: number): PositionRange {
+    return {
+        first: position,
+        last: Math.min(
+            section.last_position,
+            position + NEW_SECTION_LENGTH - 1,
+        ),
+    };
+}
+
 // A new top-level section after the last one, running to the end.
 export function rangeAtEnd(
     sections: Section[],

@@ -9,8 +9,6 @@ export interface LaterFeatures {
     resourceLinks: string;
     upload: string;
     sectionsFromFields: string;
-    outsideSectionsFilter: string;
-    sectionDetails: string;
     detailsTab: string;
     manifestPreview: string;
     saving: string;
@@ -41,12 +39,7 @@ export function useLaterFeatures(): LaterFeatures {
         sectionsFromFields: $gettext(
             "Creating sections from labels or fields is coming in a later release.",
         ),
-        outsideSectionsFilter: $gettext(
-            "Showing the images outside every section is coming in a later release.",
-        ),
-        sectionDetails: $gettext(
-            "A section's images, Other fields and linked resource are coming in a later release.",
-        ),
+
         detailsTab: $gettext("The Details tab is coming in a later release."),
         manifestPreview: $gettext(
             "Previewing the manifest is coming in a later release.",
