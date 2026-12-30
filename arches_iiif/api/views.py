@@ -136,7 +136,7 @@ class ImageServerTestView(ImageServicesAPIView, APIView):
             server.base_url,
             internal_url=server.internal_url,
             upload_directory=server.upload_directory,
-            sample_image=sample.image_service_url if sample else "",
+            sample_image=sample.image_service_url if sample else server.sample_image,
             origin=site_origin(request),
         )
         server.last_check = result["checks"]

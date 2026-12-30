@@ -200,8 +200,8 @@ const { $gettext, interpolate } = useGettext();
 .section-row .summary .hidden-tag {
     padding: 0.1rem 0.6rem;
     border-radius: 10rem;
-    background: var(--p-tag-secondary-background);
-    color: var(--p-tag-secondary-color);
+    background: var(--iiif-tag-secondary-background);
+    color: var(--iiif-tag-secondary-color);
     font-size: 1.1rem;
     font-weight: 600;
 }

@@ -56,6 +56,8 @@ export interface ImageServer {
     api_version: "2" | "3";
     upload_directory: string;
     is_default: boolean;
+    // An image to test it with until it has images of its own.
+    sample_image: string;
     // Partner servers: who runs it, and who to ask.
     owner: string;
     contact: string;
@@ -87,6 +89,7 @@ export type ImageServerChanges = Partial<
         | "api_version"
         | "upload_directory"
         | "is_default"
+        | "sample_image"
         | "owner"
         | "contact"
     >
@@ -102,6 +105,8 @@ export interface ServerCheckInput {
 
 export interface ServerCheckResult {
     base_url: string;
+    // The image the address named, or "".
+    sample_image: string;
     api_version: "2" | "3" | null;
     checks: ServerCheck[];
     can_add: boolean;

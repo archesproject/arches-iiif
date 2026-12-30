@@ -123,8 +123,8 @@ const { $gettext } = useGettext();
 .panel-field .missing-tag {
     padding: 0.1rem 0.6rem;
     border-radius: 10rem;
-    background: var(--p-tag-warn-background);
-    color: var(--p-tag-warn-color);
+    background: var(--iiif-tag-warn-background);
+    color: var(--iiif-tag-warn-color);
     font-size: 1rem;
 }
 

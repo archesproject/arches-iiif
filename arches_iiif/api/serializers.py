@@ -70,6 +70,7 @@ class ImageServerSerializer(ModelCleanMixin, serializers.ModelSerializer):
             "api_version",
             "upload_directory",
             "is_default",
+            "sample_image",
             "owner",
             "contact",
             "last_check",

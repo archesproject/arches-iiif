@@ -8,7 +8,7 @@ The endpoint is `POST services/<id>/images/upload` ([API](api.md)); the code is 
 
 Uploads go to a **local** image server that has an **upload directory**: the one asked for in the request, else the default server. The image server must serve files from that directory. For Cantaloupe, that is `FilesystemSource.BasicLookupStrategy.path_prefix`.
 
-Add the server through the API (`POST image-servers`, see [Image servers](image-servers.md)) or, until the Image servers page arrives, in the Django shell:
+Add the server on the Image servers page (**Add image server**; see [Image servers](image-servers.md#the-image-servers-page)), through the API (`POST image-servers`), or in the Django shell:
 
 ```python
 from arches_iiif.models import ImageServer

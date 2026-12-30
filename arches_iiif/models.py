@@ -104,6 +104,13 @@ class ImageServer(TimestampedModel):
     is_default = models.BooleanField(
         default=False, help_text=_("Used for new uploads when none is chosen.")
     )
+    sample_image = models.URLField(
+        blank=True,
+        help_text=_(
+            "An image to test the server with until it has images of its own: "
+            "the one given when it was added."
+        ),
+    )
     owner = models.TextField(
         blank=True, help_text=_("Partner servers: the organization that runs it.")
     )

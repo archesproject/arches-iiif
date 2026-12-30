@@ -1,5 +1,6 @@
 import arches from "arches";
 
+import ImageServersPage from "@/arches_iiif/ImageServersPage/ImageServersPage.vue";
 import LibraryPage from "@/arches_iiif/LibraryPage/LibraryPage.vue";
 import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
 import ServicePage from "@/arches_iiif/ServicePage/ServicePage.vue";
@@ -23,6 +24,12 @@ export const routes = [
         path: `${BASE_PATH}/new`,
         name: routeNames.newService,
         component: NewServicePage,
+    },
+    {
+        path: `${BASE_PATH}/servers/:serverId?`,
+        name: routeNames.imageServers,
+        component: ImageServersPage,
+        props: true,
     },
     {
         path: `${BASE_PATH}/services/:serviceId`,

@@ -139,7 +139,7 @@ function level(row: CoverageRow): CoverageLevel {
 .field-coverage .fill {
     display: block;
     block-size: 100%;
-    background: var(--p-tag-warn-color);
+    background: var(--iiif-tag-warn-color);
 }
 
 .field-coverage .fill.mostly {

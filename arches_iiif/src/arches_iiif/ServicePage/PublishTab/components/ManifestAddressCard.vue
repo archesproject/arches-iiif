@@ -220,8 +220,8 @@ function pickVersion(picked: IiifVersion): void {
     gap: 0.4rem;
     padding: 0.8rem 1.2rem;
     border-radius: 0.4rem;
-    background: var(--p-tag-warn-background);
-    color: var(--p-tag-warn-color);
+    background: var(--iiif-tag-warn-background);
+    color: var(--iiif-tag-warn-color);
     font-size: 1.2rem;
 }
 

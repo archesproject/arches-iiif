@@ -199,7 +199,7 @@ const publishLabel = computed((): string =>
 }
 
 .publish-status-card.waiting {
-    border-inline-start-color: var(--p-tag-warn-color);
+    border-inline-start-color: var(--iiif-tag-warn-color);
 }
 
 .publish-status-card .readiness {
@@ -216,7 +216,7 @@ const publishLabel = computed((): string =>
 }
 
 .publish-status-card .readiness.warning {
-    color: var(--p-tag-warn-color);
+    color: var(--iiif-tag-warn-color);
 }
 
 .publish-status-card .readiness.ready {

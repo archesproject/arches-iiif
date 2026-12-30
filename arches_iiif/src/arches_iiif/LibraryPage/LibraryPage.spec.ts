@@ -239,10 +239,11 @@ describe("LibraryPage", () => {
 
             const getStarted = wrapper.find(".get-started");
             expect(getStarted.text()).toContain("Needs an image server");
-            const setUp = getStarted
-                .findAll("button")
-                .find((button) => button.text() === "Set up an image server");
-            expect(setUp!.attributes("disabled")).toBeDefined();
+            const setUp = getStarted.find(".set-up");
+            expect(setUp.text()).toBe("Set up an image server");
+            expect(setUp.attributes("href")).toBe(
+                "/plugins/arches-iiif/servers",
+            );
             expect(
                 getStarted.find("a[href='/plugins/arches-iiif/new']").exists(),
             ).toBe(true);
