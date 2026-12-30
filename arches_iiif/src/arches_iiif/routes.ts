@@ -32,6 +32,7 @@ export const routes = [
                 path: "images",
                 name: routeNames.serviceImages,
                 component: ImagesTab,
+                props: true,
             },
         ],
     },
