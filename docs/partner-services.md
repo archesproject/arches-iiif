@@ -38,7 +38,11 @@ Presentation 2.1 and 3 manifests are both read. The 2.1 reader is the importer's
 
 A manifest with no canvas that has a IIIF image service is refused, as Arches couldn't show it.
 
-`POST partner-services/check` does the whole read inside a transaction and then rolls it back, so the preview's counts, images, servers and warnings are what adding it would give.
+`POST partner-services/check` does the whole read inside a transaction and then rolls it back, so the preview's counts, images, servers and warnings are what adding it would give. After the rollback, each partner server is asked for one of its images, with this site's origin, to say whether it answers and whether it allows CORS. Viewers here need both, so the dialog warns when either is missing. Adding still works: the server may be down for a moment, and routing images through Arches comes later.
+
+## On screen
+
+The library's and the New service form's **Add a partner's service** open a dialog: paste or drop the address, **Check**, see what it gives, then **Link to it** or **Make an editable copy**. The new service opens once added. The library's **Source** filter shows services made here or partners' (linked and copied), and each card says which.
 
 ## Fetching safely
 
@@ -51,4 +55,4 @@ Manifests and partner servers' `info.json` are fetched by [`arches_iiif/fetching
 
 ## Not yet
 
-The Add a partner's service dialog and the library's Source filter (6e), and the read-only pages and Source tab for a linked service (6f), come next. Checking linked services daily and updating them automatically, and partner logins, come later ([PLAN.md](PLAN.md)).
+The read-only pages and Source tab for a linked service (6f) come next. Until then a linked service's pages look editable, but saving a change is refused. Checking linked services daily and updating them automatically, and partner logins, come later ([PLAN.md](PLAN.md)).

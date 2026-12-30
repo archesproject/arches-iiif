@@ -68,7 +68,8 @@ The Images and Viewer tabs change with the number of images in a service.
 | Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishStatusCard`, `ManifestAddressCard`, `AccessCard`, `LinkedResourcesCard`, `PackageExportCard`, `VersionsPanel`, `use-publishing.ts`, and `PublishStatus` in the header and library (5b); `ChecksCard`, `PendingChanges`, `use-publish-wording.ts` (5c); `VersionDialog`, `RestoreVersionDialog` (5d) |
 | SrvLocal, SrvRemote, SrvAdd | 6 | `ImageServersPage`, `ServerList`, `ServerDetails`, `AddServerDialog`, `CheckList`, `use-image-servers.ts`, `use-server-wording.ts`, `server-draft.ts`, and the app bar's Image servers tab (6b) |
 | FirstLibrary, FirstLibraryEditor, FirstServers, FirstNew | 6 | `GetStarted`, `SuggestedServerCard` and the first-run cards in `ImageServersPage`, the missing-server notice in `NewServicePage`, `use-server-setup.ts` (6c) |
-| Remote*, MainImport | 6 | `SourceTab`, `ImportPartnerDialog` |
+| MainImport | 6 | `PartnerServiceDialog` (shared by the library and the New service form), `use-partner-checks.ts`, the Source filter in `LibraryFilters` (6e) |
+| Remote* | 6 | `SourceTab` |
 
 Component names are a starting point; each PR may adjust them. Pieces both the Images and Viewer tabs use (`ImageEditPanel`, `SidePanel`, `ImageHeading`, `EditingLanguage`, `useServiceImages`, `useImageDraft`, `useMetadataFields`, the image filters and the size bands) live in `ServicePage/` rather than in either tab.
 
@@ -125,6 +126,17 @@ The FirstLibrary, FirstLibraryEditor, FirstServers and FirstNew boards show the 
 Differences from the boards:
 
 - "Ask an administrator" is shown disabled (a later release).
-- The partner option keeps "No image server needed" rather than the board's "Works now" until 6e makes it work.
 - After **Test and add**, the page shows the server's details card (6b) under the banner, rather than the board's one-line summary.
 - The board's fourth check, "Public address works through the Arches proxy", isn't made: the test reaches the server at its internal address.
+- FirstNew's "Linking a partner's manifest instead?" card sits under the drop area, as the form is beside it rather than below.
+
+## Partner services
+
+**Add a partner's service** on the library (and in its first-run card), and the New service form's **Import a manifest by URL** tab, open `PartnerServiceDialog`, which follows MainImport ([Partner services](../partner-services.md)): the address with **Check**, what was found (the first three images, title, provider, image count and Presentation version), the checks, and **Link to it** or **Make an editable copy**. Once added, the new service opens. A link dropped on the address is checked straight away.
+
+Differences from the board:
+
+- The summary line leaves out "updated Nov 2": a manifest doesn't say when it changed.
+- A partner's server that doesn't allow CORS is a warning that viewers here can't show its images yet, not "Arches will route its images through its proxy": the proxy comes later.
+- The library says which services are linked and which are copies ("Linked", "Partner copy"), where the board has "Remote" for both. The Source filter keeps the board's "Remote (imported)" for both.
+- The New service form's import tab doesn't repeat the dialog. It explains partner services and opens the dialog.

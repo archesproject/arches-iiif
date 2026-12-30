@@ -170,6 +170,10 @@ export interface Service extends DescriptiveFields {
     updated_at: string;
 }
 
+// Where a service's manifest comes from: made here, or a partner's
+// (linked or copied).
+export type ServiceSource = "hosted" | "remote";
+
 // Link: follow the partner's manifest, read-only here. Copy: editable here.
 export type PartnerMode = "link" | "copy";
 
@@ -188,6 +192,11 @@ export interface PartnerPreviewServer {
     image_count: number;
     server_id: string | null;
     kind: ImageServerKind;
+    // A partner's server: whether it answered for one of its images, and
+    // whether it lets browsers on this site load them (CORS). Null for a
+    // server Arches manages, or when it didn't answer.
+    answers: boolean | null;
+    cors_allowed: boolean | null;
 }
 
 // What adding a partner's manifest would give. Nothing is saved.
@@ -197,6 +206,8 @@ export interface PartnerPreview extends Pick<
 > {
     manifest_url: string;
     presentation_version: "2" | "3";
+    // Who hosts the images: the manifest's first provider; "" if none.
+    provider: string;
     image_count: number;
     section_count: number;
     // The first few images.

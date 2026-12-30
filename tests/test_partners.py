@@ -21,6 +21,7 @@ from arches_iiif.models import (
 
 from tests.test_api import APITestCase
 from tests.test_models import add_images
+from tests.test_server_checks import answer, resolves_to, serve
 
 MANIFEST_URL = "https://museum.example/iiif/ledger/manifest"
 IMAGES = "https://images.museum.example/iiif/3/"
@@ -179,6 +180,15 @@ def returns(manifest, url=MANIFEST_URL):
     """fetching.get_json, answering with the manifest."""
     return mock.patch.object(
         partners.fetching, "get_json", return_value=(url, copy.deepcopy(manifest))
+    )
+
+
+def partner_servers_answer(answers=True, cors_allowed=True):
+    """partners.partner_server_answer, without asking anyone."""
+    return mock.patch.object(
+        partners,
+        "partner_server_answer",
+        return_value=(answers, cors_allowed),
     )
 
 
@@ -487,14 +497,15 @@ class PreviewTests(TestCase):
             }
         )
 
-        with returns(manifest):
-            found = partners.preview(MANIFEST_URL)
+        with returns(manifest), partner_servers_answer(True, False) as asked:
+            found = partners.preview(MANIFEST_URL, origin="https://arches.example")
 
         self.assertEqual(Service.objects.get(), existing)
         self.assertEqual(ImageServer.objects.get(), known)
         self.assertEqual(found["manifest_url"], MANIFEST_URL)
         self.assertEqual(found["presentation_version"], "3")
         self.assertEqual(found["label"], {"en": ["Accession ledger"]})
+        self.assertEqual(found["provider"], "The Museum")
         self.assertEqual(found["image_count"], 4)
         self.assertEqual(found["section_count"], 2)
         self.assertEqual(found["images"][0]["image_service_url"], f"{IMAGES}page-1")
@@ -507,6 +518,8 @@ class PreviewTests(TestCase):
                     "image_count": 3,
                     "server_id": None,
                     "kind": "partner",
+                    "answers": True,
+                    "cors_allowed": False,
                 },
                 {
                     "base_url": "https://iiif.museum.example/image/",
@@ -514,9 +527,13 @@ class PreviewTests(TestCase):
                     "image_count": 1,
                     "server_id": known.pk,
                     "kind": "local",
+                    "answers": None,
+                    "cors_allowed": None,
                 },
             ],
         )
+        # Only the partner's server is asked, once.
+        asked.assert_called_once_with(f"{IMAGES}page-1", "https://arches.example")
         self.assertIn(
             "Canvas 4 has no IIIF image service; not imported.", found["warnings"]
         )
@@ -530,6 +547,44 @@ class PreviewTests(TestCase):
                 }
             ],
         )
+
+
+@override_settings(ARCHES_IIIF_ALLOW_PRIVATE_SOURCES=False)
+class PartnerServerAnswerTests(SimpleTestCase):
+    INFO = f"{IMAGES}page-1/info.json"
+    ORIGIN = "https://arches.example"
+
+    def test_says_whether_browsers_here_may_load_its_images(self):
+        allowed = answer(headers={"Access-Control-Allow-Origin": "*"})
+        with resolves_to("93.184.216.34"), serve({self.INFO: allowed}):
+            self.assertEqual(
+                partners.partner_server_answer(f"{IMAGES}page-1", self.ORIGIN),
+                (True, True),
+            )
+        with resolves_to("93.184.216.34"), serve({self.INFO: answer()}):
+            self.assertEqual(
+                partners.partner_server_answer(f"{IMAGES}page-1", self.ORIGIN),
+                (True, False),
+            )
+
+    def test_without_an_origin_only_says_whether_it_answers(self):
+        with resolves_to("93.184.216.34"), serve({self.INFO: answer()}):
+            self.assertEqual(
+                partners.partner_server_answer(f"{IMAGES}page-1", None), (True, None)
+            )
+
+    def test_a_server_that_doesnt_answer(self):
+        with resolves_to("93.184.216.34"), serve({self.INFO: answer(503)}):
+            self.assertEqual(
+                partners.partner_server_answer(f"{IMAGES}page-1", self.ORIGIN),
+                (False, None),
+            )
+        with resolves_to("10.0.0.5"), serve({}) as get:
+            self.assertEqual(
+                partners.partner_server_answer(f"{IMAGES}page-1", self.ORIGIN),
+                (False, None),
+            )
+        get.assert_not_called()
 
 
 class CheckNowTests(TestCase):
@@ -680,7 +735,7 @@ class FetchingTests(SimpleTestCase):
 
 class PartnerAPITests(APITestCase):
     def test_check_says_what_adding_would_give(self):
-        with returns(v3_manifest()):
+        with returns(v3_manifest()), partner_servers_answer() as asked:
             response = self.client.post(
                 reverse("api_partner_service_check"),
                 {"url": MANIFEST_URL},
@@ -690,6 +745,8 @@ class PartnerAPITests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["image_count"], 3)
         self.assertFalse(Service.objects.exists())
+        # With this site's origin, for the CORS check.
+        self.assertEqual(asked.call_args.args[1], "http://testserver")
 
     def test_check_names_what_was_wrong_with_the_address(self):
         response = self.client.post(

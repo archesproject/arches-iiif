@@ -16,6 +16,8 @@ import type {
     ImageServer,
     ImageServerSetup,
     Page,
+    PartnerPreview,
+    PartnerPreviewServer,
     Section,
     Service,
     ServiceImage,
@@ -195,4 +197,46 @@ export function pageOf<Item>(
     count = results.length,
 ): Page<Item> {
     return { count, next: null, previous: null, results };
+}
+
+export function makePartnerServer(
+    overrides: Partial<PartnerPreviewServer> = {},
+): PartnerPreviewServer {
+    return {
+        base_url: "https://images.museum.example/iiif/3/",
+        api_version: "3",
+        image_count: 3,
+        server_id: null,
+        kind: "partner",
+        answers: true,
+        cors_allowed: true,
+        ...overrides,
+    };
+}
+
+// What checking a partner's three-page ledger finds.
+export function makePartnerPreview(
+    overrides: Partial<PartnerPreview> = {},
+): PartnerPreview {
+    return {
+        manifest_url: "https://museum.example/iiif/ledger/manifest",
+        presentation_version: "3",
+        provider: "The Museum",
+        label: { en: ["Accession ledger"] },
+        summary: {},
+        rights: "",
+        required_statement: null,
+        image_count: 3,
+        section_count: 0,
+        images: [1, 2, 3, 4].map((number) => ({
+            image_service_url: `https://images.museum.example/iiif/3/page-${number}`,
+            label: { en: [`Page ${number}`] },
+            width: 2000,
+            height: 3000,
+        })),
+        servers: [makePartnerServer()],
+        warnings: [],
+        existing: [],
+        ...overrides,
+    };
 }
