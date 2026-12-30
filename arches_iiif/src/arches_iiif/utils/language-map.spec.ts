@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    editableText,
+    editedLanguage,
     languageName,
+    languagesIn,
+    otherLanguageHint,
     shownLanguage,
     singleLanguageMap,
     textIn,
+    withEditedText,
     withShownText,
 } from "@/arches_iiif/utils/language-map.ts";
 
@@ -80,5 +85,63 @@ describe("languageName", () => {
     it("gives the code back when it can't name it", () => {
         expect(languageName("not a language", "en")).toBe("not a language");
         expect(languageName("xx", "en")).toBe("xx");
+    });
+});
+
+describe("editedLanguage", () => {
+    it("is the editing language when the value has it", () => {
+        expect(editedLanguage({ en: ["Ledger"], none: ["MS 42"] }, "en")).toBe(
+            "en",
+        );
+    });
+
+    it("is the value with no language before any other", () => {
+        expect(
+            editedLanguage({ none: ["MS 42"], fr: ["Registre"] }, "en"),
+        ).toBe("none");
+    });
+
+    it("is the editing language even when only others have text", () => {
+        expect(editedLanguage({ fr: ["Registre"] }, "en")).toBe("en");
+        expect(editedLanguage({ en: [] }, "en")).toBe("en");
+    });
+});
+
+describe("editableText and withEditedText", () => {
+    it("show and change only the edited language", () => {
+        const value = { en: ["Ledger"], fr: ["Registre"] };
+
+        expect(editableText(value, "es")).toBe("");
+        expect(withEditedText(value, "es", " Libro ")).toEqual({
+            en: ["Ledger"],
+            fr: ["Registre"],
+            es: ["Libro"],
+        });
+        expect(editableText(value, "fr")).toBe("Registre");
+        expect(withEditedText(value, "fr", "")).toEqual({ en: ["Ledger"] });
+    });
+});
+
+describe("otherLanguageHint", () => {
+    it("names another language's text when the edited one is empty", () => {
+        expect(otherLanguageHint({ fr: ["Registre"] }, "en", "en")).toBe(
+            "Registre (French)",
+        );
+    });
+
+    it("is blank when there is text, or nothing anywhere", () => {
+        expect(otherLanguageHint({ en: ["Ledger"] }, "en", "en")).toBe("");
+        expect(otherLanguageHint({ en: [] }, "es", "en")).toBe("");
+    });
+});
+
+describe("languagesIn", () => {
+    it("lists each language with text once, leaving out none", () => {
+        expect(
+            languagesIn([
+                { en: ["Ledger"], none: ["42"] },
+                { fr: ["Registre"], en: ["Accounts"], es: [] },
+            ]),
+        ).toEqual(["en", "fr"]);
     });
 });

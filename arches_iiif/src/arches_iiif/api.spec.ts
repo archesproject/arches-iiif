@@ -12,6 +12,7 @@ import {
     fetchFieldValues,
     fetchFields,
     fetchSections,
+    fetchLanguages,
     fetchManifestPreview,
     fetchVersion,
     fetchVersions,
@@ -333,6 +334,25 @@ describe("arches-iiif API client", () => {
 
         expect(fetchMock.mock.calls[0][0]).toBe(url);
         expect(fetchMock.mock.calls[0][1].method).toBe(method);
+    });
+
+    it("lists Arches' languages by code and name", async () => {
+        fetchMock.mockResolvedValue(
+            jsonResponse(200, {
+                languages: [
+                    { id: 1, code: "en", name: "English", scope: "system" },
+                    { id: 2, code: "es", name: "Spanish", scope: "data" },
+                ],
+            }),
+        );
+
+        const languages = await fetchLanguages();
+
+        expect(fetchMock.mock.calls[0][0]).toBe("arches:language");
+        expect(languages).toEqual([
+            { code: "en", name: "English" },
+            { code: "es", name: "Spanish" },
+        ]);
     });
 
     it("unwraps the checks", async () => {

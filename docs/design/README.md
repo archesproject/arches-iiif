@@ -96,7 +96,7 @@ A new section starts as "New section" in the Arches language. *+ Add section* co
 
 ## Details
 
-The Details tab edits the service's own fields as a draft (`service-draft.ts`), in the language shown, like the other editors. The header's Save, which every tab shows, saves the draft in one PATCH of only the fields edited; the Images, Viewer and Sections tabs save as they go, so on them Save stays disabled and says so. The tab hands Save its changes through the service context (`edits`). Leaving with unsaved changes, by a tab, the service stepper or a link, opens `LeaveDialog`; leaving Arches or closing the browser tab gets the browser's own question. The side panel shows the manifest's service-level properties as `build_v3()` writes them, with the draft applied (`manifest-preview.ts`), so an edit shows there before it is saved.
+The Details tab edits the service's own fields as a draft (`service-draft.ts`), in the page's editing language ([Languages](#languages)), like the other editors. The header's Save, which every tab shows, saves the draft in one PATCH of only the fields edited; the Images, Viewer and Sections tabs save as they go, so on them Save stays disabled and says so. The tab hands Save its changes through the service context (`edits`). Leaving with unsaved changes, by a tab, the service stepper or a link, opens `LeaveDialog`; leaving Arches or closing the browser tab gets the browser's own question. The side panel shows the manifest's service-level properties as `build_v3()` writes them, with the draft applied (`manifest-preview.ts`), so an edit shows there before it is saved.
 
 "How viewers show it" maps to the manifest's `behavior`: *Separate images* (`individuals`, the default, so not written), *Pages of a book* (`paged`) or *One continuous strip* (`continuous`); other behaviors are kept. The cover is set with *Use as cover image* in the Viewer, so the card only shows it.
 
@@ -113,6 +113,22 @@ The summary's **B**, **I** and **a** tools (7c, `SummaryTools`, on the Details c
 - There are no keyboard shortcuts for bold and italic.
 
 OpenSeadragon draws with its canvas drawer, not its default WebGL one. WebGL can't use tiles from another origin unless the image server sends CORS headers, and many don't: a partner's server, or a local Cantaloupe whose `info.json` names its own address rather than the address Arches proxies it at. With WebGL those images stay blank; the canvas drawer shows them either way.
+
+## Languages
+
+The service page has one editing language (7d), `editingLanguage` in the service context. It starts as the Arches language menu's, and every editor uses it: the Details card and Other fields, the image panel, bulk edit, the Fix panel and section labels. Each editor changes only that language's value, so values in other languages are kept. A value with no language (`"none"`) and none in the editing language is edited in place rather than copied, so a catalogue code stays a single value.
+
+`LanguageTags` shows the editing language as a highlighted tag, then a button for each other language the values use ("French · 3 of 5 fields"), then **+ Language**, on the Details card's title row and at the top of each image panel. A tag switches the whole page to that language. **+ Language** opens `AddLanguageDialog`, which offers the languages set up in Arches (core's `language` endpoint), named in the browser's language; choosing one makes it the editing language. Until something is saved in it, it is only the editing tag: switch away first and it is gone. A page reload goes back to the menu's language.
+
+A field empty in the editing language shows the value it has in another language as its placeholder, with that language's name ("Ledger (English)"), so the translator sees what to translate. The image panel's `EditingLanguage` adds a note: "set by the Arches language menu", or "chosen on this page" once a tag or + Language has changed it.
+
+Unsaved changes hold the language: while any editor has some (`useHoldsLanguage`, which adds the editor to `unsavedEditors`), the tags and + Language are disabled, with "Save or discard your changes before switching language." Switching never drops or moves an edit.
+
+Differences from the boards:
+
+- The boards show the tags only on the Details card. The image panel has them too, since an image's labels can be in languages the service's fields aren't.
+- The image panel adds the "chosen on this page" note, so it's clear why the panel isn't in the menu's language.
+- The Sections tab has no tags of its own; its title says to switch on the Details tab or an image panel.
 
 ## Publish
 

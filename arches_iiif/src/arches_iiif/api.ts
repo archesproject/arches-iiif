@@ -3,6 +3,7 @@ import Cookies from "js-cookie";
 import { generateArchesURL } from "@/arches_vue_components/application";
 
 import type {
+    ArchesLanguage,
     DeleteSectionChildren,
     FieldDefinition,
     FieldLevel,
@@ -48,6 +49,8 @@ const URL_NAMES = {
     imageServerTest: "arches_iiif:api_image_server_test",
     imageServerCheck: "arches_iiif:api_image_server_check",
     imageServerSetup: "arches_iiif:api_image_server_setup",
+    // Arches core's list of the languages it has set up.
+    languages: "arches:language",
     partnerServices: "arches_iiif:api_partner_services",
     partnerServiceCheck: "arches_iiif:api_partner_service_check",
     sourceCheck: "arches_iiif:api_service_source_check",
@@ -237,6 +240,14 @@ export function checkImageServer(
 // What the user may do with servers, and a server found in settings.
 export function fetchImageServerSetup(): Promise<ImageServerSetup> {
     return request(generateArchesURL(URL_NAMES.imageServerSetup));
+}
+
+// The languages Arches has set up, for choosing one to edit in.
+export async function fetchLanguages(): Promise<ArchesLanguage[]> {
+    const body = await request<{ languages: ArchesLanguage[] }>(
+        generateArchesURL(URL_NAMES.languages),
+    );
+    return body.languages.map(({ code, name }) => ({ code, name }));
 }
 
 // Reads a partner's manifest (a URL or IIIF Content State) and says what

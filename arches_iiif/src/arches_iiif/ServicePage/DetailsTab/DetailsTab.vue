@@ -34,21 +34,26 @@ import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { manifestPreview } from "@/arches_iiif/ServicePage/DetailsTab/manifest-preview.ts";
 import {
     changesFrom,
+    draftHints,
     draftOf,
+    textValuesOf,
 } from "@/arches_iiif/ServicePage/DetailsTab/service-draft.ts";
-import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
-import { useSourceWording } from "@/arches_iiif/ServicePage/composables/use-source-wording.ts";
 import {
-    languageName,
-    singleLanguageMap,
-    textIn,
-} from "@/arches_iiif/utils/language-map.ts";
+    useHoldsLanguage,
+    useService,
+} from "@/arches_iiif/ServicePage/service-context.ts";
+import { useSourceWording } from "@/arches_iiif/ServicePage/composables/use-source-wording.ts";
+import { singleLanguageMap, textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { RouteLocationNormalized } from "vue-router";
 
-import type { ServiceDraft } from "@/arches_iiif/ServicePage/DetailsTab/service-draft.ts";
+import type {
+    DraftHints,
+    ServiceDraft,
+} from "@/arches_iiif/ServicePage/DetailsTab/service-draft.ts";
 import type {
     ImageServer,
+    LanguageMap,
     Service,
     ServiceChanges,
 } from "@/arches_iiif/types.ts";
@@ -75,6 +80,7 @@ const {
     edits,
     filters,
     isReadOnly,
+    editingLanguage,
 } = useService();
 const {
     images,
@@ -98,12 +104,13 @@ const {
     toRef(props, "serviceId"),
     { service: serviceFields, image: imageFields, section: sectionFields },
     serviceFieldValues,
+    editingLanguage,
 );
 
 // The service page shows a tab only once its service has loaded.
 const service = computed((): Service => loadedService.value as Service);
 
-const draft = ref<ServiceDraft>(draftOf(service.value, current));
+const draft = ref<ServiceDraft>(draftOf(service.value, editingLanguage.value));
 const allServers = ref<ImageServer[]>([]);
 const isSaving = ref(false);
 const fieldErrors = ref<Record<string, string>>({});
@@ -111,7 +118,7 @@ const formError = ref("");
 const pendingLeave = ref<PendingLeave | null>(null);
 
 const changes = computed((): ServiceChanges =>
-    changesFrom(draft.value, service.value, current),
+    changesFrom(draft.value, service.value, editingLanguage.value),
 );
 
 const titleError = computed((): string =>
@@ -126,6 +133,14 @@ const serviceHasChanges = computed(
 
 const hasChanges = computed(
     (): boolean => serviceHasChanges.value || fieldsHaveChanges.value,
+);
+
+const languageValues = computed((): LanguageMap[] =>
+    textValuesOf(service.value),
+);
+
+const hints = computed((): DraftHints =>
+    draftHints(service.value, editingLanguage.value, current),
 );
 
 // Saving waits for a title and for every field to have a name.
@@ -173,8 +188,8 @@ const manifestJson = computed((): string => {
     const metadata = fieldRows.value
         .filter((row) => row.level === "service" && !row.isDeleted)
         .map((row) => ({
-            label: singleLanguageMap(row.name, current),
-            value: singleLanguageMap(row.value, current),
+            label: singleLanguageMap(row.name, editingLanguage.value),
+            value: singleLanguageMap(row.value, editingLanguage.value),
         }));
     return JSON.stringify(
         manifestPreview(changed, images.value, metadata),
@@ -199,10 +214,12 @@ const topSectionCount = computed(
 
 const isPanelHidden = ref(false);
 
+useHoldsLanguage(hasChanges);
+
 watch(
-    () => [service.value.id, service.value.updated_at],
+    () => [service.value.id, service.value.updated_at, editingLanguage.value],
     () => {
-        draft.value = draftOf(service.value, current);
+        draft.value = draftOf(service.value, editingLanguage.value);
         fieldErrors.value = {};
     },
 );
@@ -363,7 +380,8 @@ function openSections(): void {
             </Message>
             <ServiceCard
                 v-model:draft="draft"
-                :language-label="languageName(current, current)"
+                :language-values="languageValues"
+                :hints="hints"
                 :image-servers="imageServers"
                 :images="images"
                 :cover-image-id="service.thumbnail_image"

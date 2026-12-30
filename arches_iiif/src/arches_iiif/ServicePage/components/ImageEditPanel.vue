@@ -66,6 +66,8 @@ const laterFeatures = useLaterFeatures();
 const {
     draft,
     languages,
+    hints,
+    languageValues,
     isSaving,
     isChanged,
     canSave,
@@ -120,12 +122,16 @@ async function saveChanges(): Promise<void> {
             :total="props.total"
             :details="details"
         />
-        <EditingLanguage />
+        <EditingLanguage
+            :values="languageValues"
+            :can-add="!props.readOnly"
+        />
         <ImageFieldsForm
             :draft="draft"
             :id-prefix="FORM_ID"
             :other-fields="props.otherFields"
             :languages="languages"
+            :hints="hints"
             :shows-page-mode="props.showsPageMode"
             :read-only="props.readOnly"
             @update:draft="edit"

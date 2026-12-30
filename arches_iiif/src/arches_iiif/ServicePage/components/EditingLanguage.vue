@@ -1,76 +1,50 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import LanguageTags from "@/arches_iiif/ServicePage/components/LanguageTags.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
-import { languageName } from "@/arches_iiif/utils/language-map.ts";
+import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 
-// Which language an image panel edits: the one Arches shows. Adding another
-// is for a later release.
+import type { LanguageMap } from "@/arches_iiif/types.ts";
+
+// Which language an image panel edits: the page's editing language, with
+// tags for the image's other languages and + Language.
+const props = defineProps<{
+    // The image's text values, for the tags.
+    values: LanguageMap[];
+    canAdd: boolean;
+}>();
+
 const { $gettext, current } = useGettext();
-const laterFeatures = useLaterFeatures();
+const { editingLanguage } = useService();
+
+const note = computed((): string =>
+    editingLanguage.value === current
+        ? $gettext("set by the Arches language menu")
+        : $gettext("chosen on this page"),
+);
 </script>
 
 <template>
-    <div class="editing-language">
-        <span
-            class="language"
-            :title="$gettext('Follows the language menu at the top of Arches')"
-        >
-            {{ languageName(current, current) }}
-        </span>
-        <span class="language-note">
-            {{ $gettext("set by the Arches language menu") }}
-        </span>
-        <LaterFeature :message="laterFeatures.languages">
-            <button
-                class="add-language"
-                type="button"
-                :disabled="true"
-            >
-                {{ $gettext("+ Language") }}
-            </button>
-        </LaterFeature>
-    </div>
+    <LanguageTags
+        class="editing-language"
+        :values="props.values"
+        :can-add="props.canAdd"
+    >
+        <span class="language-note">{{ note }}</span>
+    </LanguageTags>
 </template>
 
 <style scoped>
 .editing-language {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem;
     font-size: 1.2rem;
-    font-weight: 600;
 }
 
 .editing-language .language-note {
-    flex: 1;
+    flex-basis: 100%;
+    order: 1;
     color: var(--p-text-muted-color);
     font-size: 1.1rem;
-    font-weight: 400;
-}
-
-.editing-language .language,
-.editing-language .add-language {
-    padding: 0.3rem 0.8rem;
-    border: 0;
-    border-radius: 10rem;
-    font: inherit;
-}
-
-.editing-language .language {
-    background: var(--p-highlight-background);
-    color: var(--p-highlight-color);
-}
-
-.editing-language .add-language {
-    background: transparent;
-    color: var(--p-primary-color);
-}
-
-.editing-language .add-language:disabled {
-    opacity: 0.6;
 }
 </style>

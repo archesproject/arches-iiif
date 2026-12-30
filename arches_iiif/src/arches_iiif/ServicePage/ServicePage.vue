@@ -44,10 +44,21 @@ const reloads = ref(0);
 const filters = reactive(noFilters());
 const edits = shallowRef<ServiceEdits | null>(null);
 const isPreviewOpen = ref(false);
+const editingLanguage = ref(current);
+const unsavedEditors = reactive(new Set<symbol>());
 
 const isReadOnly = computed((): boolean => !!service.value?.is_linked);
 
-provideService({ service, isReadOnly, reload, applyService, filters, edits });
+provideService({
+    service,
+    isReadOnly,
+    reload,
+    applyService,
+    filters,
+    edits,
+    editingLanguage,
+    unsavedEditors,
+});
 
 const title = computed((): string =>
     service.value

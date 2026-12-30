@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
-import { defineComponent, h, reactive, ref } from "vue";
+import { defineComponent, h, reactive, ref, shallowRef } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ConfirmDialog from "openvue/confirmdialog";
 import Dialog from "openvue/dialog";
@@ -62,6 +62,7 @@ const hostService = ref<Service | null>(null);
 const hostFilters = reactive(noFilters());
 // True for a service linked to a partner's manifest.
 const hostReadOnly = ref(false);
+const hostLanguage = ref("en");
 
 // The tab as the service page shows it: with the service context, and the
 // confirm dialog and toasts the app provides.
@@ -75,6 +76,9 @@ const Host = defineComponent({
             reload: reloadService,
             filters: hostFilters,
             isReadOnly: hostReadOnly,
+            edits: shallowRef(null),
+            editingLanguage: hostLanguage,
+            unsavedEditors: reactive(new Set<symbol>()),
         });
         return () => [
             h(ImagesTab, { serviceId: "service-1" }),
@@ -124,6 +128,7 @@ beforeEach(() => {
     hostService.value = null;
     Object.assign(hostFilters, noFilters());
     hostReadOnly.value = false;
+    hostLanguage.value = "en";
     fetchFieldsMock.mockResolvedValue([]);
     fetchValuesMock.mockResolvedValue(pageOf([]));
     fetchSectionsMock.mockResolvedValue([]);
@@ -699,12 +704,58 @@ describe("ImagesTab", () => {
 
             expect(codes.map((code) => code.text())).toEqual(["EN", "EN", "—"]);
             expect(codes[0].attributes("title")).toBe(
-                "Editing the English value. Switch languages with the language menu at the top of Arches.",
+                "Editing the English value. Switch languages with the language tags above.",
             );
             expect(codes[2].attributes("title")).toContain("has no language");
             expect(panelText(wrapper)).toContain(
                 "set by the Arches language menu",
             );
+        });
+
+        it("switches the panel to another language from its tags", async () => {
+            updateMock.mockImplementation(async (_service, _image, changes) =>
+                makeImage(1, changes),
+            );
+            const { wrapper } = await mountTab([
+                makeImage(1, { label: { en: ["Page 1"], fr: ["Page un"] } }),
+            ]);
+            const tags = (): string[] =>
+                wrapper
+                    .findAll(".image-edit-panel .language-tags > *")
+                    .map((tag) => tag.text());
+            expect(tags()).toEqual([
+                "English",
+                "French · 1 of 2 fields",
+                "set by the Arches language menu",
+                "+ Language",
+            ]);
+
+            await wrapper
+                .find(".image-edit-panel .language-tag.other")
+                .trigger("click");
+            await flushPromises();
+
+            expect(tags()[0]).toBe("French");
+            expect(panelText(wrapper)).toContain("chosen on this page");
+            expect(input(wrapper, "image-edit-label").element.value).toBe(
+                "Page un",
+            );
+            const summary = input(wrapper, "image-edit-summary");
+            expect(summary.element.value).toBe("");
+            expect(summary.attributes("placeholder")).toBe("A page (English)");
+
+            await summary.setValue("Une page");
+            expect(
+                wrapper.find<HTMLButtonElement>(
+                    ".image-edit-panel .language-tag.other",
+                ).element.disabled,
+            ).toBe(true);
+            await panelButton(wrapper, "Save").trigger("click");
+            await flushPromises();
+
+            expect(updateMock).toHaveBeenCalledWith("service-1", "image-1", {
+                summary: { en: ["A page"], fr: ["Une page"] },
+            });
         });
 
         it("edits the only image straight away", async () => {

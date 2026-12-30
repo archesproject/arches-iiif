@@ -8,6 +8,7 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 
 ## Conventions
 
+- The screens' **+ Language** lists the languages from Arches core's own `/<language>/language` endpoint, not this API.
 - Multilingual text is a IIIF language map: `{"en": ["Ledger"], "none": ["MS 42"]}` (see [decision 0007](decisions/0007-language-maps.md)).
 - Lists are paged with `limit` and `offset` and return `{count, next, previous, results}`.
 - `400` responses map field names to messages: `{"label": ["Expected a language map (an object)."]}`.

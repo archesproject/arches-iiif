@@ -53,6 +53,9 @@ const props = withDefaults(
         // For one image: the language each text field edits, by field key
         // ("label", "summary" or an Other field's id).
         languages?: Record<string, string> | null;
+        // For one image: what each empty text field shows, its text in
+        // another language, by field key.
+        hints?: Record<string, string> | null;
         // For one image in a paged service: how it shows in a two-page
         // view.
         showsPageMode?: boolean;
@@ -62,6 +65,7 @@ const props = withDefaults(
     {
         placeholders: null,
         languages: null,
+        hints: null,
         showsPageMode: false,
         readOnly: false,
     },
@@ -150,7 +154,7 @@ function languageTitle(key: string): string {
     }
     return interpolate(
         $gettext(
-            "Editing the %{language} value. Switch languages with the language menu at the top of Arches.",
+            "Editing the %{language} value. Switch languages with the language tags above.",
         ),
         { language: languageName(language, current) },
     );
@@ -218,7 +222,9 @@ function isMissing(text: string): boolean {
                 :class="{ empty: isMissing(draft[field]) }"
                 :model-value="draft[field]"
                 :placeholder="
-                    placeholders ? placeholders[field] : $gettext('Not set')
+                    placeholders
+                        ? placeholders[field]
+                        : props.hints?.[field] || $gettext('Not set')
                 "
                 :invalid="field === 'date' && dateError !== ''"
                 :readonly="props.readOnly"
@@ -278,7 +284,7 @@ function isMissing(text: string): boolean {
                 :placeholder="
                     placeholders
                         ? placeholders.fields[field.id]
-                        : $gettext('Not set')
+                        : props.hints?.[field.id] || $gettext('Not set')
                 "
                 :readonly="props.readOnly"
                 @update:model-value="setOther(field.id, $event)"

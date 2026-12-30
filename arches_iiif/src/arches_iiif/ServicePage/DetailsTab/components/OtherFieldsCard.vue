@@ -232,9 +232,10 @@ function confirmRemove(): void {
                             class="name"
                             :model-value="row.name"
                             :placeholder="
-                                column.level === 'service'
+                                row.nameHint ||
+                                (column.level === 'service'
                                     ? $gettext('Label')
-                                    : $gettext('Field name')
+                                    : $gettext('Field name'))
                             "
                             :aria-label="column.nameLabel"
                             :invalid="Boolean(props.errors[row.key])"
@@ -250,7 +251,7 @@ function confirmRemove(): void {
                             v-if="column.level === 'service'"
                             class="value"
                             :model-value="row.value"
-                            :placeholder="$gettext('Value')"
+                            :placeholder="row.valueHint || $gettext('Value')"
                             :aria-label="$gettext('Field value')"
                             :readonly="props.readOnly"
                             @update:model-value="

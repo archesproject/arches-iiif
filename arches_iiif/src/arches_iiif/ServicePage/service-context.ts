@@ -1,4 +1,12 @@
-import { inject, provide, reactive, ref, shallowRef } from "vue";
+import {
+    inject,
+    onUnmounted,
+    provide,
+    reactive,
+    ref,
+    shallowRef,
+    watch,
+} from "vue";
 
 import type { InjectionKey, Ref, ShallowRef } from "vue";
 
@@ -32,6 +40,12 @@ export interface ServiceContext {
     // Set by a tab with unsaved changes to the service (the Details tab)
     // while it is open.
     edits: ShallowRef<ServiceEdits | null>;
+    // The language every editor on the page edits. It starts as the Arches
+    // menu's, and the language tags change it.
+    editingLanguage: Ref<string>;
+    // Editors with unsaved changes. While there are any, the language tags
+    // wait, so switching language loses nothing.
+    unsavedEditors: Set<symbol>;
 }
 
 const SERVICE_KEY: InjectionKey<ServiceContext> = Symbol("arches-iiif.service");
@@ -52,7 +66,28 @@ export function useService(): ServiceContext {
             applyService: () => {},
             filters: reactive(noFilters()),
             edits: shallowRef(null),
+            editingLanguage: ref("en"),
+            unsavedEditors: reactive(new Set<symbol>()),
         }),
         true,
     );
+}
+
+// Holds the language tags while the editor has unsaved changes, and lets go
+// when it saves, discards or goes away.
+export function useHoldsLanguage(hasChanges: Readonly<Ref<boolean>>): void {
+    const { unsavedEditors } = useService();
+    const editor = Symbol("editor");
+    watch(
+        hasChanges,
+        (changed) => {
+            if (changed) {
+                unsavedEditors.add(editor);
+            } else {
+                unsavedEditors.delete(editor);
+            }
+        },
+        { immediate: true },
+    );
+    onUnmounted(() => unsavedEditors.delete(editor));
 }

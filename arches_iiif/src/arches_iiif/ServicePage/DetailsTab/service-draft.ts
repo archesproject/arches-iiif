@@ -1,7 +1,11 @@
 // The Details tab's service fields as text, while they are edited, and the
 // changes they make to the service when saved.
 
-import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
+import {
+    editableText,
+    otherLanguageHint,
+    withEditedText,
+} from "@/arches_iiif/utils/language-map.ts";
 import {
     summaryForEditing,
     summaryForSaving,
@@ -58,17 +62,56 @@ export function behaviorWith(behavior: string[], layout: Layout): string[] {
 export function draftOf(service: Service, language: string): ServiceDraft {
     const statement = service.required_statement;
     return {
-        title: textIn(service.label, language),
-        summary: summaryForEditing(textIn(service.summary, language)),
+        title: editableText(service.label, language),
+        summary: summaryForEditing(editableText(service.summary, language)),
         rights: service.rights,
-        statementLabel: statement ? textIn(statement.label, language) : "",
-        statementValue: statement ? textIn(statement.value, language) : "",
+        statementLabel: statement
+            ? editableText(statement.label, language)
+            : "",
+        statementValue: statement
+            ? editableText(statement.value, language)
+            : "",
         layout: layoutOf(service.behavior),
         direction: service.viewing_direction,
         imageServer: service.image_server,
         startImage: service.start_image,
         provider: service.provider,
     };
+}
+
+// What the card's empty text fields hint at: their text in another
+// language (see otherLanguageHint).
+export interface DraftHints {
+    title: string;
+    summary: string;
+    statementLabel: string;
+    statementValue: string;
+}
+
+export function draftHints(
+    service: Service,
+    language: string,
+    displayLanguage: string,
+): DraftHints {
+    const statement = service.required_statement;
+    const hint = (value: LanguageMap | undefined): string =>
+        otherLanguageHint(value ?? {}, language, displayLanguage);
+    return {
+        title: hint(service.label),
+        summary: hint(service.summary),
+        statementLabel: hint(statement?.label),
+        statementValue: hint(statement?.value),
+    };
+}
+
+// The service's text values, for the language tags to count.
+export function textValuesOf(service: Service): LanguageMap[] {
+    const statement = service.required_statement;
+    return [
+        service.label,
+        service.summary,
+        ...(statement ? [statement.label, statement.value] : []),
+    ];
 }
 
 function statementFrom(
@@ -81,12 +124,12 @@ function statementFrom(
     }
     const empty: LanguageMap = {};
     return {
-        label: withShownText(
+        label: withEditedText(
             current?.label ?? empty,
             language,
             draft.statementLabel,
         ),
-        value: withShownText(
+        value: withEditedText(
             current?.value ?? empty,
             language,
             draft.statementValue,
@@ -104,10 +147,10 @@ export function changesFrom(
     const before = draftOf(service, language);
     const changes: ServiceChanges = {};
     if (draft.title.trim() !== before.title) {
-        changes.label = withShownText(service.label, language, draft.title);
+        changes.label = withEditedText(service.label, language, draft.title);
     }
     if (draft.summary.trim() !== before.summary) {
-        changes.summary = withShownText(
+        changes.summary = withEditedText(
             service.summary,
             language,
             summaryForSaving(draft.summary),

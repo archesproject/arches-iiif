@@ -3,7 +3,11 @@
 // the service's value; an image or section field has a name only, its
 // values being on the images or sections.
 
-import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
+import {
+    editableText,
+    otherLanguageHint,
+    withEditedText,
+} from "@/arches_iiif/utils/language-map.ts";
 
 import type {
     FieldDefinition,
@@ -21,6 +25,9 @@ export interface FieldRow {
     value: string;
     // Marked to be deleted when the draft is saved.
     isDeleted: boolean;
+    // What the empty name and value show: their text in another language.
+    nameHint: string;
+    valueHint: string;
 }
 
 export type FieldStep =
@@ -41,16 +48,20 @@ export function fieldRowsOf(
     fields: FieldDefinition[],
     serviceValues: Map<string, LanguageMap>,
     language: string,
+    // The language hints name other languages in.
+    displayLanguage: string,
 ): FieldRow[] {
     return fields.map((field) => {
-        const value = serviceValues.get(field.id);
+        const value = serviceValues.get(field.id) ?? {};
         return {
             key: field.id,
             fieldId: field.id,
             level: field.level,
-            name: textIn(field.label, language),
-            value: value ? textIn(value, language) : "",
+            name: editableText(field.label, language),
+            value: editableText(value, language),
             isDeleted: false,
+            nameHint: otherLanguageHint(field.label, language, displayLanguage),
+            valueHint: otherLanguageHint(value, language, displayLanguage),
         };
     });
 }
@@ -63,6 +74,8 @@ export function newFieldRow(level: FieldLevel, count: number): FieldRow {
         name: "",
         value: "",
         isDeleted: false,
+        nameHint: "",
+        valueHint: "",
     };
 }
 
@@ -113,8 +126,8 @@ export function fieldSteps(
                     kind: "create",
                     key: row.key,
                     level: row.level,
-                    label: withShownText({}, language, row.name),
-                    value: withShownText({}, language, row.value),
+                    label: withEditedText({}, language, row.name),
+                    value: withEditedText({}, language, row.value),
                 });
             }
             continue;
@@ -123,24 +136,24 @@ export function fieldSteps(
             deletes.push({ kind: "delete", key: row.key, fieldId: field.id });
             continue;
         }
-        if (row.name.trim() !== textIn(field.label, language)) {
+        if (row.name.trim() !== editableText(field.label, language)) {
             changes.push({
                 kind: "rename",
                 key: row.key,
                 fieldId: field.id,
-                label: withShownText(field.label, language, row.name),
+                label: withEditedText(field.label, language, row.name),
             });
         }
         const before = serviceValues.get(field.id) ?? {};
         if (
             field.level === "service" &&
-            row.value.trim() !== textIn(before, language)
+            row.value.trim() !== editableText(before, language)
         ) {
             changes.push({
                 kind: "value",
                 key: row.key,
                 fieldId: field.id,
-                value: withShownText(before, language, row.value),
+                value: withEditedText(before, language, row.value),
             });
         }
     }
