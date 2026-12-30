@@ -18,7 +18,7 @@ Design decisions are recorded in [docs/decisions](docs/decisions). The screens b
 
 - Arches 8.2 (`arches>=8.2.0b0,<8.3.0`)
 - Python 3.12 or later
-- A IIIF Image API server for uploaded images, such as [Cantaloupe](https://cantaloupe-project.github.io/). Arches core's `CANTALOUPE_HTTP_ENDPOINT` and `CANTALOUPE_DIR` settings point at it.
+- A IIIF Image API server for uploaded images, such as [Cantaloupe](https://cantaloupe-project.github.io/), serving files from a folder Arches can write to. See [Uploading images](docs/uploads.md) for setting it up.
 
 ## Installing into an Arches project
 

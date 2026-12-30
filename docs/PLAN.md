@@ -38,7 +38,9 @@ Phase 2 is a stack of PRs:
 3. Images tab, in two PRs:
    - 3a: the grid in its size bands, selection, paging (61+ images), search, Section and Missing filters, drag to reorder, Move to… and Remove. Every image record is loaded once and filtered in the browser.
    - 3b: the side panel: metadata coverage, editing one image, bulk edit. Edits go through the existing image and field-value endpoints: one image saves when you press Save; bulk edit changes the selected images one at a time and reports any it couldn't change. Text is edited in the language the field shows (the Arches language, else "none", else the first language), and the other languages are kept.
-4. Uploading images (an upload endpoint, and the Add images dialog).
+4. Uploading images, in two PRs:
+   - 4a: the upload endpoint. Files are written to the default local image server's upload directory under a new, unique name, sized from their header with Pillow, and added at the end or at a position ([Uploading images](uploads.md)). Plus the API client, with upload progress.
+   - 4b: the Add images dialog (Upload files; adding from a manifest or image URLs is shown disabled), placed at the end or after the selected image, then a view of just the new images. Putting them in a section waits for the Sections tab.
 
 Each screen is split into small components per the style guide. Screens match the boards' layout, sizes and palette; each PR that builds one shows screenshots beside the boards it follows. The design boards are a visual specification, not code to port; [docs/design](design/README.md) maps boards to components.
 

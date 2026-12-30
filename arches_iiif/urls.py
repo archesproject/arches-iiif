@@ -37,6 +37,11 @@ urlpatterns = [
         name="api_service_images_reorder",
     ),
     path(
+        "api/iiif/services/<uuid:service_id>/images/upload",
+        api.ServiceImageUploadView.as_view(),
+        name="api_service_images_upload",
+    ),
+    path(
         "api/iiif/services/<uuid:service_id>/images/<uuid:pk>",
         api.ServiceImageDetailView.as_view(),
         name="api_service_image",

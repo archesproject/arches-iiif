@@ -7,17 +7,19 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import generics, status
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.pagination import LimitOffsetPagination
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from arches.app.models.models import Plugin
 
-from arches_iiif import ordering
+from arches_iiif import ordering, uploads
 from arches_iiif.api.serializers import (
     FieldDefinitionSerializer,
     FieldValueSerializer,
     ImageServerSerializer,
+    ImageUploadSerializer,
     ReorderSerializer,
     SectionSerializer,
     ServiceImageSerializer,
@@ -234,6 +236,30 @@ class ServiceImageReorderView(ServiceImagesMixin, APIView):
         except ordering.OrderingError as error:
             raise Conflict(str(error))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ServiceImageUploadView(ServiceImagesMixin, APIView):
+    """Writes an uploaded file to an image server and adds it as an image."""
+
+    parser_classes = [MultiPartParser]
+
+    def post(self, request, service_id):
+        serializer = ImageUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        try:
+            image = uploads.store_upload(
+                self.get_service(),
+                data.pop("file"),
+                server=data.pop("image_server", None),
+                position=data.pop("position", None),
+                fields=data,
+            )
+        except uploads.UploadError as error:
+            raise ValidationError({"file": [str(error)]})
+        return Response(
+            ServiceImageSerializer(image).data, status=status.HTTP_201_CREATED
+        )
 
 
 class SectionsMixin(ServiceChildMixin):

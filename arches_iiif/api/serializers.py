@@ -12,6 +12,7 @@ from arches_iiif.models import (
     Service,
     ServiceImage,
 )
+from arches_iiif.validators import validate_language_map
 
 DESCRIPTIVE_FIELDS = [
     "label",
@@ -111,6 +112,31 @@ class ServiceImageSerializer(ModelCleanMixin, serializers.ModelSerializer):
                 )
             )
         return value
+
+
+class ImageUploadSerializer(serializers.Serializer):
+    """A multipart upload: the file, where it goes, and starting fields.
+
+    Fields are sent as form fields, so the label is a JSON-encoded language
+    map.
+    """
+
+    file = serializers.FileField()
+    position = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        help_text=_("1-based. Omit to add at the end."),
+    )
+    image_server = serializers.PrimaryKeyRelatedField(
+        queryset=ImageServer.objects.all(),
+        required=False,
+        help_text=_("Omit to use the default image server."),
+    )
+    label = serializers.JSONField(
+        binary=True, required=False, validators=[validate_language_map]
+    )
+    rights = serializers.URLField(required=False, allow_blank=True)
+    nav_date = serializers.DateTimeField(required=False, allow_null=True)
 
 
 class ReorderSerializer(serializers.Serializer):
