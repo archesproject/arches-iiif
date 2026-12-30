@@ -22,6 +22,7 @@ from arches_iiif.api.serializers import (
     ImageUploadSerializer,
     ReorderSerializer,
     SectionSerializer,
+    SectionTreeSerializer,
     ServiceImageSerializer,
     ServiceSerializer,
 )
@@ -275,13 +276,28 @@ class SectionsMixin(ServiceChildMixin):
 
 
 class SectionListCreateView(SectionsMixin, generics.ListCreateAPIView):
-    """All of a service's sections, in tree order of first image (not paged)."""
+    """All of a service's sections, in tree order of first image (not paged).
+
+    PUT replaces them all with the tree sent, in one transaction.
+    """
 
     pagination_class = None
 
     def perform_create(self, serializer):
         section = serializer.save(service=self.get_service())
         serializer.instance = self.reload(section)
+
+    def put(self, request, service_id):
+        tree = SectionTreeSerializer(data=request.data)
+        tree.is_valid(raise_exception=True)
+        try:
+            section_tree.replace_sections(
+                self.get_service(), tree.validated_data["sections"]
+            )
+        except section_tree.SectionTreeError as error:
+            key = "sections" if error.index is None else f"sections[{error.index}]"
+            raise ValidationError({key: error.messages})
+        return Response(self.get_serializer(self.get_queryset(), many=True).data)
 
 
 class SectionDetailView(SectionsMixin, generics.RetrieveUpdateDestroyAPIView):

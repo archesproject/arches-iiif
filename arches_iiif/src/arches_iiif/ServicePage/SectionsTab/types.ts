@@ -4,3 +4,10 @@ export interface SectionFieldRow {
     label: string;
     value: string;
 }
+
+// Something to make sections from: a value for each image, in order.
+export interface GroupingColumn {
+    id: string;
+    label: string;
+    values: string[];
+}

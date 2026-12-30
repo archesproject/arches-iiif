@@ -128,6 +128,7 @@ export function makeSection(
         last_position: lastPosition,
         range_id: `range-${id}`,
         linked_resource: null,
+        extra_properties: {},
         label: { en: [id] },
         summary: {},
         rights: "",

@@ -18,6 +18,7 @@ import {
     fetchServiceImages,
     indentSection,
     outdentSection,
+    replaceSections,
     setFieldValue,
     updateSection,
 } from "@/arches_iiif/api.ts";
@@ -51,6 +52,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     deleteSection: vi.fn(),
     indentSection: vi.fn(),
     outdentSection: vi.fn(),
+    replaceSections: vi.fn(),
     createField: vi.fn(),
     setFieldValue: vi.fn(),
 }));
@@ -79,6 +81,39 @@ function makeSectionField(id: string, label: string): FieldDefinition {
         created_at: "",
         updated_at: "",
     };
+}
+
+function makeImageField(id: string, label: string): FieldDefinition {
+    return { ...makeSectionField(id, label), level: "image" };
+}
+
+function makeImageValue(
+    definition: string,
+    position: number,
+    text: string,
+): FieldValue {
+    return {
+        id: `${definition}-${position}`,
+        definition,
+        image: `image-${position}`,
+        section: null,
+        value: { en: [text] },
+    };
+}
+
+// Images labelled "Vol. 1, p. 1" to "Vol. 1, p. 20", then "Vol. 2, p. 1"
+// to "Vol. 2, p. 10".
+function makeLabelledImages(): ServiceImage[] {
+    return makeImages(30).map((image) => ({
+        ...image,
+        label: {
+            en: [
+                image.position <= 20
+                    ? `Vol. 1, p. ${image.position}`
+                    : `Vol. 2, p. ${image.position - 20}`,
+            ],
+        },
+    }));
 }
 
 function makeSectionValue(
@@ -154,6 +189,15 @@ async function open(wrapper: VueWrapper, label: string): Promise<void> {
         .trigger("click");
 }
 
+function titleButton(
+    wrapper: VueWrapper,
+    name: string,
+): DOMWrapper<HTMLButtonElement> {
+    return wrapper
+        .findAll<HTMLButtonElement>(".title-line button")
+        .find((button) => button.text() === name)!;
+}
+
 function dialogButton(name: string): HTMLButtonElement {
     return [
         ...document.body.querySelectorAll<HTMLButtonElement>(
@@ -200,7 +244,7 @@ describe("SectionsTab", () => {
                 label: { en: ["New section"] },
             });
             expect(reloadService).toHaveBeenCalled();
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a section at the end.",
             );
             expect(wrapper.find(".section-row.is-open .name").text()).toBe(
@@ -209,14 +253,272 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".empty").exists()).toBe(false);
         });
 
-        it("shows the later ways to create sections disabled", async () => {
+        it("offers to create sections from fields, and from labels only when they fall into runs", async () => {
             const { wrapper } = await mountTab(makeImages(20));
 
-            const later = wrapper.findAll(".title-line button:disabled");
-            expect(later.map((button) => button.text())).toEqual([
-                "Create from labels",
-                "Create from fields…",
+            expect(
+                wrapper
+                    .findAll(".title-line button")
+                    .map((button) => button.text()),
+            ).toEqual(["Create from fields…", "+ Add section"]);
+            expect(wrapper.find(".empty").text()).toContain(
+                "front, back and detail",
+            );
+        });
+    });
+
+    describe("creating sections", () => {
+        const VOL_1_RUN = makeSection("run-1", 1, 20, {
+            label: { en: ["Vol. 1"] },
+        });
+        const VOL_2_RUN = makeSection("run-2", 21, 30, {
+            label: { en: ["Vol. 2"] },
+        });
+
+        it("creates one section per run of labels, and can undo it", async () => {
+            const { wrapper } = await mountTab(makeLabelledImages());
+            vi.mocked(replaceSections).mockResolvedValue([]);
+
+            expect(wrapper.find(".empty").text()).toContain(
+                "Your labels start with “Vol. 1”, “Vol. 2”… Create from labels would make 2 sections from them",
+            );
+            expect(
+                titleButton(wrapper, "Create from labels").attributes("title"),
+            ).toBe(
+                "Makes one section per run of images whose labels start the same way (2 sections)",
+            );
+            fetchSectionsMock.mockResolvedValue([VOL_1_RUN, VOL_2_RUN]);
+            await wrapper.find(".empty button").trigger("click");
+            await flushPromises();
+
+            expect(replaceSections).toHaveBeenCalledWith("service-1", [
+                {
+                    key: "0",
+                    parent: null,
+                    label: { en: ["Vol. 1"] },
+                    first_image: "image-1",
+                    last_image: "image-20",
+                },
+                {
+                    key: "1",
+                    parent: null,
+                    label: { en: ["Vol. 2"] },
+                    first_image: "image-21",
+                    last_image: "image-30",
+                },
             ]);
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Created 2 sections from labels.",
+            );
+            expect(rowTexts(wrapper)).toEqual([
+                "Vol. 1 Images 1–20 · 20 images",
+                "Vol. 2 Images 21–30 · 10 images",
+            ]);
+
+            fetchSectionsMock.mockResolvedValue([]);
+            await wrapper.find(".done-message .undo").trigger("click");
+            await flushPromises();
+
+            expect(replaceSections).toHaveBeenLastCalledWith("service-1", []);
+            expect(wrapper.find(".done-message span").text()).toBe("Undone.");
+            expect(wrapper.find(".done-message .undo").exists()).toBe(false);
+        });
+
+        it("replaces the sections there are from the title line", async () => {
+            const { wrapper } = await mountTab(makeLabelledImages(), [
+                VOL_1_RUN,
+            ]);
+            vi.mocked(replaceSections).mockResolvedValue([]);
+            fetchSectionsMock.mockResolvedValue([VOL_1_RUN, VOL_2_RUN]);
+            await open(wrapper, "Vol. 1");
+
+            await titleButton(wrapper, "Create from labels").trigger("click");
+            await flushPromises();
+
+            expect(replaceSections).toHaveBeenCalledTimes(1);
+            expect(wrapper.find(".section-row.is-open").exists()).toBe(false);
+        });
+
+        it("creates sections from fields picked in a dialog", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([
+                makeImageField("box", "Box"),
+            ]);
+            vi.mocked(fetchFieldValues).mockResolvedValue(
+                // Image 20 has no box.
+                pageOf(
+                    makeImages(19).map((image) =>
+                        makeImageValue(
+                            "box",
+                            image.position,
+                            image.position <= 12 ? "Box 1" : "Box 2",
+                        ),
+                    ),
+                ),
+            );
+            const { wrapper } = await mountTab(makeImages(20));
+            vi.mocked(replaceSections).mockResolvedValue([]);
+
+            await titleButton(wrapper, "Create from fields…").trigger("click");
+            await flushPromises();
+
+            const dialog = document.body.querySelector(".p-dialog")!;
+            expect(dialog.textContent).toContain("Create sections from fields");
+            expect(dialog.textContent).toContain("Box 1Images 1–12");
+            dialogButton("Create sections").click();
+            await flushPromises();
+
+            expect(replaceSections).toHaveBeenCalledWith("service-1", [
+                {
+                    key: "0",
+                    parent: null,
+                    label: { en: ["Box 1"] },
+                    first_image: "image-1",
+                    last_image: "image-12",
+                },
+                {
+                    key: "1",
+                    parent: null,
+                    label: { en: ["Box 2"] },
+                    first_image: "image-13",
+                    last_image: "image-19",
+                },
+            ]);
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Created 2 sections from fields.",
+            );
+        });
+
+        it("says when the sections weren't created", async () => {
+            const { wrapper } = await mountTab(makeLabelledImages(), [
+                VOL_1_RUN,
+            ]);
+            vi.mocked(replaceSections).mockRejectedValue(new Error("Offline"));
+            await open(wrapper, "Vol. 1");
+
+            await titleButton(wrapper, "Create from labels").trigger("click");
+            await flushPromises();
+
+            expect(document.body.textContent).toContain(
+                "The sections weren't changed",
+            );
+            expect(wrapper.find(".section-row.is-open").exists()).toBe(true);
+            expect(wrapper.find(".done-message").exists()).toBe(false);
+        });
+    });
+
+    describe("undo", () => {
+        const DATES = makeSectionField("dates", "Dates");
+
+        async function deleteVolume2(wrapper: VueWrapper): Promise<void> {
+            vi.mocked(deleteSection).mockResolvedValue();
+            fetchSectionsMock.mockResolvedValue([VOL_1]);
+            await open(wrapper, "Vol. 2");
+            await toolbarButton(wrapper, "Delete").trigger("click");
+            await flushPromises();
+            dialogButton("Delete").click();
+            await flushPromises();
+        }
+
+        it("brings back a deleted section with its ids and Other fields", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([DATES]);
+            vi.mocked(fetchFieldValues).mockResolvedValue(
+                pageOf([makeSectionValue("dates", "vol-2", "1925")]),
+            );
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+            await deleteVolume2(wrapper);
+            vi.mocked(replaceSections).mockResolvedValue([]);
+            fetchSectionsMock.mockResolvedValue([VOL_1, VOL_2]);
+
+            await wrapper.find(".done-message .undo").trigger("click");
+            await flushPromises();
+
+            const tree = vi.mocked(replaceSections).mock.calls[0][1];
+            expect(tree.map((entry) => [entry.key, entry.id])).toEqual([
+                ["vol-1", "vol-1"],
+                ["vol-2", "vol-2"],
+            ]);
+            expect(tree[1]).toMatchObject({
+                parent: null,
+                first_image: "image-41",
+                last_image: "image-80",
+                label: { en: ["Vol. 2"] },
+                range_id: "range-vol-2",
+                extra_properties: {},
+                field_values: [
+                    { definition: "dates", value: { en: ["1925"] } },
+                ],
+            });
+            expect(tree[0].field_values).toEqual([]);
+            expect(rowTexts(wrapper)).toHaveLength(2);
+            await open(wrapper, "Vol. 2");
+            expect(
+                (
+                    wrapper.find(".section-fields .field-row input")
+                        .element as HTMLInputElement
+                ).value,
+            ).toBe("1925");
+        });
+
+        it("keeps Undo when undoing fails", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+            await deleteVolume2(wrapper);
+            vi.mocked(replaceSections).mockRejectedValue(new Error("Offline"));
+
+            await wrapper.find(".done-message .undo").trigger("click");
+            await flushPromises();
+
+            expect(document.body.textContent).toContain("Offline");
+            expect(wrapper.find(".done-message .undo").exists()).toBe(true);
+        });
+
+        it("is forgotten after a section's own fields change", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([DATES]);
+            vi.mocked(fetchFieldValues).mockResolvedValue(
+                pageOf([makeSectionValue("dates", "vol-1", "1921")]),
+            );
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+            await deleteVolume2(wrapper);
+            vi.mocked(updateSection).mockResolvedValue(VOL_1);
+            vi.mocked(setFieldValue).mockResolvedValue(undefined);
+            await open(wrapper, "Vol. 1");
+
+            const input = wrapper.find(".section-fields .field-row input");
+            await input.setValue("1922");
+            await input.trigger("change");
+            await flushPromises();
+
+            expect(wrapper.find(".done-message .undo").exists()).toBe(false);
+        });
+
+        it("is forgotten after a label changes", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+            await deleteVolume2(wrapper);
+            vi.mocked(updateSection).mockResolvedValue(VOL_1);
+            await open(wrapper, "Vol. 1");
+
+            const label = wrapper.find(".section-editor input");
+            await label.setValue("Volume 1");
+            await label.trigger("change");
+            await flushPromises();
+
+            expect(wrapper.find(".done-message .undo").exists()).toBe(false);
+        });
+
+        it("is forgotten after a field is added", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([DATES]);
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+            await deleteVolume2(wrapper);
+            vi.mocked(setFieldValue).mockResolvedValue(undefined);
+            await open(wrapper, "Vol. 1");
+
+            await wrapper.find(".section-fields .add-field").trigger("click");
+            const [name, value] = wrapper.findAll(".new-field input");
+            await name.setValue("Dates");
+            await value.setValue("1921");
+            await wrapper.find(".new-field").trigger("submit");
+            await flushPromises();
+
+            expect(wrapper.find(".done-message .undo").exists()).toBe(false);
         });
     });
 
@@ -381,7 +683,7 @@ describe("SectionsTab", () => {
             await flushPromises();
 
             expect(indentSection).toHaveBeenCalledWith("service-1", "vol-2");
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "“Vol. 2” is now inside “Vol. 1”, which now runs to image 80 to hold it.",
             );
             expect(rowTexts(wrapper)[0]).toBe(
@@ -408,7 +710,7 @@ describe("SectionsTab", () => {
             await toolbarButton(wrapper, "Indent").trigger("click");
             await flushPromises();
 
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "“Vol. 2” is now inside “All”.",
             );
         });
@@ -430,7 +732,7 @@ describe("SectionsTab", () => {
             await flushPromises();
 
             expect(outdentSection).toHaveBeenCalledWith("service-1", "letters");
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "“Letters” moved up a level, into “Vol. 2”.",
             );
 
@@ -438,7 +740,7 @@ describe("SectionsTab", () => {
             await toolbarButton(wrapper, "Outdent").trigger("click");
             await flushPromises();
 
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "“Index” moved up a level, to the top.",
             );
         });
@@ -466,7 +768,7 @@ describe("SectionsTab", () => {
                 parent: null,
                 label: { en: ["New section"] },
             });
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a section after “Vol. 1”.",
             );
 
@@ -484,7 +786,7 @@ describe("SectionsTab", () => {
                 parent: "vol-2",
                 label: { en: ["New section"] },
             });
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a smaller section inside “Vol. 2”.",
             );
             expect(wrapper.find(".section-row.is-open .name").text()).toBe(
@@ -511,7 +813,7 @@ describe("SectionsTab", () => {
             );
             expect(wrapper.find(".done-message").exists()).toBe(false);
 
-            await wrapper.find(".title-line button:enabled").trigger("click");
+            await titleButton(wrapper, "+ Add section").trigger("click");
             await flushPromises();
 
             expect(document.body.textContent).toContain("Offline");
@@ -551,7 +853,7 @@ describe("SectionsTab", () => {
                 "vol-2",
                 "keep",
             );
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "Deleted “Vol. 2”. 1 smaller section moved up a level. Its images are still in the service.",
             );
             expect(wrapper.find(".section-row.is-open").exists()).toBe(false);
@@ -590,7 +892,7 @@ describe("SectionsTab", () => {
                 "index",
                 "delete",
             );
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "Deleted “Index”. 1 smaller section deleted with it. Its images are still in the service.",
             );
         });
@@ -638,7 +940,7 @@ describe("SectionsTab", () => {
             dialogButton("Delete section").click();
             await flushPromises();
 
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "Deleted “Untitled section”. Its images are still in the service.",
             );
         });
@@ -663,7 +965,7 @@ describe("SectionsTab", () => {
             dialogButton("Delete section").click();
             await flushPromises();
 
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "Deleted “Vol. 1”. Its images are still in the service.",
             );
             expect(wrapper.find(".empty").exists()).toBe(true);
@@ -954,7 +1256,7 @@ describe("SectionsTab", () => {
                 parent: "part",
                 label: { en: ["New section"] },
             });
-            expect(wrapper.find(".done-message").text()).toBe(
+            expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a smaller section inside “Part”, from image 11.",
             );
             expect(wrapper.find(".section-row.is-open .name").text()).toBe(

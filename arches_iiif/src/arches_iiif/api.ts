@@ -24,6 +24,7 @@ import type {
     ServiceImageChanges,
     Section,
     SectionChanges,
+    SectionTreeEntry,
 } from "@/arches_iiif/types.ts";
 
 const URL_NAMES = {
@@ -356,6 +357,19 @@ export function deleteSection(
             { children },
         ),
         "DELETE",
+    );
+}
+
+// Replaces all of a service's sections with the tree given, in one
+// transaction; resolves to the new sections in tree order.
+export function replaceSections(
+    serviceId: string,
+    sections: SectionTreeEntry[],
+): Promise<Section[]> {
+    return request(
+        generateArchesURL(URL_NAMES.sections, { service_id: serviceId }),
+        "PUT",
+        { sections },
     );
 }
 
