@@ -8,6 +8,7 @@ import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 
+const ADD_REQUESTED_EVENT = "add-requested" as const;
 const FILTER_CLEARED_EVENT = "filter-cleared" as const;
 const MOVE_REQUESTED_EVENT = "move-requested" as const;
 const REMOVE_REQUESTED_EVENT = "remove-requested" as const;
@@ -22,6 +23,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+    (event: typeof ADD_REQUESTED_EVENT): void;
     (event: typeof FILTER_CLEARED_EVENT): void;
     (event: typeof MOVE_REQUESTED_EVENT): void;
     (event: typeof REMOVE_REQUESTED_EVENT): void;
@@ -80,15 +82,13 @@ const selectionText = computed((): string =>
             />
         </button>
         <span class="hint">{{ props.hint }}</span>
-        <LaterFeature :message="laterFeatures.upload">
-            <Button
-                size="small"
-                variant="outlined"
-                icon="pi pi-plus"
-                :label="$gettext('Add images')"
-                :disabled="true"
-            />
-        </LaterFeature>
+        <Button
+            size="small"
+            variant="outlined"
+            icon="pi pi-plus"
+            :label="$gettext('Add images')"
+            @click="emit(ADD_REQUESTED_EVENT)"
+        />
         <LaterFeature :message="laterFeatures.contentState">
             <Button
                 size="small"

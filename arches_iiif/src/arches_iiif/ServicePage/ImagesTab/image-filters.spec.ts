@@ -22,7 +22,12 @@ const IMAGES = [
     makeImage(3, { label: {}, file_name: "LEDGER_3.tif", nav_date: null }),
 ];
 
-const NO_FILTERS = { search: "", missingKey: null, sectionId: null };
+const NO_FILTERS = {
+    search: "",
+    missingKey: null,
+    sectionId: null,
+    onlyIds: null,
+};
 
 function positions(filters: Partial<typeof NO_FILTERS>): number[] {
     return filterImages(
@@ -50,6 +55,12 @@ describe("filterImages", () => {
         expect(positions({ missingKey: "date", search: "raking" })).toEqual([
             2,
         ]);
+    });
+
+    it("keeps only the images just added", () => {
+        expect(positions({ onlyIds: new Set(["image-1", "image-3"]) })).toEqual(
+            [1, 3],
+        );
     });
 
     it("ignores a filter for a field or section that is gone", () => {

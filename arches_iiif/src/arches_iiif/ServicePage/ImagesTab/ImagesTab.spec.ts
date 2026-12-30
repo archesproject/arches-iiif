@@ -9,6 +9,7 @@ import Select from "openvue/select";
 import Toast from "openvue/toast";
 
 import ImagesTab from "@/arches_iiif/ServicePage/ImagesTab/ImagesTab.vue";
+import AddImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/AddImagesDialog.vue";
 import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
     ApiError,
@@ -25,13 +26,14 @@ import {
     makeImage,
     makeImages,
     makeSection,
+    makeService,
     mountPage,
     pageOf,
 } from "@/arches_iiif/test-utils.ts";
 
 import type { VueWrapper } from "@vue/test-utils";
 
-import type { ServiceImage } from "@/arches_iiif/types.ts";
+import type { Service, ServiceImage } from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
@@ -43,6 +45,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     deleteServiceImage: vi.fn(),
     updateServiceImage: vi.fn(),
     setFieldValue: vi.fn(),
+    uploadServiceImage: vi.fn(),
 }));
 
 const fetchImagesMock = vi.mocked(fetchServiceImages);
@@ -54,12 +57,13 @@ const deleteMock = vi.mocked(deleteServiceImage);
 const updateMock = vi.mocked(updateServiceImage);
 const setValueMock = vi.mocked(setFieldValue);
 const reloadService = vi.fn();
+const hostService = ref<Service | null>(null);
 
 // The tab as the service page shows it: with the service context, and the
 // confirm dialog and toasts the app provides.
 const Host = defineComponent({
     setup() {
-        provideService({ service: ref(null), reload: reloadService });
+        provideService({ service: hostService, reload: reloadService });
         return () => [
             h(ImagesTab, { serviceId: "service-1" }),
             h(ConfirmDialog),
@@ -105,6 +109,7 @@ enableAutoUnmount(afterEach);
 
 beforeEach(() => {
     vi.resetAllMocks();
+    hostService.value = null;
     fetchFieldsMock.mockResolvedValue([]);
     fetchValuesMock.mockResolvedValue(pageOf([]));
     fetchSectionsMock.mockResolvedValue([]);
@@ -878,6 +883,186 @@ describe("ImagesTab", () => {
             expect(toastText()).toContain("2 images weren't changed");
             expect(toastText()).toContain("Not allowed.");
             expect(input(wrapper, "bulk-edit-date").element.value).toBe("1930");
+        });
+    });
+
+    describe("adding images", () => {
+        function imageFile(name: string): File {
+            return new File(["x"], name, { type: "image/jpeg" });
+        }
+
+        function filesDrop(files: File[]) {
+            return { dataTransfer: { files, types: ["Files"] } };
+        }
+
+        function dialogOf(wrapper: VueWrapper) {
+            return wrapper.findComponent(AddImagesDialog);
+        }
+
+        function listedFiles(): string[] {
+            return [
+                ...document.body.querySelectorAll(
+                    ".add-images .file-row .name",
+                ),
+            ].map((name) => name.textContent);
+        }
+
+        it("opens the dialog from the results bar", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            expect(dialogOf(wrapper).props("visible")).toBe(false);
+
+            await button(wrapper, "Add images").trigger("click");
+            await flushPromises();
+
+            expect(dialogOf(wrapper).props()).toMatchObject({
+                visible: true,
+                serviceTitle: "Untitled service",
+                serviceRights: "",
+                imageCount: 3,
+                selectedPosition: null,
+                hasSections: false,
+                initialFiles: [],
+            });
+        });
+
+        it("goes after the last selected image", async () => {
+            const { wrapper } = await mountTab(makeImages(4));
+            await wrapper.findAll(".image-card .select")[2].setValue(true);
+            await wrapper.findAll(".image-card .select")[0].setValue(true);
+
+            expect(dialogOf(wrapper).props("selectedPosition")).toBe(3);
+        });
+
+        it("takes files dropped on the add tile, or opens empty from it", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            const tile = wrapper.find(".add-tile");
+
+            await tile.trigger("dragover", {
+                dataTransfer: { types: ["text/plain"] },
+            });
+            expect(tile.classes()).not.toContain("drop-target");
+            await tile.trigger("dragover", filesDrop([]));
+            expect(tile.classes()).toContain("drop-target");
+            await tile.trigger("dragleave");
+            expect(tile.classes()).not.toContain("drop-target");
+            await tile.trigger("drop", filesDrop([]));
+            expect(dialogOf(wrapper).props("visible")).toBe(false);
+
+            await tile.trigger("drop", filesDrop([imageFile("new.jpg")]));
+            await flushPromises();
+
+            expect(dialogOf(wrapper).props("visible")).toBe(true);
+            expect(listedFiles()).toEqual(["new.jpg"]);
+
+            dialogOf(wrapper).vm.$emit("update:visible", false);
+            await tile.find("button").trigger("click");
+            await flushPromises();
+            expect(dialogOf(wrapper).props("initialFiles")).toEqual([]);
+        });
+
+        it("adds to a service with one image or none", async () => {
+            const { wrapper } = await mountTab([]);
+            const area = wrapper.find(".add-area");
+
+            await area.trigger("dragover", { dataTransfer: { types: [] } });
+            expect(area.classes()).not.toContain("drop-target");
+            await area.trigger("dragover", filesDrop([]));
+            expect(area.classes()).toContain("drop-target");
+            await area.trigger("dragleave");
+            await area.trigger("drop", filesDrop([]));
+            expect(dialogOf(wrapper).props("visible")).toBe(false);
+
+            await area.trigger("drop", filesDrop([imageFile("first.jpg")]));
+            await flushPromises();
+            expect(listedFiles()).toEqual(["first.jpg"]);
+            expect(dialogOf(wrapper).props("imageCount")).toBe(0);
+
+            dialogOf(wrapper).vm.$emit("update:visible", false);
+            await area.find("button").trigger("click");
+            expect(dialogOf(wrapper).props("visible")).toBe(true);
+
+            fetchImagesMock.mockResolvedValue(pageOf([makeImage(1)]));
+            dialogOf(wrapper).vm.$emit("added", {
+                imageIds: ["image-1"],
+                afterPosition: null,
+            });
+            await flushPromises();
+
+            expect(wrapper.find(".added-banner strong").text()).toBe(
+                "1 image added. Fill in its metadata in the panel.",
+            );
+            expect(wrapper.find(".single-image .card").exists()).toBe(true);
+        });
+
+        it("shows just the new images, with a banner", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await wrapper.findAll(".image-card .select")[0].setValue(true);
+            fetchImagesMock.mockResolvedValue(pageOf(makeImages(5)));
+
+            dialogOf(wrapper).vm.$emit("added", {
+                imageIds: ["image-4", "image-5"],
+                afterPosition: null,
+            });
+            await flushPromises();
+
+            expect(fetchImagesMock).toHaveBeenCalledTimes(2);
+            expect(reloadService).toHaveBeenCalled();
+            expect(cardNames(wrapper)).toEqual(["Page 4", "Page 5"]);
+            expect(barText(wrapper)).toBe("2 of 5 images");
+            expect(wrapper.find(".results-bar .filter").text()).toBe(
+                "Just added",
+            );
+            expect(wrapper.find(".results-bar .selection").exists()).toBe(
+                false,
+            );
+            expect(wrapper.find(".add-tile").exists()).toBe(false);
+            const banner = wrapper.find(".added-banner");
+            expect(banner.attributes("role")).toBe("status");
+            expect(banner.find("strong").text()).toBe(
+                "2 images added at the end. Fill in their metadata here, then clear the filter to see all images.",
+            );
+
+            await banner.find(".dismiss").trigger("click");
+
+            expect(wrapper.find(".added-banner").exists()).toBe(false);
+            expect(cardNames(wrapper)).toEqual(["Page 4", "Page 5"]);
+
+            await wrapper.find(".results-bar .filter").trigger("click");
+
+            expect(cardNames(wrapper)).toHaveLength(5);
+        });
+
+        it("says where they went, and hides the banner with the filter", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            fetchImagesMock.mockResolvedValue(pageOf(makeImages(4)));
+
+            dialogOf(wrapper).vm.$emit("added", {
+                imageIds: ["image-2"],
+                afterPosition: 1,
+            });
+            await flushPromises();
+
+            expect(wrapper.find(".added-banner strong").text()).toBe(
+                "1 image added after image #1. Fill in its metadata here, then clear the filter to see all images.",
+            );
+
+            await wrapper.find(".results-bar .filter").trigger("click");
+
+            expect(wrapper.find(".added-banner").exists()).toBe(false);
+        });
+
+        it("names the service and offers its rights", async () => {
+            hostService.value = makeService({
+                rights: "http://creativecommons.org/licenses/by/4.0/",
+            });
+            fetchSectionsMock.mockResolvedValue([makeSection("part", 1, 2)]);
+            const { wrapper } = await mountTab(makeImages(3));
+
+            expect(dialogOf(wrapper).props()).toMatchObject({
+                serviceTitle: "Ledger",
+                serviceRights: "http://creativecommons.org/licenses/by/4.0/",
+                hasSections: true,
+            });
         });
     });
 });

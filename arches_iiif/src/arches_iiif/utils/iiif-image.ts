@@ -3,8 +3,15 @@
 const QUALITY_AND_FORMAT = "0/default.jpg";
 
 // The whole image, scaled to fit inside a square of `size` pixels.
-// "!w,h" means the same in Image API 2 and 3.
-export function thumbnailUrl(imageServiceUrl: string, size: number): string {
+// "!w,h" means the same in Image API 2 and 3. Given the image's longest
+// side, a smaller image is asked for at its own size: servers may refuse
+// to scale up (Cantaloupe answers 403).
+export function thumbnailUrl(
+    imageServiceUrl: string,
+    size: number,
+    longestSide = 0,
+): string {
     const base = imageServiceUrl.replace(/\/+$/, "");
-    return `${base}/full/!${size},${size}/${QUALITY_AND_FORMAT}`;
+    const fitted = longestSide > 0 ? Math.min(size, longestSide) : size;
+    return `${base}/full/!${fitted},${fitted}/${QUALITY_AND_FORMAT}`;
 }

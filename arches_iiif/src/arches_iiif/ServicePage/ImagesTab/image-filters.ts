@@ -30,6 +30,7 @@ export function filterImages(
     );
     return images.filter(
         (image) =>
+            (!filters.onlyIds || filters.onlyIds.has(image.id)) &&
             (!search || searchableText(image).includes(search)) &&
             (!missingField || missingField.isMissing(image)) &&
             (!section ||

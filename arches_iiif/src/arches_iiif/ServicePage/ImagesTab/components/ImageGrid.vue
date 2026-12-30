@@ -2,10 +2,12 @@
 import { ref } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import ImageCard from "@/arches_iiif/ServicePage/ImagesTab/components/ImageCard.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
+import {
+    droppedFiles,
+    isFileDrag,
+} from "@/arches_iiif/ServicePage/ImagesTab/image-uploads.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
@@ -15,9 +17,15 @@ import type { ServiceImage } from "@/arches_iiif/types.ts";
 const SELECTION_TOGGLED_EVENT = "selection-toggled" as const;
 const IMAGE_OPENED_EVENT = "image-opened" as const;
 const IMAGE_DROPPED_EVENT = "image-dropped" as const;
+const ADD_REQUESTED_EVENT = "add-requested" as const;
 
 interface ImageEvent {
     imageId: string;
+}
+
+// Files dropped on the add tile; none when it was clicked.
+interface AddRequestedEvent {
+    files: File[];
 }
 
 interface ImageDroppedEvent {
@@ -40,13 +48,14 @@ const emit = defineEmits<{
     (event: typeof SELECTION_TOGGLED_EVENT, payload: ImageEvent): void;
     (event: typeof IMAGE_OPENED_EVENT, payload: ImageEvent): void;
     (event: typeof IMAGE_DROPPED_EVENT, payload: ImageDroppedEvent): void;
+    (event: typeof ADD_REQUESTED_EVENT, payload: AddRequestedEvent): void;
 }>();
 
 const { $gettext, current } = useGettext();
-const laterFeatures = useLaterFeatures();
 
 const draggedId = ref<string | null>(null);
 const dropTargetId = ref<string | null>(null);
+const isAddTarget = ref(false);
 
 function imageName(image: ServiceImage): string {
     return (
@@ -87,6 +96,22 @@ function drop(event: DragEvent, targetId: string): void {
     }
 }
 
+function dragOverAdd(event: DragEvent): void {
+    if (isFileDrag(event)) {
+        event.preventDefault();
+        isAddTarget.value = true;
+    }
+}
+
+function dropOnAdd(event: DragEvent): void {
+    isAddTarget.value = false;
+    const files = droppedFiles(event);
+    if (files.length > 0) {
+        event.preventDefault();
+        emit(ADD_REQUESTED_EVENT, { files });
+    }
+}
+
 function endDrag(): void {
     draggedId.value = null;
     dropTargetId.value = null;
@@ -118,7 +143,11 @@ function endDrag(): void {
                 :name-is-fallback="!textIn(image.label, current)"
                 :position="image.position"
                 :thumbnail-url="
-                    thumbnailUrl(image.image_service_url, props.thumbnailSize)
+                    thumbnailUrl(
+                        image.image_service_url,
+                        props.thumbnailSize,
+                        Math.max(image.width, image.height),
+                    )
                 "
                 :aspect-ratio="props.aspectRatio"
                 :missing-badges="missingBadges(image)"
@@ -133,22 +162,25 @@ function endDrag(): void {
         <li
             v-if="props.showAddTile"
             class="add-tile"
+            :class="{ 'drop-target': isAddTarget }"
+            @dragover="dragOverAdd"
+            @dragleave="isAddTarget = false"
+            @drop="dropOnAdd"
         >
-            <LaterFeature :message="laterFeatures.upload">
-                <span
-                    class="add-text"
-                    aria-disabled="true"
-                >
-                    <span class="add-title">
-                        <i
-                            class="pi pi-plus"
-                            aria-hidden="true"
-                        />
-                        <span>{{ $gettext("Add images") }}</span>
-                    </span>
-                    <span>{{ $gettext("drop files here") }}</span>
+            <button
+                class="add-text"
+                type="button"
+                @click="emit(ADD_REQUESTED_EVENT, { files: [] })"
+            >
+                <span class="add-title">
+                    <i
+                        class="pi pi-plus"
+                        aria-hidden="true"
+                    />
+                    <span>{{ $gettext("Add images") }}</span>
                 </span>
-            </LaterFeature>
+                <span>{{ $gettext("drop files here") }}</span>
+            </button>
         </li>
     </ul>
 </template>
@@ -187,7 +219,20 @@ function endDrag(): void {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 0.6rem;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 14rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.image-grid .add-tile .add-text:hover {
+    color: var(--p-primary-color);
 }
 
 .image-grid .add-tile .add-title {

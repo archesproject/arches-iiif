@@ -31,6 +31,17 @@ ImageServer.objects.create(
 2. **The file is written under a new name**: the original name made safe, then a random suffix and the format's extension, for example `ledger-vol-4-p-51-3f9a2c1b7d4e.tif`. Files are never overwritten.
 3. **The image is added** at the position asked for, or at the end, with any starting label, rights and date sent with it. If that fails, the file is removed again.
 
+## The Add images dialog
+
+The Images tab's **Add images** button, the dashed add tile and the add area of a one-image service open the dialog; dropping files on the tile or the add area opens it with those files listed.
+
+- **Where they go**: at the end, or after the selected image (the last one, when several are selected). Files keep the order they were chosen in.
+- **Start them with**: labels from the file names (without the extension) or none; rights, starting with the service's own; and a date (`1921`, `1921-03` or `1921-03-15`), stored as `navDate` at the start of that period.
+- Files are sent one at a time, each with its own progress. A file the server refuses is marked Failed with the reason, and the rest carry on. When every file was added the dialog closes; otherwise it stays open, locked, until it is closed.
+- Afterwards the tab shows just the new images, with a "Just added" filter and a status message saying where they went. Clearing the filter shows every image again.
+
+Adding from a IIIF manifest or from image URLs, and placing new images in a section, are shown disabled until later phases.
+
 ## Limits
 
 - The app sets no size limit. A proxy in front of Arches may: for nginx, raise `client_max_body_size` for the upload URL. Django streams large uploads to a temporary file (`FILE_UPLOAD_MAX_MEMORY_SIZE`), so they don't fill memory.

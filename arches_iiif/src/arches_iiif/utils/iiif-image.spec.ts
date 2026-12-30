@@ -14,4 +14,17 @@ describe("thumbnailUrl", () => {
             "http://images.example.net/iiif/2/b/full/!200,200/0/default.jpg",
         );
     });
+
+    it("doesn't ask a smaller image to scale up", () => {
+        expect(
+            thumbnailUrl("http://localhost:8182/iiif/2/c.jpg", 300, 259),
+        ).toBe(
+            "http://localhost:8182/iiif/2/c.jpg/full/!259,259/0/default.jpg",
+        );
+        expect(
+            thumbnailUrl("http://localhost:8182/iiif/2/c.jpg", 300, 2000),
+        ).toBe(
+            "http://localhost:8182/iiif/2/c.jpg/full/!300,300/0/default.jpg",
+        );
+    });
 });
