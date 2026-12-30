@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from "vue";
+import { computed, ref, toRef, toRefs, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
@@ -22,14 +22,16 @@ import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
 
 import { reorderServiceImages } from "@/arches_iiif/api.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
-import { useMetadataFields } from "@/arches_iiif/ServicePage/ImagesTab/composables/use-metadata-fields.ts";
+import { useMetadataFields } from "@/arches_iiif/ServicePage/composables/use-metadata-fields.ts";
+import { useFilterLabel } from "@/arches_iiif/ServicePage/composables/use-filter-label.ts";
 import { useOtherFields } from "@/arches_iiif/ServicePage/composables/use-other-fields.ts";
 import { useServiceImages } from "@/arches_iiif/ServicePage/composables/use-service-images.ts";
 import {
     countComplete,
     countMissing,
     filterImages,
-} from "@/arches_iiif/ServicePage/ImagesTab/image-filters.ts";
+    isFiltering,
+} from "@/arches_iiif/ServicePage/image-filters.ts";
 import {
     dropOnto,
     lastMovePosition,
@@ -53,7 +55,6 @@ import type {
 import type { Section } from "@/arches_iiif/types.ts";
 
 const TOAST_LIFE_MS = 6000;
-const FILTER_JOINER = " · ";
 // An em space: ordinary spaces would collapse in the list.
 const SECTION_INDENT = "\u2003";
 
@@ -65,7 +66,7 @@ const { $gettext, $ngettext, interpolate, current } = useGettext();
 const confirm = useConfirm();
 const toast = useToast();
 const router = useRouter();
-const { service, reload: reloadService } = useService();
+const { service, reload: reloadService, filters } = useService();
 const {
     images,
     imageFields,
@@ -80,10 +81,15 @@ const {
 } = useServiceImages(toRef(props, "serviceId"));
 const fields = useMetadataFields(imageFields, fieldValues);
 const otherFields = useOtherFields(imageFields);
+const filterLabel = useFilterLabel(filters, fields, sections);
 
-const search = ref("");
-const missingKey = ref<string | null>(null);
-const sectionId = ref<string | null>(null);
+// Shared with the Viewer, which steps through the same images.
+const {
+    search,
+    missingKey,
+    sectionId,
+    onlyIds: justAddedIds,
+} = toRefs(filters);
 const selectedIds = ref(new Set<string>());
 const page = ref(0);
 const isMoving = ref(false);
@@ -91,8 +97,6 @@ const moveDialogVisible = ref(false);
 const isPanelHidden = ref(false);
 const addDialogVisible = ref(false);
 const filesToAdd = ref<File[]>([]);
-// The images the dialog just added, shown on their own until cleared.
-const justAddedIds = ref<Set<string> | null>(null);
 const lastAdded = ref<AddedEvent | null>(null);
 
 const band = computed(() => sizeBand(images.value.length));
@@ -130,26 +134,10 @@ const addedMessage = computed((): string => {
     return interpolate(where, { count, position: added.afterPosition });
 });
 
-const isFiltered = computed(
-    (): boolean =>
-        search.value.trim() !== "" ||
-        missingKey.value !== null ||
-        sectionId.value !== null ||
-        justAddedIds.value !== null,
-);
+const isFiltered = computed((): boolean => isFiltering(filters));
 
 const shownImages = computed(() =>
-    filterImages(
-        images.value,
-        {
-            search: search.value,
-            missingKey: missingKey.value,
-            sectionId: sectionId.value,
-            onlyIds: justAddedIds.value,
-        },
-        fields.value,
-        sections.value,
-    ),
+    filterImages(images.value, filters, fields.value, sections.value),
 );
 
 const pageCount = computed((): number => {
@@ -229,34 +217,6 @@ const serviceTitle = computed(
 const selectedPosition = computed((): number | null => {
     const positions = selectedImages.value.map((image) => image.position);
     return positions.length > 0 ? Math.max(...positions) : null;
-});
-
-const filterLabel = computed((): string => {
-    const parts: string[] = [];
-    if (justAddedIds.value !== null) {
-        parts.push($gettext("Just added"));
-    }
-    const field = fields.value.find(
-        (candidate) => candidate.key === missingKey.value,
-    );
-    if (field) {
-        parts.push(
-            interpolate($gettext("Missing: %{field}"), { field: field.label }),
-        );
-    }
-    const section = sections.value.find(
-        (candidate) => candidate.id === sectionId.value,
-    );
-    if (section) {
-        parts.push(
-            interpolate($gettext("Section: %{section}"), {
-                section:
-                    textIn(section.label, current) ||
-                    $gettext("Untitled section"),
-            }),
-        );
-    }
-    return parts.join(FILTER_JOINER);
 });
 
 const canDrag = computed(
@@ -587,6 +547,7 @@ async function remove(imageIds: string[]): Promise<void> {
             v-model:hidden="isPanelHidden"
             :label="$gettext('Image metadata')"
             :rail-label="$gettext('Selection')"
+            :rail-marked="false"
             :hide-title="
                 $gettext('Hide this panel, to give the images more room')
             "

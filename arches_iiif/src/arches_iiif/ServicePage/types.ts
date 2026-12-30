@@ -1,4 +1,4 @@
-import type { LanguageMap } from "@/arches_iiif/types.ts";
+import type { LanguageMap, ServiceImage } from "@/arches_iiif/types.ts";
 
 // The Images and Viewer tabs' layout follows the number of images in the service
 // (docs/design, "Size bands").
@@ -39,4 +39,22 @@ export interface FieldValueChange {
 export interface OtherField {
     id: string;
     label: string;
+}
+
+// A field an image should have: one of the descriptive fields every image
+// has, or an Other field set up for the service's images.
+export interface MetadataField {
+    key: string;
+    label: string;
+    // Shown on a card that lacks it, such as "No label".
+    missingBadge: string;
+    isMissing: (image: ServiceImage) => boolean;
+}
+
+export interface ImageFilters {
+    search: string;
+    missingKey: string | null;
+    sectionId: string | null;
+    // Only these images (the ones just added), or null for all.
+    onlyIds: Set<string> | null;
 }

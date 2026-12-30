@@ -5,7 +5,7 @@ import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { ComputedRef, Ref } from "vue";
 
-import type { MetadataField } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+import type { MetadataField } from "@/arches_iiif/ServicePage/types.ts";
 import type {
     FieldDefinition,
     LanguageMap,

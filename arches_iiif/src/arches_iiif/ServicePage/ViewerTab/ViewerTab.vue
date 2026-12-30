@@ -8,31 +8,38 @@ import Skeleton from "openvue/skeleton";
 
 import ImageEditPanel from "@/arches_iiif/ServicePage/components/ImageEditPanel.vue";
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
+import FixImagePanel from "@/arches_iiif/ServicePage/ViewerTab/components/FixImagePanel.vue";
 import OpenSeadragonViewer from "@/arches_iiif/ServicePage/ViewerTab/components/OpenSeadragonViewer.vue";
+import OverviewBar from "@/arches_iiif/ServicePage/ViewerTab/components/OverviewBar.vue";
 import ThumbnailStrip from "@/arches_iiif/ServicePage/ViewerTab/components/ThumbnailStrip.vue";
 import ViewerToolbar from "@/arches_iiif/ServicePage/ViewerTab/components/ViewerToolbar.vue";
 
 import { routeNames } from "@/arches_iiif/route-names.ts";
+import { useFilterLabel } from "@/arches_iiif/ServicePage/composables/use-filter-label.ts";
+import { useMetadataFields } from "@/arches_iiif/ServicePage/composables/use-metadata-fields.ts";
 import { useOtherFields } from "@/arches_iiif/ServicePage/composables/use-other-fields.ts";
 import { useServiceImages } from "@/arches_iiif/ServicePage/composables/use-service-images.ts";
+import {
+    filterImages,
+    isComplete,
+    isFiltering,
+    noFilters,
+} from "@/arches_iiif/ServicePage/image-filters.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
     BAND_LAYOUTS,
     sizeBand,
 } from "@/arches_iiif/ServicePage/size-bands.ts";
-import {
-    stepIndex,
-    stripWindow,
-} from "@/arches_iiif/ServicePage/ViewerTab/viewer-navigation.ts";
+import { useViewerStrip } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-viewer-strip.ts";
+import { stepPosition } from "@/arches_iiif/ServicePage/ViewerTab/viewer-navigation.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { ViewerTool } from "@/arches_iiif/ServicePage/ViewerTab/types.ts";
-import type { ServiceImage } from "@/arches_iiif/types.ts";
+import type { LanguageMap, ServiceImage } from "@/arches_iiif/types.ts";
 
-// The strip shows up to this many thumbnails around the current image.
-const STRIP_SIZE = 12;
 // The query parameter that says which image is shown, by its position.
 const IMAGE_QUERY = "image";
+const POSITION_JOINER = " · ";
 
 const props = defineProps<{
     serviceId: string;
@@ -41,55 +48,214 @@ const props = defineProps<{
 const { $gettext, interpolate, current } = useGettext();
 const route = useRoute();
 const router = useRouter();
-const { service } = useService();
+const { service, filters } = useService();
 const {
     images,
     imageFields,
     fieldValues,
+    sections,
     isLoading,
     error,
     applyImage,
     applyFieldValue,
 } = useServiceImages(toRef(props, "serviceId"));
+const fields = useMetadataFields(imageFields, fieldValues);
 const otherFields = useOtherFields(imageFields);
+const filterLabel = useFilterLabel(filters, fields, sections);
 
 const viewerSection = ref<HTMLElement | null>(null);
 const deepZoom = ref<InstanceType<typeof OpenSeadragonViewer> | null>(null);
 const isFullScreen = ref(false);
 const isPanelHidden = ref(false);
+// What the fix panel last did. It outlives the panel, which is replaced
+// for each image, so "Saved #14." can still show on #15.
+const fixMessage = ref("");
 
 const band = computed(() => sizeBand(images.value.length));
+const isLarge = computed(
+    (): boolean => band.value === "some" || band.value === "many",
+);
+
+const filteredImages = computed(() =>
+    filterImages(images.value, filters, fields.value, sections.value),
+);
+
+// The Images tab's filter, while anything matches it.
+const isFiltered = computed(
+    (): boolean => isFiltering(filters) && filteredImages.value.length > 0,
+);
+
+// The images the arrows step through.
+const steppedImages = computed((): ServiceImage[] =>
+    isFiltered.value ? filteredImages.value : images.value,
+);
+
+const steppedPositions = computed((): number[] =>
+    steppedImages.value.map((image) => image.position),
+);
 
 // The image in the address, else the service's "open at" image, else the
-// first.
+// first the arrows step through. The address wins over the filter, so an
+// image fixed under a "missing" filter stays on screen.
 const currentImage = computed((): ServiceImage | null => {
     const position = Number(route.query[IMAGE_QUERY]);
     return (
         images.value.find((image) => image.position === position) ??
         images.value.find((image) => image.id === service.value?.start_image) ??
-        images.value[0] ??
+        steppedImages.value[0] ??
         null
     );
 });
 
-// -1 for an empty service, which shows no strip or arrows.
-const currentIndex = computed((): number =>
-    images.value.findIndex((image) => image === currentImage.value),
+const strip = useViewerStrip({
+    images,
+    steppedImages,
+    currentImage,
+    band,
+    isFiltered,
+    fields,
+    sections,
+});
+
+// The top-level section the current image is in, if any.
+const currentSection = computed(() =>
+    sections.value.find(
+        (section) =>
+            section.parent === null &&
+            currentImage.value !== null &&
+            section.first_position <= currentImage.value.position &&
+            section.last_position >= currentImage.value.position,
+    ),
 );
 
-const strip = computed(() =>
-    stripWindow(images.value.length, currentIndex.value, STRIP_SIZE),
+// "Image 2 of 3" for a few images. A larger service gives the image's
+// number, its section, and its place in the filter.
+const positionText = computed((): string => {
+    const image = currentImage.value;
+    if (!image || images.value.length < 2) {
+        return "";
+    }
+    if (!isLarge.value) {
+        return interpolate($gettext("Image %{position} of %{total}"), {
+            position: steppedPositions.value.indexOf(image.position) + 1,
+            total: steppedImages.value.length,
+        });
+    }
+    const parts: string[] = [];
+    const index = steppedPositions.value.indexOf(image.position);
+    if (isFiltered.value && index >= 0) {
+        parts.push(
+            interpolate($gettext("%{index} of %{count}"), {
+                index: index + 1,
+                count: steppedImages.value.length,
+            }),
+        );
+    }
+    if (currentSection.value) {
+        parts.push(sectionName(currentSection.value.label));
+    }
+    parts.push(
+        interpolate($gettext("#%{position} of %{total}"), {
+            position: image.position,
+            total: images.value.length,
+        }),
+    );
+    return parts.join(POSITION_JOINER);
+});
+
+// What the filter is called on the strip: its chips, or the search.
+const filterName = computed(
+    (): string =>
+        filterLabel.value ||
+        interpolate($gettext("Search: “%{search}”"), {
+            search: filters.search.trim(),
+        }),
 );
 
-// With one image there is nowhere for the arrows to go.
-const positionText = computed((): string =>
-    images.value.length > 1
-        ? interpolate($gettext("Image %{position} of %{total}"), {
-              position: currentIndex.value + 1,
-              total: images.value.length,
+const filterNote = computed((): string => {
+    if (!isFiltered.value) {
+        return "";
+    }
+    const values = {
+        count: steppedImages.value.length,
+        filter: filterName.value,
+    };
+    return strip.isWholeStrip.value
+        ? interpolate(
+              $gettext(
+                  "The arrows step through the %{count} images filtered on the Images tab (%{filter}); the rest are faded.",
+              ),
+              values,
+          )
+        : interpolate(
+              $gettext(
+                  "Showing the %{count} images filtered on the Images tab (%{filter}).",
+              ),
+              values,
+          );
+});
+
+const fadedNote = computed((): string =>
+    isFiltered.value ? $gettext("Faded: outside the filter") : "",
+);
+
+const isCurrentIncomplete = computed(
+    (): boolean =>
+        isLarge.value &&
+        currentImage.value !== null &&
+        !isComplete(currentImage.value, fields.value),
+);
+
+const missingField = computed(() =>
+    fields.value.find((field) => field.key === filters.missingKey),
+);
+
+// Where the fix panel's "Save and next" goes: the next image the arrows
+// would show, or this one when it is the last the filter leaves.
+const nextPosition = computed((): number =>
+    // The fix panel, which alone asks, shows only with an image.
+    stepPosition(steppedPositions.value, shownImage().position, 1),
+);
+
+const nextLabel = computed((): string =>
+    missingField.value
+        ? interpolate($gettext("Save, next missing %{field}"), {
+              field: missingField.value.label,
           })
-        : "",
+        : $gettext("Save and next"),
 );
+
+const fixTip = computed((): string =>
+    missingField.value
+        ? interpolate(
+              $gettext(
+                  "You are stepping through the images missing: %{field}. Each one you fix drops out of the list.",
+              ),
+              { field: missingField.value.label },
+          )
+        : $gettext(
+              "Fields with an orange outline are empty. Changes are saved here; viewers see them once the service is published.",
+          ),
+);
+
+// Where the image is, for the fix panel: its section, or its size when the
+// service has no sections.
+const imageWhere = computed((): string => {
+    if (currentSection.value) {
+        return interpolate($gettext("in section “%{section}”"), {
+            section: sectionName(currentSection.value.label),
+        });
+    }
+    if (sections.value.length > 0) {
+        return $gettext("not in a section");
+    }
+    // The fix panel, which alone asks, shows only with an image.
+    const image = shownImage();
+    return interpolate($gettext("%{width} × %{height}"), {
+        width: image.width,
+        height: image.height,
+    });
+});
 
 onMounted(() => {
     document.addEventListener("fullscreenchange", followFullScreen);
@@ -99,19 +265,64 @@ onBeforeUnmount(() => {
     document.removeEventListener("fullscreenchange", followFullScreen);
 });
 
+// The image on screen, for what shows only with one: the toolbar, the
+// strip and the panel.
+function shownImage(): ServiceImage {
+    return currentImage.value as ServiceImage;
+}
+
 function imageName(image: ServiceImage): string {
     return textIn(image.label, current) || image.file_name;
 }
 
+function sectionName(label: LanguageMap): string {
+    return textIn(label, current) || $gettext("Untitled section");
+}
+
+// Picking an image outside the filter clears the filter, so the arrows go
+// on from there.
 function show(position: number): void {
+    if (isFiltered.value && !steppedPositions.value.includes(position)) {
+        Object.assign(filters, noFilters());
+    }
+    fixMessage.value = "";
+    goTo(position);
+}
+
+function goTo(position: number): void {
     void router.replace({
         query: { ...route.query, [IMAGE_QUERY]: String(position) },
     });
 }
 
-function step(by: number): void {
-    const index = stepIndex(images.value.length, currentIndex.value, by);
-    show(images.value[index].position);
+function step(by: 1 | -1): void {
+    fixMessage.value = "";
+    goTo(stepPosition(steppedPositions.value, shownImage().position, by));
+}
+
+function showAll(): void {
+    Object.assign(filters, noFilters());
+}
+
+function savedDraft(position: number): void {
+    fixMessage.value = interpolate($gettext("Saved #%{position}."), {
+        position,
+    });
+}
+
+// After "Save and next". If that emptied the filter (the last image
+// missing a label got one), the filter is cleared and the panel says so.
+function moveOn(position: number): void {
+    if (isFiltering(filters) && filteredImages.value.length === 0) {
+        Object.assign(filters, noFilters());
+        fixMessage.value = interpolate(
+            $gettext(
+                "%{saved} No images match the filter now, so it was cleared.",
+            ),
+            { saved: fixMessage.value },
+        );
+    }
+    goTo(position);
 }
 
 function applyTool(tool: ViewerTool): void {
@@ -189,15 +400,50 @@ function followFullScreen(): void {
                     :image-service-url="currentImage.image_service_url"
                     :caption="imageName(currentImage)"
                 />
-                <ThumbnailStrip
+                <div
                     v-if="images.length > 1"
-                    :images="images.slice(strip.start, strip.end)"
-                    :current-id="currentImage.id"
-                    :has-more-before="strip.start > 0"
-                    :has-more-after="strip.end < images.length"
-                    :aspect-ratio="BAND_LAYOUTS[band].aspectRatio"
-                    @image-picked="show($event.position)"
-                />
+                    class="strip-area"
+                >
+                    <p
+                        v-if="filterNote"
+                        class="filter-note"
+                    >
+                        <span>{{ filterNote }}</span>
+                        <button
+                            type="button"
+                            @click="showAll"
+                        >
+                            {{
+                                interpolate($gettext("Show all %{total}"), {
+                                    total: images.length,
+                                })
+                            }}
+                        </button>
+                    </p>
+                    <ThumbnailStrip
+                        :images="strip.stripImages.value"
+                        :current-id="currentImage.id"
+                        :has-more-before="strip.hasMoreBefore.value"
+                        :has-more-after="strip.hasMoreAfter.value"
+                        :aspect-ratio="BAND_LAYOUTS[band].aspectRatio"
+                        :is-whole="strip.isWholeStrip.value"
+                        :marked-ids="strip.markedIds.value"
+                        :faded-ids="strip.fadedIds.value"
+                        :section-start-ids="strip.sectionStartIds.value"
+                        :faded-note="fadedNote"
+                        @image-picked="show($event.position)"
+                    />
+                    <OverviewBar
+                        v-if="strip.hasOverviewBar.value"
+                        :images="images"
+                        :current-id="currentImage.id"
+                        :marked-ids="strip.markedIds.value"
+                        :faded-ids="strip.fadedIds.value"
+                        :sections="strip.barSections.value"
+                        :faded-note="fadedNote"
+                        @image-picked="show($event.position)"
+                    />
+                </div>
             </section>
         </div>
         <SidePanel
@@ -208,14 +454,21 @@ function followFullScreen(): void {
             :hide-title="
                 $gettext('Hide this panel, to give the image more room')
             "
+            :rail-marked="isCurrentIncomplete"
         >
-            <ImageEditPanel
+            <FixImagePanel
+                v-if="isLarge"
                 :key="currentImage.id"
                 :service-id="props.serviceId"
                 :image="currentImage"
                 :total="images.length"
                 :other-fields="otherFields"
                 :values="fieldValues.get(currentImage.id)"
+                :where="imageWhere"
+                :next-position="nextPosition"
+                :next-label="nextLabel"
+                :message="fixMessage"
+                :tip="fixTip"
                 @image-saved="applyImage($event.image)"
                 @field-value-saved="
                     applyFieldValue(
@@ -224,17 +477,37 @@ function followFullScreen(): void {
                         $event.value,
                     )
                 "
+                @draft-saved="savedDraft($event.position)"
+                @next-requested="moveOn($event.position)"
             />
-            <p
-                v-if="images.length > 1"
-                class="panel-note"
-            >
-                {{
-                    $gettext(
-                        "The image arrows in the viewer step through the images and this panel follows.",
-                    )
-                }}
-            </p>
+            <template v-else>
+                <ImageEditPanel
+                    :key="currentImage.id"
+                    :service-id="props.serviceId"
+                    :image="currentImage"
+                    :total="images.length"
+                    :other-fields="otherFields"
+                    :values="fieldValues.get(currentImage.id)"
+                    @image-saved="applyImage($event.image)"
+                    @field-value-saved="
+                        applyFieldValue(
+                            $event.imageId,
+                            $event.fieldId,
+                            $event.value,
+                        )
+                    "
+                />
+                <p
+                    v-if="images.length > 1"
+                    class="panel-note"
+                >
+                    {{
+                        $gettext(
+                            "The image arrows in the viewer step through the images and this panel follows.",
+                        )
+                    }}
+                </p>
+            </template>
         </SidePanel>
     </div>
 </template>
@@ -259,20 +532,54 @@ function followFullScreen(): void {
 .viewer-tab .image-viewer {
     display: flex;
     flex-direction: column;
-    block-size: 54rem;
     overflow: hidden;
     border-radius: 0.4rem;
     background: var(--iiif-viewer-background);
 }
 
-/* A single image has no strip, so the stage takes its room as well. */
-.viewer-tab .image-viewer.one-image {
-    block-size: 60rem;
+/* The boards' stage: 44rem high, or 56rem for a single image, which has no
+   strip. In full screen it takes whatever the toolbar and strip leave. */
+.viewer-tab .image-viewer .deep-zoom {
+    flex: none;
+    block-size: 44rem;
+}
+
+.viewer-tab .image-viewer.one-image .deep-zoom {
+    block-size: 56rem;
 }
 
 .viewer-tab .image-viewer:fullscreen {
     block-size: 100vh;
     border-radius: 0;
+}
+
+.viewer-tab .image-viewer:fullscreen .deep-zoom {
+    flex: 1;
+    block-size: auto;
+}
+
+.viewer-tab .strip-area {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.8rem 1rem;
+    border-block-start: 0.1rem solid var(--iiif-viewer-divider);
+}
+
+.viewer-tab .filter-note {
+    color: var(--iiif-viewer-text);
+    font-size: 1.2rem;
+}
+
+.viewer-tab .filter-note button {
+    margin-inline-start: 0.4rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--iiif-viewer-link);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
 }
 
 .viewer-tab .no-images {

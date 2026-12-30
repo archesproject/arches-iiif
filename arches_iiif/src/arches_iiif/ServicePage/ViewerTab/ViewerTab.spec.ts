@@ -1,21 +1,24 @@
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
-import { defineComponent, h, ref } from "vue";
+import { defineComponent, h, reactive, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OpenSeadragon from "openseadragon";
 import Toast from "openvue/toast";
 
 import ViewerTab from "@/arches_iiif/ServicePage/ViewerTab/ViewerTab.vue";
+import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
     fetchFieldValues,
     fetchFields,
     fetchSections,
     fetchServiceImages,
+    setFieldValue,
     updateServiceImage,
 } from "@/arches_iiif/api.ts";
 import {
     makeImage,
     makeImages,
+    makeSection,
     makeService,
     mountPage,
     pageOf,
@@ -31,6 +34,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchFields: vi.fn(),
     fetchFieldValues: vi.fn(),
     fetchSections: vi.fn(),
+    setFieldValue: vi.fn(),
     updateServiceImage: vi.fn(),
 }));
 
@@ -51,10 +55,15 @@ const openSeadragonMock = vi.mocked(OpenSeadragon);
 const fetchImagesMock = vi.mocked(fetchServiceImages);
 const updateMock = vi.mocked(updateServiceImage);
 const hostService = ref<Service | null>(null);
+const hostFilters = reactive(noFilters());
 
 const Host = defineComponent({
     setup() {
-        provideService({ service: hostService, reload: () => {} });
+        provideService({
+            service: hostService,
+            reload: () => {},
+            filters: hostFilters,
+        });
         return () => [h(ViewerTab, { serviceId: "service-1" }), h(Toast)];
     },
 });
@@ -85,11 +94,45 @@ function stripImages(wrapper: VueWrapper) {
     return wrapper.findAll(".thumbnail-strip .strip-image");
 }
 
+function legendItems(wrapper: VueWrapper, owner: string): string[] {
+    return wrapper
+        .findAll(`${owner} .legend > span`)
+        .map((item) => item.text());
+}
+
+function saveButton(wrapper: VueWrapper) {
+    return wrapper.findAll(".fix-image-panel .actions button")[0];
+}
+
+function nextButton(wrapper: VueWrapper) {
+    return wrapper.findAll(".fix-image-panel .actions button")[1];
+}
+
+// A service's images, with no label on those at the given positions.
+function imagesMissingLabels(
+    count: number,
+    positions: number[],
+): ServiceImage[] {
+    return makeImages(count).map((image) =>
+        positions.includes(image.position) ? { ...image, label: {} } : image,
+    );
+}
+
+// Top-level sections, each as [label, first position, last position].
+function sectionsOf(...sections: [string, number, number][]): void {
+    vi.mocked(fetchSections).mockResolvedValue(
+        sections.map(([label, first, last]) =>
+            makeSection(label, first, last, { label: { en: [label] } }),
+        ),
+    );
+}
+
 enableAutoUnmount(afterEach);
 
 beforeEach(() => {
     vi.clearAllMocks();
     hostService.value = makeService();
+    Object.assign(hostFilters, noFilters());
     vi.mocked(fetchFields).mockResolvedValue([]);
     vi.mocked(fetchFieldValues).mockResolvedValue(pageOf([]));
     vi.mocked(fetchSections).mockResolvedValue([]);
@@ -162,19 +205,6 @@ describe("ViewerTab", () => {
         await flushPromises();
         expect(router.currentRoute.value.query.image).toBe("3");
         expect(wrapper.find(".image-edit-panel h2").text()).toBe("Page 3");
-    });
-
-    it("shows a run of the strip around the current image in a longer service", async () => {
-        const { wrapper } = await mountTab(makeImages(30), "?image=15");
-
-        const strip = stripImages(wrapper);
-        expect(strip).toHaveLength(12);
-        expect(strip[0].text()).toBe("9");
-        expect(strip[11].text()).toBe("20");
-        expect(wrapper.findAll(".thumbnail-strip .more")).toHaveLength(2);
-        expect(wrapper.find(".image-viewer").classes()).not.toContain(
-            "one-image",
-        );
     });
 
     it("shows a single image without a strip or arrows", async () => {
@@ -322,5 +352,372 @@ describe("ViewerTab", () => {
         wrapper.unmount();
 
         expect(opened.destroy).toHaveBeenCalledOnce();
+    });
+});
+
+describe("ViewerTab in a larger service", () => {
+    it("shows the whole strip of 13 to 60 images, marked and split by section", async () => {
+        sectionsOf(["Part A", 1, 12], ["Part B", 13, 30]);
+        const { wrapper } = await mountTab(
+            imagesMissingLabels(30, [2, 5]),
+            "?image=5",
+        );
+
+        const strip = stripImages(wrapper);
+        expect(strip).toHaveLength(30);
+        expect(wrapper.find(".thumbnail-strip .more").exists()).toBe(false);
+        expect(wrapper.findAll(".strip-image .missing-mark")).toHaveLength(2);
+        expect(strip[1].find(".missing-mark").exists()).toBe(true);
+        const breaks = wrapper.findAll(".thumbnail-strip .section-break");
+        expect(breaks).toHaveLength(1);
+        expect(breaks[0].element.nextElementSibling).toBe(strip[12].element);
+        expect(legendItems(wrapper, ".thumbnail-strip")).toEqual([
+            "missing metadata",
+            "current",
+        ]);
+        expect(wrapper.find(".overview-bar").exists()).toBe(false);
+        expect(wrapper.find(".filter-note").exists()).toBe(false);
+        expect(wrapper.find(".image-arrows").text()).toBe("Part A · #5 of 30");
+
+        expect(wrapper.find(".image-edit-panel").exists()).toBe(false);
+        expect(wrapper.find(".fix-image-panel .details").text()).toBe(
+            "page-5.jpg · in section “Part A”",
+        );
+        expect(nextButton(wrapper).text()).toBe("Save and next");
+        expect(wrapper.find(".fix-image-panel .tip").text()).toContain(
+            "Fields with an orange outline are empty.",
+        );
+        expect(
+            wrapper
+                .findAll(".fix-image-panel .service-links button")
+                .map((button) => button.attributes("disabled")),
+        ).toEqual(["", ""]);
+
+        await wrapper.find(".side-panel .hide-panel").trigger("click");
+        expect(wrapper.find(".panel-rail .rail-mark").exists()).toBe(true);
+    });
+
+    it("leaves the rail unmarked for an image with all its metadata", async () => {
+        const { wrapper } = await mountTab(
+            imagesMissingLabels(30, [2]),
+            "?image=3",
+        );
+
+        await wrapper.find(".side-panel .hide-panel").trigger("click");
+        expect(wrapper.find(".panel-rail .rail-mark").exists()).toBe(false);
+    });
+
+    it("says where an image is outside the sections, or its size without any", async () => {
+        sectionsOf(["Part A", 1, 12]);
+        const { wrapper } = await mountTab(makeImages(30), "?image=20");
+
+        expect(wrapper.find(".fix-image-panel .details").text()).toBe(
+            "page-20.jpg · not in a section",
+        );
+        expect(wrapper.find(".image-arrows").text()).toBe("#20 of 30");
+
+        vi.mocked(fetchSections).mockResolvedValue([]);
+        const { wrapper: unsectioned } = await mountTab(makeImages(30));
+        expect(unsectioned.find(".fix-image-panel .details").text()).toBe(
+            "page-1.jpg · 2000 × 1500",
+        );
+    });
+
+    it("steps through the Images tab's filter, fading the rest", async () => {
+        hostFilters.missingKey = "label";
+        sectionsOf(["Part A", 1, 12], ["Part B", 13, 30]);
+        const { wrapper, router } = await mountTab(
+            imagesMissingLabels(30, [2, 5, 20]),
+            "?image=5",
+        );
+
+        expect(wrapper.find(".image-arrows").text()).toBe(
+            "2 of 3 · Part A · #5 of 30",
+        );
+        expect(wrapper.find(".filter-note span").text()).toBe(
+            "The arrows step through the 3 images filtered on the Images tab (Missing: Label); the rest are faded.",
+        );
+        expect(wrapper.find(".filter-note button").text()).toBe("Show all 30");
+        expect(wrapper.findAll(".strip-image.faded")).toHaveLength(27);
+        expect(wrapper.find(".thumbnail-strip .legend").text()).toContain(
+            "Faded: outside the filter",
+        );
+        expect(nextButton(wrapper).text()).toBe("Save, next missing Label");
+        expect(wrapper.find(".fix-image-panel .tip").text()).toBe(
+            "You are stepping through the images missing: Label. Each one you fix drops out of the list.",
+        );
+
+        await toolbarButton(wrapper, "Next image").trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("20");
+        expect(wrapper.find(".image-arrows").text()).toBe(
+            "3 of 3 · Part B · #20 of 30",
+        );
+
+        await toolbarButton(wrapper, "Next image").trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("2");
+
+        await toolbarButton(wrapper, "Previous image").trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("20");
+
+        // A thumbnail the filter shows keeps the filter.
+        await stripImages(wrapper)[4].trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("5");
+        expect(hostFilters.missingKey).toBe("label");
+
+        // A faded one clears it.
+        await stripImages(wrapper)[0].trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("1");
+        expect(hostFilters.missingKey).toBeNull();
+        expect(wrapper.find(".filter-note").exists()).toBe(false);
+        expect(wrapper.find(".image-arrows").text()).toBe("Part A · #1 of 30");
+    });
+
+    it("keeps an image the address names on screen when the filter leaves it out", async () => {
+        hostFilters.missingKey = "label";
+        const { wrapper, router } = await mountTab(
+            imagesMissingLabels(30, [2, 20]),
+            "?image=7",
+        );
+
+        expect(wrapper.find(".image-arrows").text()).toBe("#7 of 30");
+        expect(stripImages(wrapper)[6].classes()).not.toContain("faded");
+
+        await toolbarButton(wrapper, "Next image").trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("20");
+    });
+
+    it("shows all the images again from the filter note", async () => {
+        hostFilters.missingKey = "label";
+        const { wrapper } = await mountTab(
+            imagesMissingLabels(30, [2]),
+            "?image=2",
+        );
+
+        await wrapper.find(".filter-note button").trigger("click");
+
+        expect(hostFilters.missingKey).toBeNull();
+        expect(wrapper.find(".filter-note").exists()).toBe(false);
+        expect(wrapper.findAll(".strip-image.faded")).toHaveLength(0);
+    });
+
+    it("ignores a filter that matches nothing", async () => {
+        hostFilters.missingKey = "label";
+        const { wrapper } = await mountTab(makeImages(30), "?image=3");
+
+        expect(wrapper.find(".filter-note").exists()).toBe(false);
+        expect(wrapper.find(".image-arrows").text()).toBe("#3 of 30");
+        expect(nextButton(wrapper).text()).toBe("Save, next missing Label");
+    });
+
+    it("shows a run of the strip and an overview bar of every image over 60", async () => {
+        sectionsOf(["Vol. 1", 1, 40], ["Vol. 2", 41, 80]);
+        const { wrapper, router } = await mountTab(
+            imagesMissingLabels(80, [10, 45]),
+            "?image=45",
+        );
+
+        const strip = stripImages(wrapper);
+        expect(strip).toHaveLength(12);
+        expect(strip[0].find(".position").text()).toBe("39");
+        expect(strip[11].find(".position").text()).toBe("50");
+        expect(wrapper.findAll(".thumbnail-strip .more")).toHaveLength(2);
+        expect(wrapper.find(".thumbnail-strip .legend").exists()).toBe(false);
+        expect(wrapper.find(".thumbnail-strip .section-break").exists()).toBe(
+            false,
+        );
+        expect(wrapper.find(".image-arrows").text()).toBe("Vol. 2 · #45 of 80");
+
+        const ticks = wrapper.findAll(".overview-bar .tick");
+        expect(ticks).toHaveLength(80);
+        expect(ticks[44].classes()).toEqual(["tick", "current", "marked"]);
+        expect(ticks[44].attributes("aria-current")).toBe("true");
+        expect(ticks[9].attributes("aria-label")).toBe("#10 page-10.jpg");
+        expect(wrapper.findAll(".overview-bar .tick.marked")).toHaveLength(2);
+        const sections = wrapper.findAll(".overview-bar .section");
+        expect(sections.map((section) => section.text())).toEqual([
+            "Vol. 1",
+            "Vol. 2",
+        ]);
+        expect((sections[0].element as HTMLElement).style.flexGrow).toBe("40");
+        expect(legendItems(wrapper, ".overview-bar")).toEqual([
+            "complete",
+            "missing metadata",
+            "current",
+        ]);
+
+        await ticks[9].trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("10");
+        expect(wrapper.find(".fix-image-panel .details").text()).toBe(
+            "page-10.jpg · in section “Vol. 1”",
+        );
+    });
+
+    it("runs the strip through the filter over 60 images, naming a search", async () => {
+        hostFilters.search = "page 7";
+        vi.mocked(fetchSections).mockResolvedValue([
+            makeSection("untitled", 1, 80, { label: {} }),
+        ]);
+        const { wrapper } = await mountTab(makeImages(80), "?image=72");
+
+        expect(stripImages(wrapper).map((image) => image.text())).toEqual([
+            "7",
+            "70",
+            "71",
+            "72",
+            "73",
+            "74",
+            "75",
+            "76",
+            "77",
+            "78",
+            "79",
+        ]);
+        expect(wrapper.find(".filter-note span").text()).toBe(
+            "Showing the 11 images filtered on the Images tab (Search: “page 7”).",
+        );
+        expect(wrapper.find(".image-arrows").text()).toBe(
+            "4 of 11 · Untitled section · #72 of 80",
+        );
+        expect(wrapper.findAll(".overview-bar .tick.faded")).toHaveLength(69);
+        expect(wrapper.find(".overview-bar .section").text()).toBe(
+            "Untitled section",
+        );
+        expect(wrapper.find(".overview-bar .legend").text()).toContain(
+            "Faded: outside the filter",
+        );
+    });
+
+    it("leaves the overview bar's sections out when there are none", async () => {
+        const { wrapper } = await mountTab(makeImages(61));
+
+        expect(wrapper.findAll(".overview-bar .tick")).toHaveLength(61);
+        expect(wrapper.find(".overview-bar .sections").exists()).toBe(false);
+    });
+
+    it("saves an image, then moves on to the next one missing the field", async () => {
+        hostFilters.missingKey = "label";
+        updateMock.mockImplementation(async (_service, imageId, changes) =>
+            makeImage(Number(imageId.split("-")[1]), changes),
+        );
+        const { wrapper, router } = await mountTab(
+            imagesMissingLabels(30, [2, 5]),
+            "?image=2",
+        );
+
+        await wrapper.find("#fix-image-label").setValue("Two");
+        await nextButton(wrapper).trigger("click");
+        await flushPromises();
+
+        expect(updateMock).toHaveBeenCalledWith("service-1", "image-2", {
+            label: { en: ["Two"] },
+        });
+        expect(router.currentRoute.value.query.image).toBe("5");
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe(
+            "Saved #2.",
+        );
+        expect(wrapper.find(".image-arrows").text()).toBe("1 of 1 · #5 of 30");
+
+        // The last one empties the filter, which is cleared.
+        await wrapper.find("#fix-image-label").setValue("Five");
+        await nextButton(wrapper).trigger("click");
+        await flushPromises();
+
+        expect(router.currentRoute.value.query.image).toBe("5");
+        expect(hostFilters.missingKey).toBeNull();
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe(
+            "Saved #5. No images match the filter now, so it was cleared.",
+        );
+        expect(wrapper.find(".filter-note").exists()).toBe(false);
+
+        // Moving on clears the message.
+        await toolbarButton(wrapper, "Next image").trigger("click");
+        await flushPromises();
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe("");
+    });
+
+    it("saves without moving, and moves on without saving", async () => {
+        updateMock.mockImplementation(async (_service, imageId, changes) =>
+            makeImage(Number(imageId.split("-")[1]), changes),
+        );
+        const { wrapper, router } = await mountTab(makeImages(30), "?image=3");
+
+        await nextButton(wrapper).trigger("click");
+        await flushPromises();
+        expect(updateMock).not.toHaveBeenCalled();
+        expect(router.currentRoute.value.query.image).toBe("4");
+
+        await wrapper.find("#fix-image-label").setValue("Four");
+        await saveButton(wrapper).trigger("click");
+        await flushPromises();
+        expect(updateMock).toHaveBeenCalledOnce();
+        expect(router.currentRoute.value.query.image).toBe("4");
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe(
+            "Saved #4.",
+        );
+        expect(wrapper.find(".deep-zoom .caption").text()).toBe("Four");
+
+        await stripImages(wrapper)[9].trigger("click");
+        await flushPromises();
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe("");
+    });
+
+    it("saves the image's Other fields too", async () => {
+        vi.mocked(fetchFields).mockResolvedValue([
+            {
+                id: "specimen",
+                level: "image",
+                label: { en: ["Specimen"] },
+                position: 1,
+                filled_count: 0,
+                created_at: "",
+                updated_at: "",
+            },
+        ]);
+        vi.mocked(setFieldValue).mockResolvedValue(undefined);
+        const { wrapper, router } = await mountTab(makeImages(30), "?image=3");
+        expect(wrapper.findAll(".strip-image .missing-mark")).toHaveLength(30);
+
+        await wrapper.find("#fix-image-specimen").setValue("QZ-0118");
+        await nextButton(wrapper).trigger("click");
+        await flushPromises();
+
+        expect(setFieldValue).toHaveBeenCalledWith(
+            "service-1",
+            "specimen",
+            { en: ["QZ-0118"] },
+            { image: "image-3" },
+        );
+        expect(updateMock).not.toHaveBeenCalled();
+        expect(router.currentRoute.value.query.image).toBe("4");
+        expect(wrapper.findAll(".strip-image .missing-mark")).toHaveLength(29);
+        expect(stripImages(wrapper)[2].find(".missing-mark").exists()).toBe(
+            false,
+        );
+    });
+
+    it("stays on an image whose changes weren't saved", async () => {
+        updateMock.mockRejectedValue(new Error("Server unavailable"));
+        const { wrapper, router } = await mountTab(makeImages(30), "?image=3");
+
+        await wrapper.find("#fix-image-label").setValue("Three");
+        await nextButton(wrapper).trigger("click");
+        await flushPromises();
+
+        expect(router.currentRoute.value.query.image).toBe("3");
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe("");
+        expect(document.body.textContent).toContain(
+            "The changes weren't all saved",
+        );
+
+        await saveButton(wrapper).trigger("click");
+        await flushPromises();
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe("");
     });
 });

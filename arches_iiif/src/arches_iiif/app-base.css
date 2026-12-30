@@ -28,6 +28,12 @@
     --iiif-viewer-caption-background: rgba(0, 0, 0, 0.45);
     --iiif-viewer-thumbnail-background: #334155;
     --iiif-current-image: #f75d3f;
+    --iiif-viewer-link: #93a2cd;
+    /* Images missing metadata: dots on the strip, ticks on the overview bar. */
+    --iiif-missing-mark: #fdba74;
+    --iiif-missing-dot: #f97316;
+    --iiif-viewer-complete-mark: rgba(255, 255, 255, 0.4);
+    --iiif-viewer-mark-outline: rgba(0, 0, 0, 0.35);
 }
 
 .arches-dark .iiif-app {

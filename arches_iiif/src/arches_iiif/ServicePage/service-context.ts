@@ -1,7 +1,10 @@
-import { inject, provide, ref } from "vue";
+import { inject, provide, reactive, ref } from "vue";
 
 import type { InjectionKey, Ref } from "vue";
 
+import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
+
+import type { ImageFilters } from "@/arches_iiif/ServicePage/types.ts";
 import type { Service } from "@/arches_iiif/types.ts";
 
 export interface ServiceContext {
@@ -9,6 +12,9 @@ export interface ServiceContext {
     service: Ref<Service | null>;
     // Loads the service again, after a tab changes its images or sections.
     reload: () => void;
+    // The filter set on the Images tab. The Viewer steps through the same
+    // images, so it lives here rather than in either tab.
+    filters: ImageFilters;
 }
 
 const SERVICE_KEY: InjectionKey<ServiceContext> = Symbol("arches-iiif.service");
@@ -22,7 +28,11 @@ export function provideService(context: ServiceContext): void {
 export function useService(): ServiceContext {
     return inject(
         SERVICE_KEY,
-        () => ({ service: ref(null), reload: () => {} }),
+        () => ({
+            service: ref(null),
+            reload: () => {},
+            filters: reactive(noFilters()),
+        }),
         true,
     );
 }
