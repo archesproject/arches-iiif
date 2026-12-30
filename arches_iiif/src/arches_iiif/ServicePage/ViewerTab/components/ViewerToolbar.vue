@@ -11,6 +11,7 @@ import type { ViewerTool } from "@/arches_iiif/ServicePage/ViewerTab/types.ts";
 const TOOL_USED_EVENT = "tool-used" as const;
 const FULL_SCREEN_TOGGLED_EVENT = "full-screen-toggled" as const;
 const STEPPED_EVENT = "stepped" as const;
+const CONTENTS_TOGGLED_EVENT = "contents-toggled" as const;
 
 interface ToolUsedEvent {
     tool: ViewerTool;
@@ -27,18 +28,22 @@ interface ToolButton {
     icon: string;
 }
 
-// The bar above the image: zoom, fit, rotate and full screen, then the image
-// arrows when there is more than one image.
+// The bar above the image: zoom, fit, rotate and full screen, the Contents
+// toggle when the service has sections, then the image arrows when there is
+// more than one image.
 const props = defineProps<{
     // Where the current image is, such as "Image 2 of 3"; blank for none.
     positionText: string;
     isFullScreen: boolean;
+    hasContents: boolean;
+    isContentsOpen: boolean;
 }>();
 
 const emit = defineEmits<{
     (event: typeof TOOL_USED_EVENT, payload: ToolUsedEvent): void;
     (event: typeof FULL_SCREEN_TOGGLED_EVENT): void;
     (event: typeof STEPPED_EVENT, payload: SteppedEvent): void;
+    (event: typeof CONTENTS_TOGGLED_EVENT): void;
 }>();
 
 const { $gettext } = useGettext();
@@ -94,6 +99,15 @@ const fullScreenLabel = computed((): string =>
                 "
                 aria-hidden="true"
             />
+        </button>
+        <button
+            v-if="props.hasContents"
+            class="outlined toggle"
+            type="button"
+            :aria-pressed="props.isContentsOpen"
+            @click="emit(CONTENTS_TOGGLED_EVENT)"
+        >
+            {{ $gettext("Contents") }}
         </button>
         <span
             class="divider"
@@ -199,6 +213,15 @@ const fullScreenLabel = computed((): string =>
 
 .viewer-toolbar .outlined:disabled {
     opacity: 0.6;
+}
+
+.viewer-toolbar .toggle {
+    margin-inline-start: 0.6rem;
+    cursor: pointer;
+}
+
+.viewer-toolbar .toggle[aria-pressed="true"] {
+    background: var(--iiif-viewer-control-pressed);
 }
 
 .viewer-toolbar .spacer {

@@ -25,6 +25,7 @@
     --iiif-viewer-divider: rgba(255, 255, 255, 0.12);
     --iiif-viewer-control-border: rgba(255, 255, 255, 0.25);
     --iiif-viewer-control-hover: rgba(255, 255, 255, 0.1);
+    --iiif-viewer-control-pressed: rgba(255, 255, 255, 0.14);
     --iiif-viewer-caption-background: rgba(0, 0, 0, 0.45);
     --iiif-viewer-thumbnail-background: #334155;
     --iiif-current-image: #f75d3f;

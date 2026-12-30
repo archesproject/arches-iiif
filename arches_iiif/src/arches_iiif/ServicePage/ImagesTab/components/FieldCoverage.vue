@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useGettext } from "vue3-gettext";
 
+import { coverageLevel } from "@/arches_iiif/ServicePage/coverage-level.ts";
+
+import type { CoverageLevel } from "@/arches_iiif/ServicePage/coverage-level.ts";
 import type { CoverageRow } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
 
 const MISSING_SHOWN_EVENT = "missing-shown" as const;
-// Above this share of images the bar is the primary colour, below it amber.
-const MOSTLY_FILLED = 0.8;
 const PERCENT = 100;
 
 interface MissingShownEvent {
@@ -30,12 +31,8 @@ function share(row: CoverageRow): number {
     return row.filledCount / props.total;
 }
 
-function level(row: CoverageRow): string {
-    const filled = share(row);
-    if (filled === 1) {
-        return "complete";
-    }
-    return filled > MOSTLY_FILLED ? "mostly" : "low";
+function level(row: CoverageRow): CoverageLevel {
+    return coverageLevel(share(row));
 }
 </script>
 

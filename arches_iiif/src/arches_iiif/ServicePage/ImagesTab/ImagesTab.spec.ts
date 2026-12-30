@@ -66,6 +66,9 @@ const Host = defineComponent({
     setup() {
         provideService({
             service: hostService,
+            applyService: (changed) => {
+                hostService.value = changed;
+            },
             reload: reloadService,
             filters: reactive(noFilters()),
         });

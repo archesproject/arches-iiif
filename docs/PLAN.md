@@ -42,11 +42,12 @@ Phase 2 is a stack of PRs:
    - 4a: the upload endpoint. Files are written to the default local image server's upload directory under a new, unique name, sized from their header with Pillow, and added at the end or at a position ([Uploading images](uploads.md)). Plus the API client, with upload progress.
    - 4b: the Add images dialog (Upload files; adding from a manifest or image URLs is shown disabled), opened from Add images, the add tile or the one-image add area, or by dropping files on them. New images go at the end or after the selected image and can start with labels from their file names, rights and a date. Files upload one at a time; a file that fails doesn't stop the rest, and the dialog stays open to show why. Afterwards the tab shows just the new images ("Just added") under a status banner. Putting them in a section waits for the Sections tab.
 
-Phase 3, the Viewer tab, is three PRs:
+Phase 3, the Viewer tab, is four PRs:
 
 - 3a: the tab itself. OpenSeadragon shows the current image, with our own toolbar (zoom, fit, rotate, full screen, previous and next image) and its navigator; a strip of thumbnails runs under it; the side panel edits the image on screen. The image is in the address (`?image=3`), and double-clicking a card on the Images tab opens it here. Services of 1–12 images open on this tab. Copying a link to the view waits for publishing.
 - 3b: services of 13 or more images: the Images tab's filter carried into the Viewer, the whole strip with missing metadata marked and filtered-out images faded, the overview bar for 61+ images, and a panel to fix each image as you go (Save, Save and next).
-- 3c: the Contents panel from existing sections, One or Two pages for paged services, and setting the cover and the image a service opens at.
+- 3c: the Contents panel from existing sections (13 or more images), and setting the cover and the image a service opens at from the image on screen.
+- 3d: One or Two pages for paged services, pairing pages as IIIF viewers do (the first page alone, then 2–3, 4–5…; `non-paged` and `facing-pages` images on their own), and a field to set an image's behavior in the two-page view.
 
 Each screen is split into small components per the style guide. Screens match the boards' layout, sizes and palette; each PR that builds one shows screenshots beside the boards it follows. The design boards are a visual specification, not code to port; [docs/design](design/README.md) maps boards to components.
 

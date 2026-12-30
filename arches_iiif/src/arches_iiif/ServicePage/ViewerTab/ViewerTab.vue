@@ -8,6 +8,7 @@ import Skeleton from "openvue/skeleton";
 
 import ImageEditPanel from "@/arches_iiif/ServicePage/components/ImageEditPanel.vue";
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
+import ContentsPanel from "@/arches_iiif/ServicePage/ViewerTab/components/ContentsPanel.vue";
 import FixImagePanel from "@/arches_iiif/ServicePage/ViewerTab/components/FixImagePanel.vue";
 import OpenSeadragonViewer from "@/arches_iiif/ServicePage/ViewerTab/components/OpenSeadragonViewer.vue";
 import OverviewBar from "@/arches_iiif/ServicePage/ViewerTab/components/OverviewBar.vue";
@@ -30,12 +31,18 @@ import {
     BAND_LAYOUTS,
     sizeBand,
 } from "@/arches_iiif/ServicePage/size-bands.ts";
+import { useServiceChoices } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-service-choices.ts";
 import { useViewerStrip } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-viewer-strip.ts";
 import { stepPosition } from "@/arches_iiif/ServicePage/ViewerTab/viewer-navigation.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { ViewerTool } from "@/arches_iiif/ServicePage/ViewerTab/types.ts";
-import type { LanguageMap, ServiceImage } from "@/arches_iiif/types.ts";
+import type {
+    LanguageMap,
+    Section,
+    ServiceChanges,
+    ServiceImage,
+} from "@/arches_iiif/types.ts";
 
 // The query parameter that says which image is shown, by its position.
 const IMAGE_QUERY = "image";
@@ -62,11 +69,13 @@ const {
 const fields = useMetadataFields(imageFields, fieldValues);
 const otherFields = useOtherFields(imageFields);
 const filterLabel = useFilterLabel(filters, fields, sections);
+const serviceChoices = useServiceChoices(toRef(props, "serviceId"));
 
 const viewerSection = ref<HTMLElement | null>(null);
 const deepZoom = ref<InstanceType<typeof OpenSeadragonViewer> | null>(null);
 const isFullScreen = ref(false);
 const isPanelHidden = ref(false);
+const isContentsOpen = ref(true);
 // What the fix panel last did. It outlives the panel, which is replaced
 // for each image, so "Saved #14." can still show on #15.
 const fixMessage = ref("");
@@ -74,6 +83,11 @@ const fixMessage = ref("");
 const band = computed(() => sizeBand(images.value.length));
 const isLarge = computed(
     (): boolean => band.value === "some" || band.value === "many",
+);
+
+// Sections are listed beside the image in larger services.
+const hasContents = computed(
+    (): boolean => isLarge.value && sections.value.length > 0,
 );
 
 const filteredImages = computed(() =>
@@ -238,6 +252,20 @@ const fixTip = computed((): string =>
           ),
 );
 
+// The service's cover (IIIF thumbnail) and the image it opens at (IIIF
+// start). Without a choice, viewers use the first image for both. Only the
+// fix panel asks, and it shows only with an image.
+const isCover = computed(
+    (): boolean =>
+        shownImage().id ===
+        (service.value?.thumbnail_image ?? images.value[0].id),
+);
+
+const isStart = computed(
+    (): boolean =>
+        shownImage().id === (service.value?.start_image ?? images.value[0].id),
+);
+
 // Where the image is, for the fix panel: its section, or its size when the
 // service has no sections.
 const imageWhere = computed((): string => {
@@ -298,6 +326,50 @@ function goTo(position: number): void {
 function step(by: 1 | -1): void {
     fixMessage.value = "";
     goTo(stepPosition(steppedPositions.value, shownImage().position, by));
+}
+
+// The first image of the section the arrows would stop at, else its first
+// image (which clears the filter).
+function openSection(sectionId: string): void {
+    // The section was picked from the list.
+    const section = sections.value.find(
+        (candidate) => candidate.id === sectionId,
+    ) as Section;
+    const stop = steppedPositions.value.find(
+        (position) =>
+            position >= section.first_position &&
+            position <= section.last_position,
+    );
+    show(stop ?? section.first_position);
+}
+
+async function chooseForService(
+    changes: ServiceChanges,
+    message: string,
+): Promise<void> {
+    if (await serviceChoices.choose(changes)) {
+        fixMessage.value = message;
+    }
+}
+
+function chooseCover(imageId: string): void {
+    void chooseForService(
+        { thumbnail_image: imageId },
+        interpolate(
+            $gettext("#%{position} is now the cover image (IIIF thumbnail)."),
+            { position: shownImage().position },
+        ),
+    );
+}
+
+function chooseStart(imageId: string): void {
+    void chooseForService(
+        { start_image: imageId },
+        interpolate(
+            $gettext("The service now opens at #%{position} (IIIF start)."),
+            { position: shownImage().position },
+        ),
+    );
 }
 
 function showAll(): void {
@@ -381,70 +453,86 @@ function followFullScreen(): void {
                     {{ $gettext("Add images on the Images tab") }}
                 </router-link>
             </div>
-            <section
+            <div
                 v-else
-                ref="viewerSection"
-                class="image-viewer"
-                :class="{ 'one-image': band === 'one' }"
-                :aria-label="$gettext('Image viewer')"
+                class="viewer-row"
             >
-                <ViewerToolbar
-                    :position-text="positionText"
-                    :is-full-screen="isFullScreen"
-                    @tool-used="applyTool($event.tool)"
-                    @full-screen-toggled="toggleFullScreen"
-                    @stepped="step($event.step)"
+                <ContentsPanel
+                    v-if="hasContents && isContentsOpen"
+                    :sections="sections"
+                    :images="images"
+                    :fields="fields"
+                    :current-position="currentImage.position"
+                    @section-picked="openSection($event.sectionId)"
+                    @closed="isContentsOpen = false"
                 />
-                <OpenSeadragonViewer
-                    ref="deepZoom"
-                    :image-service-url="currentImage.image_service_url"
-                    :caption="imageName(currentImage)"
-                />
-                <div
-                    v-if="images.length > 1"
-                    class="strip-area"
+                <section
+                    ref="viewerSection"
+                    class="image-viewer"
+                    :class="{ 'one-image': band === 'one' }"
+                    :aria-label="$gettext('Image viewer')"
                 >
-                    <p
-                        v-if="filterNote"
-                        class="filter-note"
+                    <ViewerToolbar
+                        :position-text="positionText"
+                        :is-full-screen="isFullScreen"
+                        :has-contents="hasContents"
+                        :is-contents-open="isContentsOpen"
+                        @tool-used="applyTool($event.tool)"
+                        @full-screen-toggled="toggleFullScreen"
+                        @stepped="step($event.step)"
+                        @contents-toggled="isContentsOpen = !isContentsOpen"
+                    />
+                    <OpenSeadragonViewer
+                        ref="deepZoom"
+                        :image-service-url="currentImage.image_service_url"
+                        :caption="imageName(currentImage)"
+                    />
+                    <div
+                        v-if="images.length > 1"
+                        class="strip-area"
                     >
-                        <span>{{ filterNote }}</span>
-                        <button
-                            type="button"
-                            @click="showAll"
+                        <p
+                            v-if="filterNote"
+                            class="filter-note"
                         >
-                            {{
-                                interpolate($gettext("Show all %{total}"), {
-                                    total: images.length,
-                                })
-                            }}
-                        </button>
-                    </p>
-                    <ThumbnailStrip
-                        :images="strip.stripImages.value"
-                        :current-id="currentImage.id"
-                        :has-more-before="strip.hasMoreBefore.value"
-                        :has-more-after="strip.hasMoreAfter.value"
-                        :aspect-ratio="BAND_LAYOUTS[band].aspectRatio"
-                        :is-whole="strip.isWholeStrip.value"
-                        :marked-ids="strip.markedIds.value"
-                        :faded-ids="strip.fadedIds.value"
-                        :section-start-ids="strip.sectionStartIds.value"
-                        :faded-note="fadedNote"
-                        @image-picked="show($event.position)"
-                    />
-                    <OverviewBar
-                        v-if="strip.hasOverviewBar.value"
-                        :images="images"
-                        :current-id="currentImage.id"
-                        :marked-ids="strip.markedIds.value"
-                        :faded-ids="strip.fadedIds.value"
-                        :sections="strip.barSections.value"
-                        :faded-note="fadedNote"
-                        @image-picked="show($event.position)"
-                    />
-                </div>
-            </section>
+                            <span>{{ filterNote }}</span>
+                            <button
+                                type="button"
+                                @click="showAll"
+                            >
+                                {{
+                                    interpolate($gettext("Show all %{total}"), {
+                                        total: images.length,
+                                    })
+                                }}
+                            </button>
+                        </p>
+                        <ThumbnailStrip
+                            :images="strip.stripImages.value"
+                            :current-id="currentImage.id"
+                            :has-more-before="strip.hasMoreBefore.value"
+                            :has-more-after="strip.hasMoreAfter.value"
+                            :aspect-ratio="BAND_LAYOUTS[band].aspectRatio"
+                            :is-whole="strip.isWholeStrip.value"
+                            :marked-ids="strip.markedIds.value"
+                            :faded-ids="strip.fadedIds.value"
+                            :section-start-ids="strip.sectionStartIds.value"
+                            :faded-note="fadedNote"
+                            @image-picked="show($event.position)"
+                        />
+                        <OverviewBar
+                            v-if="strip.hasOverviewBar.value"
+                            :images="images"
+                            :current-id="currentImage.id"
+                            :marked-ids="strip.markedIds.value"
+                            :faded-ids="strip.fadedIds.value"
+                            :sections="strip.barSections.value"
+                            :faded-note="fadedNote"
+                            @image-picked="show($event.position)"
+                        />
+                    </div>
+                </section>
+            </div>
         </div>
         <SidePanel
             v-if="!error && currentImage"
@@ -469,6 +557,9 @@ function followFullScreen(): void {
                 :next-label="nextLabel"
                 :message="fixMessage"
                 :tip="fixTip"
+                :is-cover="isCover"
+                :is-start="isStart"
+                :is-service-saving="serviceChoices.isSaving.value"
                 @image-saved="applyImage($event.image)"
                 @field-value-saved="
                     applyFieldValue(
@@ -479,6 +570,8 @@ function followFullScreen(): void {
                 "
                 @draft-saved="savedDraft($event.position)"
                 @next-requested="moveOn($event.position)"
+                @cover-chosen="chooseCover($event.imageId)"
+                @start-chosen="chooseStart($event.imageId)"
             />
             <template v-else>
                 <ImageEditPanel
@@ -529,8 +622,17 @@ function followFullScreen(): void {
     padding: 1.8rem 2.4rem;
 }
 
+.viewer-tab .viewer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1.4rem;
+}
+
 .viewer-tab .image-viewer {
     display: flex;
+    flex: 999 1 52rem;
+    min-inline-size: 0;
     flex-direction: column;
     overflow: hidden;
     border-radius: 0.4rem;

@@ -14,6 +14,7 @@ import {
     fetchServiceImages,
     fetchServiceNeighbours,
     fetchServices,
+    updateService,
 } from "@/arches_iiif/api.ts";
 import {
     RouterViewHost,
@@ -34,6 +35,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchFields: vi.fn(),
     fetchFieldValues: vi.fn(),
     fetchSections: vi.fn(),
+    updateService: vi.fn(),
 }));
 
 const fetchServiceMock = vi.mocked(fetchService);
@@ -242,6 +244,63 @@ describe("ServicePage", () => {
 
         expect(wrapper.find("h1").text()).toBe("Third");
         expect(wrapper.text()).not.toContain("Stale");
+    });
+
+    it("shows the service a tab saved", async () => {
+        fetchServiceMock.mockResolvedValue(makeService({ image_count: 30 }));
+        vi.mocked(fetchServiceImages).mockResolvedValue(pageOf(makeImages(30)));
+        vi.mocked(updateService).mockResolvedValue(
+            makeService({ image_count: 30, thumbnail_image: "image-4" }),
+        );
+        const { wrapper, router } = await mountService();
+        await router.push(
+            "/plugins/arches-iiif/services/service-1/viewer?image=4",
+        );
+        await flushPromises();
+
+        await wrapper
+            .findAll(".fix-image-panel .service-links button")[0]
+            .trigger("click");
+        await flushPromises();
+
+        expect(
+            wrapper.find(".fix-image-panel .service-links button").text(),
+        ).toBe("Cover image ✓");
+    });
+
+    it("ignores a saved service it has moved on from", async () => {
+        fetchServiceMock.mockImplementation(async (serviceId) =>
+            makeService({ id: serviceId, image_count: 30 }),
+        );
+        vi.mocked(fetchServiceImages).mockResolvedValue(pageOf(makeImages(30)));
+        let finish: () => void = () => {};
+        vi.mocked(updateService).mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finish = () =>
+                        resolve(
+                            makeService({
+                                image_count: 30,
+                                label: { en: ["Saved"] },
+                            }),
+                        );
+                }),
+        );
+        const { wrapper, router } = await mountService();
+        await router.push(
+            "/plugins/arches-iiif/services/service-1/viewer?image=4",
+        );
+        await flushPromises();
+        await wrapper
+            .findAll(".fix-image-panel .service-links button")[0]
+            .trigger("click");
+
+        await router.push("/plugins/arches-iiif/services/service-2/viewer");
+        await flushPromises();
+        finish();
+        await flushPromises();
+
+        expect(wrapper.find("h1").text()).toBe("Ledger");
     });
 
     it("shows a placeholder while loading", async () => {
