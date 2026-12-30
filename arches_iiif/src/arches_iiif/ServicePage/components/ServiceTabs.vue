@@ -14,6 +14,8 @@ const props = defineProps<{
     serviceId: string;
     imageCount: number;
     sectionCount: number;
+    // A linked service has Source in place of Publish.
+    isLinked: boolean;
 }>();
 
 const { $gettext } = useGettext();
@@ -39,11 +41,17 @@ const tabs = computed((): ServiceTab[] => [
         label: $gettext("Details"),
         count: null,
     },
-    {
-        routeName: routeNames.servicePublish,
-        label: $gettext("Publish"),
-        count: null,
-    },
+    props.isLinked
+        ? {
+              routeName: routeNames.serviceSource,
+              label: $gettext("Source"),
+              count: null,
+          }
+        : {
+              routeName: routeNames.servicePublish,
+              label: $gettext("Publish"),
+              count: null,
+          },
 ]);
 </script>
 

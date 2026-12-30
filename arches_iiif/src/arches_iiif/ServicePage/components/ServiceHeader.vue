@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
+import Tag from "openvue/tag";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
@@ -21,6 +22,10 @@ const props = defineProps<{
     imageCount: number;
     sectionCount: number;
     publishedVersion: number | null;
+    // A service linked to a partner's manifest: read only, so it has the
+    // partner's manifest and Make a copy where others have Save.
+    isLinked: boolean;
+    sourceUrl: string;
     // Save saves the open tab's changes to the service: the Details tab's.
     // The other tabs save as they go.
     hasEdits: boolean;
@@ -71,7 +76,16 @@ const saveTitle = computed((): string => {
                     :title="props.title"
                 />
             </h1>
-            <PublishStatus :published-version="props.publishedVersion" />
+            <Tag
+                v-if="props.isLinked"
+                class="partner-tag"
+                severity="warn"
+                :value="$gettext('Partner · read only')"
+            />
+            <PublishStatus
+                v-else
+                :published-version="props.publishedVersion"
+            />
             <ServiceStepper :service-id="props.serviceId" />
         </div>
         <span
@@ -82,8 +96,37 @@ const saveTitle = computed((): string => {
             :service-id="props.serviceId"
             :image-count="props.imageCount"
             :section-count="props.sectionCount"
+            :is-linked="props.isLinked"
         />
-        <div class="actions">
+        <div
+            v-if="props.isLinked"
+            class="actions"
+        >
+            <Button
+                as="a"
+                size="small"
+                variant="outlined"
+                target="_blank"
+                rel="noopener"
+                :href="props.sourceUrl"
+                :label="$gettext('Partner’s manifest')"
+                :title="$gettext('Open the partner’s IIIF manifest')"
+            />
+            <Button
+                as="router-link"
+                size="small"
+                :label="$gettext('Make a copy')"
+                :title="$gettext('Make an editable copy of this service')"
+                :to="{
+                    name: routeNames.serviceSource,
+                    params: { serviceId: props.serviceId },
+                }"
+            />
+        </div>
+        <div
+            v-else
+            class="actions"
+        >
             <LaterFeature :message="laterFeatures.manifestPreview">
                 <Button
                     size="small"
@@ -160,5 +203,9 @@ const saveTitle = computed((): string => {
 
 .service-header .actions .p-button {
     min-block-size: 3rem;
+}
+
+.service-header .actions a.p-button {
+    text-decoration: none;
 }
 </style>

@@ -143,6 +143,7 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
     published_at = serializers.DateTimeField(read_only=True, allow_null=True)
     manifest_url = serializers.SerializerMethodField()
     manifest_v2_url = serializers.SerializerMethodField()
+    source_servers = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
@@ -163,6 +164,8 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
             "manifest_v2_url",
             "source_url",
             "is_linked",
+            "source_version",
+            "source_servers",
             "source_checked_at",
             "source_updated_at",
             "created_at",
@@ -172,10 +175,27 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
         read_only_fields = [
             "source_url",
             "is_linked",
+            "source_version",
             "source_checked_at",
             "source_updated_at",
             "created_at",
             "updated_at",
+        ]
+
+    def get_source_servers(self, service):
+        """For a partner's service, the image servers its images are on:
+        who hosts them. Empty for a service made here."""
+        if not service.source_url:
+            return []
+        servers = ImageServer.objects.filter(images__service=service).distinct()
+        return [
+            {
+                "id": server.pk,
+                "name": server.name,
+                "kind": server.kind,
+                "owner": server.owner,
+            }
+            for server in servers.order_by("name")
         ]
 
     def get_manifest_url(self, service):

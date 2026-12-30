@@ -163,6 +163,10 @@ export interface Service extends DescriptiveFields {
     // follows that manifest and can't be edited here.
     source_url: string;
     is_linked: boolean;
+    // The partner manifest's IIIF Presentation version; "" if made here.
+    source_version: "" | "2" | "3";
+    // Who hosts a partner's service's images; empty if made here.
+    source_servers: SourceServer[];
     source_checked_at: string | null;
     // When Check now last found the manifest changed.
     source_updated_at: string | null;
@@ -173,6 +177,15 @@ export interface Service extends DescriptiveFields {
 // Where a service's manifest comes from: made here, or a partner's
 // (linked or copied).
 export type ServiceSource = "hosted" | "remote";
+
+// An image server a partner's service's images are on.
+export interface SourceServer {
+    id: string;
+    name: string;
+    kind: ImageServerKind;
+    // Who runs it, for a partner's server; "" if not known.
+    owner: string;
+}
 
 // Link: follow the partner's manifest, read-only here. Copy: editable here.
 export type PartnerMode = "link" | "copy";

@@ -223,6 +223,7 @@ def read_into(service, url, manifest):
     now = timezone.now()
     service.source_url = url
     service.source_hash = manifest_hash(manifest)
+    service.source_version = version
     service.source_checked_at = now
     service.source_updated_at = now
     try:

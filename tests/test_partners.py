@@ -378,6 +378,7 @@ class ReadingTests(TestCase):
 
         self.assertFalse(service.is_linked)
         self.assertEqual(service.source_url, MANIFEST_URL)
+        self.assertEqual(service.source_version, "2")
         self.assertEqual(service.label, {"en": ["Letters"]})
         self.assertEqual(report.images, 2)
         server = ImageServer.objects.get()
@@ -768,6 +769,19 @@ class PartnerAPITests(APITestCase):
         body = response.json()
         self.assertTrue(body["is_linked"])
         self.assertEqual(body["source_url"], MANIFEST_URL)
+        self.assertEqual(body["source_version"], "3")
+        server = ImageServer.objects.get(base_url=IMAGES)
+        self.assertEqual(
+            body["source_servers"],
+            [
+                {
+                    "id": str(server.pk),
+                    "name": server.name,
+                    "kind": "partner",
+                    "owner": "The Museum",
+                }
+            ],
+        )
         self.assertEqual(body["image_count"], 3)
         self.assertEqual(len(body["warnings"]), 2)
         self.assertEqual(Service.objects.get().created_by, self.admin)

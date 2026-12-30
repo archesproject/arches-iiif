@@ -69,7 +69,8 @@ The Images and Viewer tabs change with the number of images in a service.
 | SrvLocal, SrvRemote, SrvAdd | 6 | `ImageServersPage`, `ServerList`, `ServerDetails`, `AddServerDialog`, `CheckList`, `use-image-servers.ts`, `use-server-wording.ts`, `server-draft.ts`, and the app bar's Image servers tab (6b) |
 | FirstLibrary, FirstLibraryEditor, FirstServers, FirstNew | 6 | `GetStarted`, `SuggestedServerCard` and the first-run cards in `ImageServersPage`, the missing-server notice in `NewServicePage`, `use-server-setup.ts` (6c) |
 | MainImport | 6 | `PartnerServiceDialog` (shared by the library and the New service form), `use-partner-checks.ts`, the Source filter in `LibraryFilters` (6e) |
-| Remote* | 6 | `SourceTab` |
+| RemoteSource, the Remote* header and note | 6 | `SourceTab`, `PartnerManifestCard`, `UpToDateCard`, `MakeCopyCard`, `PartnerNote`, `use-source-wording.ts`, `LinkedResourcesCard` (moved up from the Publish tab, shared) (6f) |
+| RemoteImages, RemoteViewer, RemoteSections, RemoteDetails | 6 | each tab read only (6g) |
 
 Component names are a starting point; each PR may adjust them. Pieces both the Images and Viewer tabs use (`ImageEditPanel`, `SidePanel`, `ImageHeading`, `EditingLanguage`, `useServiceImages`, `useImageDraft`, `useMetadataFields`, the image filters and the size bands) live in `ServicePage/` rather than in either tab.
 
@@ -140,3 +141,12 @@ Differences from the board:
 - A partner's server that doesn't allow CORS is a warning that viewers here can't show its images yet, not "Arches will route its images through its proxy": the proxy comes later.
 - The library says which services are linked and which are copies ("Linked", "Partner copy"), where the board has "Remote" for both. The Source filter keeps the board's "Remote (imported)" for both.
 - The New service form's import tab doesn't repeat the dialog. It explains partner services and opens the dialog.
+
+A linked service's page (6f) follows the Remote* boards' header and note, and RemoteSource. Differences from the boards:
+
+- "Partner · read only" takes the publishing status's place in the header. There is no IIIF version tag, as on every other service header.
+- The note's "Last checked" is a day and time rather than "2 hours ago", as elsewhere in the app.
+- "Check for changes" and "When the partner changes it" are shown disabled, set to what Arches does now ("Only when I ask", "Update here when checked"). Checking on a schedule comes later.
+- In place of the board's list of the partner's past changes, the card shows what this visit's Check now found: Arches keeps no history.
+- Make an editable copy leaves out "Linked resources can stay on the partner's version": links to resources come later.
+- After making a copy, its Details tab opens.

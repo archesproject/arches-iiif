@@ -6,6 +6,7 @@ import { useGettext } from "vue3-gettext";
 import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 
+import PartnerNote from "@/arches_iiif/ServicePage/components/PartnerNote.vue";
 import ServiceHeader from "@/arches_iiif/ServicePage/components/ServiceHeader.vue";
 
 import { ApiError, fetchService } from "@/arches_iiif/api.ts";
@@ -13,12 +14,18 @@ import { routeNames } from "@/arches_iiif/route-names.ts";
 import { opensOnViewer } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
+import { useSourceWording } from "@/arches_iiif/ServicePage/composables/use-source-wording.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { ServiceEdits } from "@/arches_iiif/ServicePage/service-context.ts";
 import type { Service } from "@/arches_iiif/types.ts";
 
 const HTTP_NOT_FOUND = 404;
+// A linked service has Source where others have Publish.
+const LAST_TAB = {
+    linked: routeNames.serviceSource,
+    other: routeNames.servicePublish,
+} as const;
 
 const props = defineProps<{
     serviceId: string;
@@ -27,6 +34,7 @@ const props = defineProps<{
 const { $gettext, current } = useGettext();
 const route = useRoute();
 const router = useRouter();
+const { hostOf, hostName, checkedText } = useSourceWording();
 
 const service = ref<Service | null>(null);
 const error = ref<string | null>(null);
@@ -35,7 +43,9 @@ const reloads = ref(0);
 const filters = reactive(noFilters());
 const edits = shallowRef<ServiceEdits | null>(null);
 
-provideService({ service, reload, applyService, filters, edits });
+const isReadOnly = computed((): boolean => !!service.value?.is_linked);
+
+provideService({ service, isReadOnly, reload, applyService, filters, edits });
 
 const title = computed((): string =>
     service.value
@@ -71,6 +81,9 @@ watchEffect(async () => {
     }
 });
 
+// Read only while the service is shown.
+const host = computed(() => hostOf((service.value as Service).source_servers));
+
 // Each service starts unfiltered.
 watch(
     () => props.serviceId,
@@ -88,6 +101,22 @@ watch([service, () => route.name], ([loaded, routeName]) => {
             name: opensOnViewer(loaded.image_count)
                 ? routeNames.serviceViewer
                 : routeNames.serviceImages,
+            params: { serviceId: loaded.id },
+        });
+    }
+});
+
+// Publish and Source are the same tab's place: a link to the wrong one, or
+// a service that stops being linked, goes to the right one.
+watch([service, () => route.name], ([loaded, routeName]) => {
+    if (!loaded || loaded.id !== props.serviceId) {
+        return;
+    }
+    const lastTab = loaded.is_linked ? LAST_TAB.linked : LAST_TAB.other;
+    const wrongTab = loaded.is_linked ? LAST_TAB.other : LAST_TAB.linked;
+    if (routeName === wrongTab) {
+        void router.replace({
+            name: lastTab,
             params: { serviceId: loaded.id },
         });
     }
@@ -113,6 +142,8 @@ function applyService(changed: Service): void {
             :image-count="service.image_count"
             :section-count="service.section_count"
             :published-version="service.published_version"
+            :is-linked="service.is_linked"
+            :source-url="service.source_url"
             :can-save="edits?.hasChanges.value ?? false"
             :is-saving="edits?.isSaving.value ?? false"
             :has-edits="edits !== null"
@@ -139,7 +170,22 @@ function applyService(changed: Service): void {
             >
                 {{ error }}
             </Message>
-            <router-view v-else-if="service" />
+            <template v-else-if="service">
+                <PartnerNote
+                    v-if="isReadOnly"
+                    :service-id="service.id"
+                    :host-name="host ? hostName(host) : null"
+                    :host-server-id="host?.id ?? null"
+                    :checked-text="
+                        checkedText(
+                            service.source_checked_at,
+                            service.source_updated_at,
+                        )
+                    "
+                    :show-source-link="route.name !== routeNames.serviceSource"
+                />
+                <router-view />
+            </template>
         </main>
     </div>
 </template>

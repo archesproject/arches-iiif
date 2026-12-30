@@ -14,4 +14,6 @@ export const routeNames = {
     serviceSections: "service-sections",
     serviceDetails: "service-details",
     servicePublish: "service-publish",
+    // In place of Publish, for a service linked to a partner's manifest.
+    serviceSource: "service-source",
 } as const;
