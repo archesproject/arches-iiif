@@ -7,3 +7,11 @@ export interface BarSection {
     label: string;
     imageCount: number;
 }
+
+// An image the deep-zoom viewer shows: its IIIF Image API service and its
+// size, which places it beside another page.
+export interface ViewerPage {
+    imageServiceUrl: string;
+    width: number;
+    height: number;
+}

@@ -1,3 +1,4 @@
+import type { PageMode } from "@/arches_iiif/ServicePage/page-modes.ts";
 import type { LanguageMap, ServiceImage } from "@/arches_iiif/types.ts";
 
 // The Images and Viewer tabs' layout follows the number of images in the service
@@ -27,6 +28,8 @@ export interface ImageDraft {
     rights: string;
     // Other field values by field id.
     fields: Record<string, string>;
+    // How the image shows in a two-page view.
+    pageMode: PageMode;
 }
 
 export interface FieldValueChange {

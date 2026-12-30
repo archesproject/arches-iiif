@@ -68,6 +68,8 @@ const props = defineProps<{
     isStart: boolean;
     // The service is saving one of those choices.
     isServiceSaving: boolean;
+    // The service is paged, so the image has a place in its two-page view.
+    showsPageMode: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -137,6 +139,7 @@ async function saveAndNext(): Promise<void> {
             :id-prefix="FORM_ID"
             :other-fields="props.otherFields"
             :languages="languages"
+            :shows-page-mode="props.showsPageMode"
             @update:draft="updateDraft"
         />
         <div class="actions">

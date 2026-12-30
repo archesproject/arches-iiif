@@ -1,3 +1,7 @@
+import {
+    pageModeOf,
+    withPageMode,
+} from "@/arches_iiif/ServicePage/page-modes.ts";
 import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
 
 import type {
@@ -25,6 +29,7 @@ export const EMPTY_DRAFT: ImageDraft = {
     date: "",
     rights: "",
     fields: {},
+    pageMode: "",
 };
 
 // The date part of a navDate, in UTC, as the Date field shows it. The API
@@ -82,11 +87,12 @@ export function draftFromImage(
                 textIn(values?.get(field.id) ?? {}, language),
             ]),
         ),
+        pageMode: pageModeOf(image.behavior),
     };
 }
 
 // The draft with every field the bulk form filled in; blank bulk fields keep
-// the image's own value.
+// the image's own value. Bulk edit leaves the page mode alone.
 export function withBulkValues(
     draft: ImageDraft,
     bulk: ImageDraft,
@@ -104,6 +110,7 @@ export function withBulkValues(
                 pick(own, bulk.fields[fieldId] ?? ""),
             ]),
         ),
+        pageMode: draft.pageMode,
     };
 }
 
@@ -139,6 +146,9 @@ export function imageChanges(
     }
     if (draft.rights !== image.rights) {
         changes.rights = draft.rights;
+    }
+    if (draft.pageMode !== pageModeOf(image.behavior)) {
+        changes.behavior = withPageMode(image.behavior, draft.pageMode);
     }
     return changes;
 }

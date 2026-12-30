@@ -95,6 +95,8 @@ const placeholders = computed((): ImageDraft => {
                 describe(drafts.map((draft) => draft.fields[field.id])),
             ]),
         ),
+        // Bulk edit doesn't show the page mode.
+        pageMode: "",
     };
 });
 
