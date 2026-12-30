@@ -50,10 +50,10 @@ function serviceTitle(service: Service): string {
     return textIn(service.label, current) || $gettext("Untitled image service");
 }
 
-function swatchUrl(service: Service): string | null {
+function swatchUrl(service: Service): string | undefined {
     return service.cover_image_service_url
         ? thumbnailUrl(service.cover_image_service_url, SWATCH_SIZE)
-        : null;
+        : undefined;
 }
 
 function imageCountLabel(service: Service): string {
@@ -138,7 +138,7 @@ function imageCountLabel(service: Service): string {
                             >
                                 <img
                                     v-if="swatchUrl(service)"
-                                    :src="swatchUrl(service) ?? undefined"
+                                    :src="swatchUrl(service)"
                                     alt=""
                                     loading="lazy"
                                 />

@@ -9,6 +9,14 @@ import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { ServiceBrief, ServiceNeighbours } from "@/arches_iiif/types.ts";
 
+interface Steps {
+    positionText: string;
+    previousId: string;
+    previousLabel: string;
+    nextId: string;
+    nextLabel: string;
+}
+
 const props = defineProps<{
     serviceId: string;
 }>();
@@ -18,29 +26,26 @@ const { version } = useServicesChanged();
 
 const neighbours = ref<ServiceNeighbours | null>(null);
 
-const positionText = computed((): string =>
-    neighbours.value
-        ? interpolate($gettext("Service %{position} of %{count}"), {
-              position: neighbours.value.position,
-              count: neighbours.value.count,
-          })
-        : "",
-);
-
-const previousLabel = computed((): string =>
-    neighbours.value?.previous
-        ? stepLabel(
-              $gettext("Previous service: %{title}"),
-              neighbours.value.previous,
-          )
-        : "",
-);
-
-const nextLabel = computed((): string =>
-    neighbours.value?.next
-        ? stepLabel($gettext("Next service: %{title}"), neighbours.value.next)
-        : "",
-);
+// What the control shows, or null when there is nowhere to step to.
+const steps = computed((): Steps | null => {
+    const found = neighbours.value;
+    if (!found?.previous || !found.next) {
+        return null;
+    }
+    return {
+        positionText: interpolate($gettext("Service %{position} of %{count}"), {
+            position: found.position,
+            count: found.count,
+        }),
+        previousId: found.previous.id,
+        previousLabel: stepLabel(
+            $gettext("Previous service: %{title}"),
+            found.previous,
+        ),
+        nextId: found.next.id,
+        nextLabel: stepLabel($gettext("Next service: %{title}"), found.next),
+    };
+});
 
 watchEffect(async () => {
     void version.value;
@@ -66,34 +71,34 @@ function stepLabel(template: string, brief: ServiceBrief): string {
 
 <template>
     <span
-        v-if="neighbours && neighbours.previous && neighbours.next"
+        v-if="steps"
         class="service-stepper"
         role="group"
         :aria-label="$gettext('Other services')"
     >
         <router-link
-            v-tooltip.bottom="previousLabel"
+            v-tooltip.bottom="steps.previousLabel"
             class="step"
             :to="{
                 name: routeNames.service,
-                params: { serviceId: neighbours.previous.id },
+                params: { serviceId: steps.previousId },
             }"
-            :aria-label="previousLabel"
+            :aria-label="steps.previousLabel"
         >
             <i
                 class="pi pi-chevron-left"
                 aria-hidden="true"
             />
         </router-link>
-        <span class="position">{{ positionText }}</span>
+        <span class="position">{{ steps.positionText }}</span>
         <router-link
-            v-tooltip.bottom="nextLabel"
+            v-tooltip.bottom="steps.nextLabel"
             class="step"
             :to="{
                 name: routeNames.service,
-                params: { serviceId: neighbours.next.id },
+                params: { serviceId: steps.nextId },
             }"
-            :aria-label="nextLabel"
+            :aria-label="steps.nextLabel"
         >
             <i
                 class="pi pi-chevron-right"
