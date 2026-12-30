@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -9,19 +9,25 @@ import Textarea from "openvue/textarea";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import PanelField from "@/arches_iiif/ServicePage/components/PanelField.vue";
+import ProviderDialog from "@/arches_iiif/ServicePage/DetailsTab/components/ProviderDialog.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useRightsOptions } from "@/arches_iiif/composables/use-rights-options.ts";
+import {
+    providerText,
+    providerWith,
+} from "@/arches_iiif/ServicePage/DetailsTab/provider.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
+import type { ProviderText } from "@/arches_iiif/ServicePage/DetailsTab/provider.ts";
 import type {
     Layout,
     ServiceDraft,
 } from "@/arches_iiif/ServicePage/DetailsTab/service-draft.ts";
 import type {
     ImageServer,
-    LanguageMap,
+    ProviderAgent,
     ServiceImage,
     ViewingDirection,
 } from "@/arches_iiif/types.ts";
@@ -29,11 +35,6 @@ import type {
 interface Option<Value> {
     value: Value;
     label: string;
-}
-
-interface ProviderShown {
-    name: string;
-    home: string;
 }
 
 const ID_PREFIX = "service-details";
@@ -51,7 +52,8 @@ const props = defineProps<{
     imageServers: ImageServer[];
     images: ServiceImage[];
     coverImageId: string | null;
-    provider: Record<string, unknown>[] | null;
+    // The provider a service without its own gets, or null.
+    siteProvider: ProviderAgent[] | null;
     // Messages for fields the server refused, by API field name.
     errors: Record<string, string>;
     // A partner's service: its fields show but can't be changed.
@@ -66,6 +68,8 @@ const draft = defineModel<ServiceDraft>("draft", { required: true });
 const { $gettext, interpolate, current } = useGettext();
 const laterFeatures = useLaterFeatures();
 const rightsOptions = useRightsOptions();
+
+const isProviderDialogOpen = ref(false);
 
 const layoutOptions = computed((): Option<Layout>[] => [
     { value: "individuals", label: $gettext("Separate images") },
@@ -129,16 +133,31 @@ const noProviderText = computed((): string =>
         : $gettext("Not set. Viewers show who provides the images when it is."),
 );
 
-const providerShown = computed((): ProviderShown | null => {
-    const agent = props.provider?.[0];
-    if (!agent) {
-        return null;
+// A partner's service shows only the partner's provider: the site's
+// default is for services made here.
+const isSiteDefault = computed(
+    (): boolean =>
+        !draft.value.provider && !props.readOnly && props.siteProvider !== null,
+);
+
+const providerShown = computed((): ProviderText | null =>
+    providerText(
+        isSiteDefault.value ? props.siteProvider : draft.value.provider,
+        current,
+    ),
+);
+
+const providerNote = computed((): string => {
+    if (props.readOnly) {
+        return providerShown.value
+            ? $gettext("From the partner’s manifest.")
+            : "";
     }
-    const homepage = (agent.homepage as { id?: string }[] | undefined)?.[0];
-    return {
-        name: textIn((agent.label as LanguageMap | undefined) ?? {}, current),
-        home: homepage?.id ?? "",
-    };
+    return isSiteDefault.value
+        ? $gettext(
+              "Site default, from this site’s settings. Change it here for this service.",
+          )
+        : "";
 });
 
 function hostOf(url: string): string {
@@ -177,6 +196,10 @@ function set<Key extends keyof ServiceDraft>(
     value: ServiceDraft[Key],
 ): void {
     draft.value = { ...draft.value, [key]: value };
+}
+
+function applyProvider(text: ProviderText): void {
+    set("provider", providerWith(draft.value.provider, current, text));
 }
 </script>
 
@@ -436,7 +459,7 @@ function set<Key extends keyof ServiceDraft>(
                     >
                         <strong>{{ providerShown.name }}</strong>
                         <span class="provider-home">
-                            {{ providerShown.home }}
+                            {{ providerShown.homepage }}
                         </span>
                     </span>
                     <span
@@ -446,24 +469,29 @@ function set<Key extends keyof ServiceDraft>(
                         {{ noProviderText }}
                     </span>
                     <span
-                        v-if="props.readOnly && providerShown"
+                        v-if="providerNote"
                         class="provider-note muted"
                     >
-                        {{ $gettext("From the partner’s manifest.") }}
+                        {{ providerNote }}
                     </span>
-                    <LaterFeature
-                        v-else-if="!props.readOnly"
-                        :message="laterFeatures.provider"
-                    >
-                        <Button
-                            size="small"
-                            variant="outlined"
-                            :label="$gettext('Change')"
-                            :disabled="true"
-                        />
-                    </LaterFeature>
+                    <Button
+                        v-if="!props.readOnly"
+                        size="small"
+                        variant="outlined"
+                        :label="$gettext('Change')"
+                        @click="isProviderDialogOpen = true"
+                    />
                 </span>
             </div>
+            <ProviderDialog
+                v-model:visible="isProviderDialogOpen"
+                :name="providerShown?.name ?? ''"
+                :homepage="providerShown?.homepage ?? ''"
+                :has-own="draft.provider !== null"
+                :has-site-default="props.siteProvider !== null"
+                @applied="applyProvider"
+                @cleared="set('provider', null)"
+            />
         </div>
     </section>
 </template>

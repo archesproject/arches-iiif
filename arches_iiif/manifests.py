@@ -30,6 +30,7 @@ from arches_iiif.models import (
     ServiceImage,
     ViewingDirection,
 )
+from arches_iiif.providers import provider_of, with_ids
 
 PRESENTATION_3_CONTEXT = "http://iiif.io/api/presentation/3/context.json"
 PRESENTATION_2_CONTEXT = "http://iiif.io/api/presentation/2/context.json"
@@ -289,8 +290,9 @@ def build_v3(service, base_url):
     }
     if service.viewing_direction != ViewingDirection.LEFT_TO_RIGHT:
         manifest["viewingDirection"] = service.viewing_direction
-    if service.provider:
-        manifest["provider"] = service.provider
+    provider = provider_of(service)
+    if provider:
+        manifest["provider"] = with_ids(provider, base_url)
     cover = data.cover_image()
     if cover is not None:
         manifest["thumbnail"] = v3_thumbnail(cover)

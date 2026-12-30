@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
-from arches_iiif import publishing
+from arches_iiif import providers, publishing
 from arches_iiif.models import (
     FieldDefinition,
     FieldValue,
@@ -144,6 +144,7 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
     manifest_url = serializers.SerializerMethodField()
     manifest_v2_url = serializers.SerializerMethodField()
     source_servers = serializers.SerializerMethodField()
+    site_provider = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
@@ -151,6 +152,7 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
             "id",
             *DESCRIPTIVE_FIELDS,
             "provider",
+            "site_provider",
             "viewing_direction",
             "image_server",
             "thumbnail_image",
@@ -181,6 +183,18 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def validate_provider(self, value):
+        try:
+            providers.validate_provider(value)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages)
+        return value
+
+    def get_site_provider(self, service):
+        """The provider a service without its own gets (ARCHES_IIIF_PROVIDER),
+        or None."""
+        return providers.site_provider()
 
     def get_source_servers(self, service):
         """For a partner's service, the image servers its images are on:

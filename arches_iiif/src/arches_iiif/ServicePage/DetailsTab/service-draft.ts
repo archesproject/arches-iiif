@@ -5,6 +5,7 @@ import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
 
 import type {
     LanguageMap,
+    ProviderAgent,
     RequiredStatement,
     Service,
     ServiceChanges,
@@ -27,6 +28,8 @@ export interface ServiceDraft {
     imageServer: string | null;
     // The image the service opens at; null for the first image.
     startImage: string | null;
+    // The service's own provider; null for the site's default, if any.
+    provider: ProviderAgent[] | null;
 }
 
 // The layout a service's behaviors give: separate images unless it is
@@ -60,6 +63,7 @@ export function draftOf(service: Service, language: string): ServiceDraft {
         direction: service.viewing_direction,
         imageServer: service.image_server,
         startImage: service.start_image,
+        provider: service.provider,
     };
 }
 
@@ -129,6 +133,9 @@ export function changesFrom(
     }
     if (draft.startImage !== before.startImage) {
         changes.start_image = draft.startImage;
+    }
+    if (JSON.stringify(draft.provider) !== JSON.stringify(before.provider)) {
+        changes.provider = draft.provider;
     }
     return changes;
 }

@@ -34,13 +34,26 @@ Both versions use the same canvas and range IDs. The image service ID (`ServiceI
 | `nav_date` | `navDate` | `navDate` |
 | `behavior` | `behavior` | `viewingHint`: the first of `individuals`, `paged`, `continuous`, `non-paged`, `facing-pages` |
 | `viewing_direction` | `viewingDirection` (only when not left to right) | `viewingDirection` (same) |
-| `provider` | `provider` | none |
+| `provider` (else the site's, see [Provider](#provider)) | `provider` | none |
 | `thumbnail_image` (else the first image) | `thumbnail` | `thumbnail` |
 | `start_image` | `start` | `sequences[0].startCanvas` |
 | Sections | `structures`: nested ranges | `structures`: a flat list of ranges |
 | `extra_properties` | added after ours; ours win on a clash | none |
 
 Presentation 2.1 has plain strings instead of language maps. Each map gives one string, in this order of preference: the requested language (the site's `LANGUAGE_CODE` by default), then `none`, then the first language present. Several strings are joined with `; `. The Publish tab will list what the 2.1 copy loses: other languages, `provider`, behaviors with no 2.1 hint, and imported extra properties.
+
+### Provider
+
+`provider` says who provides the images: a list of IIIF Agents, each with a `label` and usually a `homepage`. The Details tab sets the first agent's name and homepage and keeps anything else on it, such as an imported logo. A service without its own provider gets the site's, from the `ARCHES_IIIF_PROVIDER` setting:
+
+```python
+ARCHES_IIIF_PROVIDER = {
+    "name": "Example Museum",  # or a language map: {"en": ["Example Museum"]}
+    "homepage": "https://museum.example.org",  # optional
+}
+```
+
+Without the setting, or with a blank name, such a service has no provider. An agent without an `id` gets one when the manifest is built: `<manifest>/provider` for the first agent, `/provider/2` and so on for the others. A homepage's `id` is its address.
 
 ### Images
 

@@ -10,6 +10,7 @@ import Toast from "openvue/toast";
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
 import DeleteFieldDialog from "@/arches_iiif/ServicePage/DetailsTab/components/DeleteFieldDialog.vue";
 import LeaveDialog from "@/arches_iiif/ServicePage/DetailsTab/components/LeaveDialog.vue";
+import ProviderDialog from "@/arches_iiif/ServicePage/DetailsTab/components/ProviderDialog.vue";
 import {
     ApiError,
     createField,
@@ -373,6 +374,213 @@ describe("DetailsTab", () => {
             );
             expect(bare.wrapper.find(".provider-text strong").text()).toBe("");
             expect(bare.wrapper.find(".provider-home").text()).toBe("");
+        });
+    });
+
+    describe("provider", () => {
+        const SITE_PROVIDER = [
+            {
+                type: "Agent",
+                label: { none: ["Site archives"] },
+                homepage: [{ id: "https://site.example", type: "Text" }],
+            },
+        ];
+        const OWN_PROVIDER = [
+            {
+                type: "Agent",
+                label: { en: ["Example Museum"] },
+                homepage: [{ id: "https://museum.example", type: "Text" }],
+                logo: [{ id: "https://museum.example/logo.png" }],
+            },
+        ];
+
+        function providerDialog(wrapper: VueWrapper): VueWrapper {
+            return wrapper.findComponent(ProviderDialog);
+        }
+
+        function dialogButton(label: string): HTMLButtonElement {
+            const dialog = [...document.querySelectorAll(".p-dialog")].pop()!;
+            return [...dialog.querySelectorAll("button")].find(
+                (button) => button.textContent?.trim() === label,
+            ) as HTMLButtonElement;
+        }
+
+        function dialogInput(id: string): HTMLInputElement {
+            return document.getElementById(id) as HTMLInputElement;
+        }
+
+        async function typeInto(id: string, text: string): Promise<void> {
+            const input = dialogInput(id);
+            input.value = text;
+            input.dispatchEvent(new Event("input"));
+            await flushPromises();
+        }
+
+        async function openDialog(wrapper: VueWrapper): Promise<void> {
+            await wrapper.find(".provider-box button").trigger("click");
+            await flushPromises();
+        }
+
+        it("shows the site default, with a note", async () => {
+            const { wrapper } = await mountTab(
+                makeService({ site_provider: SITE_PROVIDER }),
+            );
+
+            expect(wrapper.find(".provider-text strong").text()).toBe(
+                "Site archives",
+            );
+            expect(wrapper.find(".provider-home").text()).toBe(
+                "https://site.example",
+            );
+            expect(wrapper.find(".provider-note").text()).toBe(
+                "Site default, from this site’s settings. Change it here for this service.",
+            );
+        });
+
+        it("sets the provider from the dialog, and Save saves it", async () => {
+            const { wrapper } = await mountTab(
+                makeService({ site_provider: SITE_PROVIDER }),
+            );
+            await openDialog(wrapper);
+
+            expect(providerDialog(wrapper).props("visible")).toBe(true);
+            expect(dialogInput("provider-name").value).toBe("Site archives");
+            expect(dialogButton("Use the site default")).toBeUndefined();
+
+            await typeInto("provider-name", " Example Museum ");
+            await typeInto("provider-homepage", "museum.example");
+            expect(document.body.textContent).toContain(
+                "Use a web address starting with http:// or https://, or leave it blank.",
+            );
+            expect(dialogButton("Apply").disabled).toBe(true);
+
+            await typeInto("provider-homepage", "https://museum.example");
+            dialogButton("Apply").click();
+            await flushPromises();
+
+            expect(providerDialog(wrapper).props("visible")).toBe(false);
+            expect(wrapper.find(".provider-text strong").text()).toBe(
+                "Example Museum",
+            );
+            expect(wrapper.find(".provider-note").exists()).toBe(false);
+
+            vi.mocked(updateService).mockResolvedValue(makeService());
+            await saveButton(wrapper).trigger("click");
+            await flushPromises();
+
+            expect(updateService).toHaveBeenCalledWith("service-1", {
+                provider: [
+                    {
+                        type: "Agent",
+                        label: { en: ["Example Museum"] },
+                        homepage: [
+                            {
+                                id: "https://museum.example",
+                                type: "Text",
+                                label: { en: ["Example Museum"] },
+                                format: "text/html",
+                            },
+                        ],
+                    },
+                ],
+            });
+        });
+
+        it("applies with Enter only when the provider has a name", async () => {
+            const { wrapper } = await mountTab();
+            await openDialog(wrapper);
+            const form = document.querySelector(".provider-form")!;
+
+            form.dispatchEvent(new Event("submit"));
+            await flushPromises();
+            expect(providerDialog(wrapper).props("visible")).toBe(true);
+
+            await typeInto("provider-name", "Example Museum");
+            form.dispatchEvent(new Event("submit"));
+            await flushPromises();
+
+            expect(providerDialog(wrapper).props("visible")).toBe(false);
+            expect(wrapper.find(".provider-text strong").text()).toBe(
+                "Example Museum",
+            );
+            expect(wrapper.find(".provider-home").text()).toBe("");
+        });
+
+        it("needs a name to apply, and Cancel or × changes nothing", async () => {
+            const { wrapper } = await mountTab();
+            await openDialog(wrapper);
+
+            expect(dialogButton("Apply").disabled).toBe(true);
+            expect(dialogButton("Remove the provider")).toBeUndefined();
+
+            await typeInto("provider-name", "Example Museum");
+            dialogButton("Cancel").click();
+            await flushPromises();
+
+            expect(providerDialog(wrapper).props("visible")).toBe(false);
+            expect(wrapper.find(".provider-text").text()).toContain("Not set.");
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+
+            await openDialog(wrapper);
+            [...document.querySelectorAll(".p-dialog")]
+                .pop()!
+                .querySelector<HTMLButtonElement>(".p-dialog-close-button")!
+                .click();
+            await flushPromises();
+            expect(providerDialog(wrapper).props("visible")).toBe(false);
+        });
+
+        it("goes back to the site default", async () => {
+            const { wrapper } = await mountTab(
+                makeService({
+                    provider: OWN_PROVIDER,
+                    site_provider: SITE_PROVIDER,
+                }),
+            );
+            expect(wrapper.find(".provider-text strong").text()).toBe(
+                "Example Museum",
+            );
+            await openDialog(wrapper);
+
+            dialogButton("Use the site default").click();
+            await flushPromises();
+
+            expect(wrapper.find(".provider-text strong").text()).toBe(
+                "Site archives",
+            );
+            expect(saveButton(wrapper).element.disabled).toBe(false);
+        });
+
+        it("removes the provider when there is no site default", async () => {
+            const { wrapper } = await mountTab(
+                makeService({ provider: OWN_PROVIDER }),
+            );
+            await openDialog(wrapper);
+
+            dialogButton("Remove the provider").click();
+            await flushPromises();
+
+            expect(wrapper.find(".provider-text").text()).toContain("Not set.");
+        });
+
+        it("keeps the provider's logo when its name changes", async () => {
+            const { wrapper } = await mountTab(
+                makeService({ provider: OWN_PROVIDER }),
+            );
+            await openDialog(wrapper);
+            await typeInto("provider-name", "The Museum");
+            dialogButton("Apply").click();
+            await flushPromises();
+
+            vi.mocked(updateService).mockResolvedValue(makeService());
+            await saveButton(wrapper).trigger("click");
+            await flushPromises();
+
+            const changes = vi.mocked(updateService).mock.calls[0][1];
+            expect(changes.provider?.[0]).toMatchObject({
+                label: { en: ["The Museum"] },
+                logo: OWN_PROVIDER[0].logo,
+            });
         });
     });
 
