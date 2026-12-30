@@ -1139,3 +1139,117 @@ describe("DetailsTab", () => {
         });
     });
 });
+
+describe("DetailsTab for a partner's service", () => {
+    const COLLECTOR = makeField("collector", "service", "Collector");
+    const BOX = makeField("box", "image", "Box", 3);
+
+    function linkedService(): Service {
+        return makeService({
+            source_url: "https://museum.example/manifest.json",
+            is_linked: true,
+        });
+    }
+
+    it("shows the Service card read only, with the provider from the partner", async () => {
+        const { wrapper } = await mountTab(linkedService());
+
+        expect(
+            wrapper.find("#service-details-label").attributes("readonly"),
+        ).toBeDefined();
+        expect(
+            wrapper.find("#service-details-summary").attributes("readonly"),
+        ).toBeDefined();
+        expect(
+            wrapper
+                .findAllComponents(Select)
+                .filter((select) => !select.props("disabled")),
+        ).toEqual([]);
+        expect(wrapper.find(".provider-text").text()).toBe(
+            "The partner’s manifest names no provider.",
+        );
+        expect(wrapper.find(".provider-note").exists()).toBe(false);
+        expect(wrapper.find(".provider-box button").exists()).toBe(false);
+        expect(wrapper.find(".cover-note").text()).toBe(
+            "Image 1 · from the partner’s manifest",
+        );
+    });
+
+    it("shows the partner's server its images are on, with no unsaved change", async () => {
+        const { wrapper, router } = await mountTab({
+            ...linkedService(),
+            source_servers: [
+                {
+                    id: "partner",
+                    name: "Partner museum",
+                    kind: "partner",
+                    owner: "The Museum",
+                },
+            ],
+        });
+        const select = selectOf(wrapper, "service-details-image-server");
+
+        expect(select.props("modelValue")).toBe("partner");
+        expect(
+            select
+                .props("options")
+                .map((option: { label: string }) => option.label),
+        ).toEqual([
+            "Cantaloupe · localhost:8182",
+            "Partner museum · images.partner.example",
+        ]);
+        expect(wrapper.find(".service-card").text()).toContain(
+            "Where the partner’s images are.",
+        );
+
+        await goTo(router, "/plugins/arches-iiif/services/service-1/images");
+
+        expect(router.currentRoute.value.name).toBe("service-images");
+    });
+
+    it("says the provider comes from the partner's manifest", async () => {
+        const { wrapper } = await mountTab({
+            ...linkedService(),
+            provider: [
+                {
+                    id: "https://museum.example/about",
+                    type: "Agent",
+                    label: { en: ["Example Museum"] },
+                },
+            ],
+        });
+
+        expect(wrapper.find(".provider-text strong").text()).toBe(
+            "Example Museum",
+        );
+        expect(wrapper.find(".provider-note").text()).toBe(
+            "From the partner’s manifest.",
+        );
+    });
+
+    it("shows the Other fields read only, with nothing to add or delete", async () => {
+        vi.mocked(fetchFields).mockResolvedValue([COLLECTOR, BOX]);
+        const { wrapper } = await mountTab(linkedService());
+        const card = wrapper.find(".other-fields-card");
+
+        expect(
+            card
+                .findAll("input")
+                .every((input) => input.attributes("readonly") !== undefined),
+        ).toBe(true);
+        expect(card.findAll("input").length).toBeGreaterThan(0);
+        expect(card.find(".remove").exists()).toBe(false);
+        expect(card.find(".add-field").exists()).toBe(false);
+    });
+
+    it("offers to view the sections, and says the manifest is the partner's", async () => {
+        const { wrapper } = await mountTab(linkedService());
+
+        expect(wrapper.find(".sections-link-card button").text()).toBe(
+            "View sections",
+        );
+        expect(wrapper.find(".manifest-panel p").text()).toBe(
+            "This page’s fields as they are in the partner’s manifest. Read only.",
+        );
+    });
+});

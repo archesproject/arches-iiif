@@ -4,6 +4,9 @@ import { useGettext } from "vue3-gettext";
 // How the Details tab's fields appear in the manifest, as they are edited.
 const props = defineProps<{
     json: string;
+    // A partner's service: the fields are as the partner's manifest has
+    // them.
+    readOnly: boolean;
 }>();
 
 const { $gettext } = useGettext();
@@ -14,9 +17,13 @@ const { $gettext } = useGettext();
         <h2>{{ $gettext("In the manifest") }}</h2>
         <p class="muted">
             {{
-                $gettext(
-                    "How this page’s fields appear in the published manifest, including changes not saved yet. Other fields become “metadata”, in the order shown.",
-                )
+                props.readOnly
+                    ? $gettext(
+                          "This page’s fields as they are in the partner’s manifest. Read only.",
+                      )
+                    : $gettext(
+                          "How this page’s fields appear in the published manifest, including changes not saved yet. Other fields become “metadata”, in the order shown.",
+                      )
             }}
         </p>
         <pre>{{ props.json }}</pre>

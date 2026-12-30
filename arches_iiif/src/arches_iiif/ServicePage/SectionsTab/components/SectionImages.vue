@@ -13,6 +13,7 @@ import type { ServiceImage } from "@/arches_iiif/types.ts";
 const START_MOVED_EVENT = "start-moved" as const;
 const END_MOVED_EVENT = "end-moved" as const;
 const CHILD_STARTED_EVENT = "child-started" as const;
+const VIEWER_REQUESTED_EVENT = "viewer-requested" as const;
 // How many images either side of the section show, to move its edges onto.
 const MARGIN = 4;
 const THUMBNAIL_SIZE = 120;
@@ -42,12 +43,15 @@ const props = defineProps<{
     childRanges: PositionRange[];
     childNames: string;
     isSaving: boolean;
+    // A partner's section: a picked image can be viewed, not made an edge.
+    readOnly: boolean;
 }>();
 
 const emit = defineEmits<{
     (event: typeof START_MOVED_EVENT, payload: PositionEvent): void;
     (event: typeof END_MOVED_EVENT, payload: PositionEvent): void;
     (event: typeof CHILD_STARTED_EVENT, payload: PositionEvent): void;
+    (event: typeof VIEWER_REQUESTED_EVENT, payload: PositionEvent): void;
 }>();
 
 const { $gettext, interpolate, current } = useGettext();
@@ -196,8 +200,31 @@ function startChild(position: number): void {
                 </button>
             </li>
         </ol>
+        <span
+            v-if="picked && props.readOnly"
+            class="picked-view"
+        >
+            <span>
+                {{
+                    interpolate($gettext("#%{position} %{name}."), {
+                        position: picked.image.position,
+                        name: picked.name,
+                    })
+                }}
+            </span>
+            <button
+                type="button"
+                @click="
+                    emit(VIEWER_REQUESTED_EVENT, {
+                        position: picked.image.position,
+                    })
+                "
+            >
+                {{ $gettext("Open it in the Viewer") }}
+            </button>
+        </span>
         <div
-            v-if="picked"
+            v-else-if="picked"
             class="edge-moves"
             role="group"
             :aria-label="$gettext('Move an edge')"
@@ -362,6 +389,24 @@ function startChild(position: number): void {
     color: var(--p-text-muted-color);
     font-size: 1rem;
     text-align: center;
+}
+
+.section-images .picked-view {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+}
+
+.section-images .picked-view button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
 }
 
 .section-images .edge-moves {

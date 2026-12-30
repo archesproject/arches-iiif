@@ -91,7 +91,7 @@ const props = defineProps<{
 
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 const router = useRouter();
-const { filters } = useService();
+const { filters, isReadOnly } = useService();
 const {
     images,
     imageFields,
@@ -142,7 +142,10 @@ const deleteDialogVisible = ref(false);
 const fieldsDialogVisible = ref(false);
 
 const band = computed(() => sizeBand(images.value.length));
-const canAdd = computed((): boolean => band.value !== "one");
+// A partner's sections can't be changed here.
+const canAdd = computed(
+    (): boolean => band.value !== "one" && !isReadOnly.value,
+);
 const outline = computed(() => sectionOutline(sections.value));
 
 const selected = computed(
@@ -243,6 +246,7 @@ const labelGroups = computed(() =>
 const canCreateFromLabels = computed(
     (): boolean =>
         (band.value === "some" || band.value === "many") &&
+        !isReadOnly.value &&
         labelGroups.value.length >= 2 &&
         labelGroups.value.length < images.value.length,
 );
@@ -275,6 +279,11 @@ const groupingColumns = computed((): GroupingColumn[] => [
 ]);
 
 const emptyText = computed((): string => {
+    if (isReadOnly.value) {
+        return $gettext(
+            "The partner’s manifest has no sections. They show here if the partner adds them.",
+        );
+    }
     if (band.value === "one") {
         return $gettext(
             "Sections group two or more images, so a single image can’t have them. Add more images (other views, the back, details) and you can group them here.",
@@ -599,11 +608,11 @@ async function changeRange(
     editorError.value = await change(section, rangeChanges(range));
 }
 
-function openInViewer(section: Section): void {
+function openInViewer(position: number): void {
     void router.push({
         name: routeNames.serviceViewer,
         params: { serviceId: props.serviceId },
-        query: { image: String(section.first_position) },
+        query: { image: String(position) },
     });
 }
 
@@ -692,6 +701,29 @@ function addImages(): void {
                 }}
             </p>
             <div
+                v-if="isReadOnly && sections.length > 0"
+                class="read-only-note"
+                role="note"
+            >
+                <span>
+                    {{
+                        $gettext(
+                            "These sections come from the partner’s manifest, so they are read only here. They change when the partner changes them.",
+                        )
+                    }}
+                </span>
+                <Button
+                    as="router-link"
+                    size="small"
+                    variant="outlined"
+                    :label="$gettext('Make an editable copy')"
+                    :to="{
+                        name: routeNames.serviceSource,
+                        params: { serviceId: props.serviceId },
+                    }"
+                />
+            </div>
+            <div
                 v-if="sections.length === 0"
                 class="empty"
             >
@@ -722,7 +754,7 @@ function addImages(): void {
                         @click="addSection"
                     />
                     <Button
-                        v-else
+                        v-else-if="!isReadOnly"
                         :label="$gettext('+ Add images')"
                         @click="addImages"
                     />
@@ -754,7 +786,7 @@ function addImages(): void {
                 </button>
             </div>
             <OutlineToolbar
-                v-if="selected"
+                v-if="selected && !isReadOnly"
                 :path="selectedPath"
                 :can-indent="sectionAbove !== null"
                 :can-outdent="selectedParent !== null"
@@ -824,11 +856,14 @@ function addImages(): void {
                             :image-count="images.length"
                             :error="editorError"
                             :is-saving="isSaving"
+                            :read-only="isReadOnly"
                             @label-changed="
                                 changeLabel(row.section, $event.label)
                             "
                             @range-changed="changeRange(row.section, $event)"
-                            @viewer-requested="openInViewer(row.section)"
+                            @viewer-requested="
+                                openInViewer(row.section.first_position)
+                            "
                             @images-requested="showImages(row.section)"
                         >
                             <SectionImages
@@ -839,6 +874,7 @@ function addImages(): void {
                                 :child-ranges="openChildRanges"
                                 :child-names="openChildNames"
                                 :is-saving="isSaving"
+                                :read-only="isReadOnly"
                                 @start-moved="
                                     changeRange(row.section, {
                                         first: $event.position,
@@ -854,12 +890,16 @@ function addImages(): void {
                                 @child-started="
                                     startChild(row.section, $event.position)
                                 "
+                                @viewer-requested="
+                                    openInViewer($event.position)
+                                "
                             />
                             <SectionFields
                                 :section-id="row.section.id"
                                 :rows="openFieldRows"
                                 :suggestions="fieldSuggestions"
                                 :is-saving="isSavingField"
+                                :read-only="isReadOnly"
                                 @value-changed="
                                     changeFieldValue(
                                         row.section.id,
@@ -942,6 +982,27 @@ function addImages(): void {
 .sections-tab .deep-note {
     color: var(--p-text-muted-color);
     font-size: 1.2rem;
+}
+
+.sections-tab .read-only-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.8rem 1.2rem;
+    border-radius: 0.4rem;
+    background: var(--p-highlight-background);
+    font-size: 1.3rem;
+}
+
+.sections-tab .read-only-note span {
+    flex: 1 1 38rem;
+}
+
+.sections-tab .read-only-note :deep(a.p-button) {
+    min-block-size: 2.8rem;
+    font-size: 1.2rem;
+    text-decoration: none;
 }
 
 .sections-tab .muted {

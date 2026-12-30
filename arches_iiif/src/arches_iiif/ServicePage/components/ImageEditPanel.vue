@@ -35,16 +35,23 @@ interface FieldValueSavedEvent {
 
 // Edits one image's fields. The parent keys it by image, so a new image
 // starts a new draft.
-const props = defineProps<{
-    serviceId: string;
-    image: ServiceImage;
-    total: number;
-    otherFields: OtherField[];
-    // The image's Other field values by field id.
-    values: Map<string, LanguageMap> | undefined;
-    // The service is paged, so the image has a place in its two-page view.
-    showsPageMode: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        serviceId: string;
+        image: ServiceImage;
+        total: number;
+        otherFields: OtherField[];
+        // The image's Other field values by field id.
+        values: Map<string, LanguageMap> | undefined;
+        // The service is paged, so the image has a place in its two-page
+        // view.
+        showsPageMode: boolean;
+        // The image comes from a partner's manifest: its fields show but
+        // can't be changed.
+        readOnly?: boolean;
+    }>(),
+    { readOnly: false },
+);
 
 const emit = defineEmits<{
     (event: typeof IMAGE_SAVED_EVENT, payload: ImageSavedEvent): void;
@@ -120,6 +127,7 @@ async function saveChanges(): Promise<void> {
             :other-fields="props.otherFields"
             :languages="languages"
             :shows-page-mode="props.showsPageMode"
+            :read-only="props.readOnly"
             @update:draft="edit"
         />
         <div class="linked-resource">
@@ -128,7 +136,20 @@ async function saveChanges(): Promise<void> {
                 <span class="none">{{ $gettext("None") }}</span>
             </LaterFeature>
         </div>
-        <div class="actions">
+        <p
+            v-if="props.readOnly"
+            class="read-only-note"
+        >
+            {{
+                $gettext(
+                    "From the partner’s manifest, so these fields are read only. Ask the partner to change them, or make an editable copy.",
+                )
+            }}
+        </p>
+        <div
+            v-else
+            class="actions"
+        >
             <Button
                 :label="$gettext('Save')"
                 :disabled="!canSave"
@@ -144,6 +165,7 @@ async function saveChanges(): Promise<void> {
             />
         </div>
         <p
+            v-if="!props.readOnly"
             class="saved"
             aria-live="polite"
         >
@@ -173,6 +195,11 @@ async function saveChanges(): Promise<void> {
 
 .image-edit-panel .linked-resource .none {
     color: var(--p-text-muted-color);
+}
+
+.image-edit-panel .read-only-note {
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
 }
 
 .image-edit-panel .actions {

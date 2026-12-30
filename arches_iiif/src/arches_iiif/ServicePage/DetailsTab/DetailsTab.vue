@@ -37,6 +37,7 @@ import {
     draftOf,
 } from "@/arches_iiif/ServicePage/DetailsTab/service-draft.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
+import { useSourceWording } from "@/arches_iiif/ServicePage/composables/use-source-wording.ts";
 import {
     languageName,
     singleLanguageMap,
@@ -67,7 +68,14 @@ const props = defineProps<{
 const { $gettext, current } = useGettext();
 const router = useRouter();
 const toast = useToast();
-const { service: loadedService, applyService, edits, filters } = useService();
+const { hostOf } = useSourceWording();
+const {
+    service: loadedService,
+    applyService,
+    edits,
+    filters,
+    isReadOnly,
+} = useService();
 const {
     images,
     sections,
@@ -135,11 +143,21 @@ const errors = computed((): Record<string, string> => ({
     ...(titleError.value ? { label: titleError.value } : {}),
 }));
 
-// The local servers, and the service's own if it is a partner's.
+// The partner's server a linked service's images are on. A linked
+// service has no image server of its own: nothing is uploaded to it.
+const partnerServerId = computed(
+    (): string | null =>
+        (isReadOnly.value && hostOf(service.value.source_servers)?.id) || null,
+);
+
+// The local servers, and the service's own or its images' if it is a
+// partner's.
 const imageServers = computed((): ImageServer[] =>
     allServers.value.filter(
         (server) =>
-            server.kind === "local" || server.id === service.value.image_server,
+            server.kind === "local" ||
+            server.id === service.value.image_server ||
+            server.id === partnerServerId.value,
     ),
 );
 
@@ -351,6 +369,8 @@ function openSections(): void {
                 :cover-image-id="service.thumbnail_image"
                 :provider="service.provider"
                 :errors="errors"
+                :read-only="isReadOnly"
+                :partner-server-id="partnerServerId"
             />
             <Skeleton
                 v-if="isLoading && images.length === 0"
@@ -363,6 +383,7 @@ function openSections(): void {
                     :filled-counts="filledCounts"
                     :image-count="images.length"
                     :section-count="sections.length"
+                    :read-only="isReadOnly"
                     @row-changed="changeFieldRow($event.key, $event)"
                     @row-added="addFieldRow($event.level)"
                     @row-removed="removeFieldRow($event.key)"
@@ -372,6 +393,7 @@ function openSections(): void {
                 <SectionsLinkCard
                     :top-count="topSectionCount"
                     :count="sections.length"
+                    :read-only="isReadOnly"
                     @opened="openSections"
                 />
             </template>
@@ -386,7 +408,10 @@ function openSections(): void {
             "
             :show-title="$gettext('Show the manifest panel')"
         >
-            <ManifestPanel :json="manifestJson" />
+            <ManifestPanel
+                :json="manifestJson"
+                :read-only="isReadOnly"
+            />
         </SidePanel>
         <LeaveDialog
             :visible="pendingLeave !== null"

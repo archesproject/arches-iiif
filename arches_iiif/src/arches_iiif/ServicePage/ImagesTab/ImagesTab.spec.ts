@@ -60,6 +60,8 @@ const setValueMock = vi.mocked(setFieldValue);
 const reloadService = vi.fn();
 const hostService = ref<Service | null>(null);
 const hostFilters = reactive(noFilters());
+// True for a service linked to a partner's manifest.
+const hostReadOnly = ref(false);
 
 // The tab as the service page shows it: with the service context, and the
 // confirm dialog and toasts the app provides.
@@ -72,6 +74,7 @@ const Host = defineComponent({
             },
             reload: reloadService,
             filters: hostFilters,
+            isReadOnly: hostReadOnly,
         });
         return () => [
             h(ImagesTab, { serviceId: "service-1" }),
@@ -120,6 +123,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     hostService.value = null;
     Object.assign(hostFilters, noFilters());
+    hostReadOnly.value = false;
     fetchFieldsMock.mockResolvedValue([]);
     fetchValuesMock.mockResolvedValue(pageOf([]));
     fetchSectionsMock.mockResolvedValue([]);
@@ -1146,6 +1150,87 @@ describe("ImagesTab", () => {
                 serviceRights: "http://creativecommons.org/licenses/by/4.0/",
                 hasSections: true,
             });
+        });
+    });
+
+    describe("a partner's service", () => {
+        beforeEach(() => {
+            hostReadOnly.value = true;
+        });
+
+        function barLabels(wrapper: VueWrapper): string[] {
+            return wrapper
+                .findAll(".results-bar button")
+                .map((candidate) => candidate.text())
+                .filter((label) => label !== "");
+        }
+
+        it("shows its one image, with nowhere to add more", async () => {
+            const { wrapper } = await mountTab([makeImage(1)]);
+
+            expect(wrapper.find(".single-image .card").exists()).toBe(true);
+            expect(wrapper.find(".add-area").exists()).toBe(false);
+        });
+
+        it("shows the fields of an image read only, without Save", async () => {
+            const { wrapper } = await mountTab([makeImage(1)]);
+            const panel = wrapper.find(".image-edit-panel");
+
+            expect(
+                panel
+                    .find<HTMLInputElement>("#image-edit-label")
+                    .attributes("readonly"),
+            ).toBeDefined();
+            expect(panel.find(".read-only-note").text()).toBe(
+                "From the partner’s manifest, so these fields are read only. Ask the partner to change them, or make an editable copy.",
+            );
+            expect(panel.find(".actions").exists()).toBe(false);
+            expect(panel.find(".saved").exists()).toBe(false);
+        });
+
+        it("can't add, reorder, move or remove images", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+
+            expect(wrapper.find(".results-bar .hint").text()).toBe(
+                "Read only: order comes from the partner",
+            );
+            expect(barLabels(wrapper)).toEqual(["Open in a IIIF viewer"]);
+            expect(
+                wrapper.find(".image-grid > li").attributes("draggable"),
+            ).not.toBe("true");
+            expect(wrapper.find(".add-tile").exists()).toBe(false);
+            expect(wrapper.find(".read-only-hint").text()).toBe(
+                "Partner’s service: browse, filter and select. Order, labels and metadata come from the partner.",
+            );
+            expect(wrapper.find(".field-coverage .intro").text()).toBe(
+                "Select an image to see its fields.",
+            );
+        });
+
+        it("offers no bulk edit for several selected images", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await wrapper.findAll(".image-card .select")[0].setValue(true);
+            await wrapper.findAll(".image-card .select")[2].setValue(true);
+
+            expect(wrapper.find(".bulk-edit-panel").exists()).toBe(false);
+            const panel = wrapper.find(".selection-panel");
+            expect(panel.find("h2").text()).toBe("2 images selected");
+            expect(panel.text()).toContain(
+                "This service is read only, so there is nothing to edit together.",
+            );
+            expect(panel.find("button").attributes("disabled")).toBeDefined();
+        });
+
+        it("ignores a link that asks to add images", async () => {
+            const { wrapper, router } = await mountTab(
+                makeImages(1),
+                "/plugins/arches-iiif/services/service-1/images?add=1",
+            );
+
+            expect(
+                wrapper.findComponent(AddImagesDialog).props("visible"),
+            ).toBe(false);
+            expect(router.currentRoute.value.query).toEqual({});
         });
     });
 });

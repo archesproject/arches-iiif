@@ -31,6 +31,8 @@ const props = defineProps<{
     // The service's other section fields, to suggest for a new row.
     suggestions: string[];
     isSaving: boolean;
+    // A partner's section: its fields are shown, not edited.
+    readOnly: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -108,9 +110,11 @@ function add(): void {
                 :id="`section-field-${props.sectionId}-${row.fieldId}`"
                 :model-value="row.value"
                 :disabled="props.isSaving"
+                :readonly="props.readOnly"
                 @change="changeValue(row.fieldId, $event)"
             />
             <button
+                v-if="!props.readOnly"
                 class="remove-field"
                 type="button"
                 :aria-label="
@@ -169,7 +173,7 @@ function add(): void {
             </span>
         </form>
         <button
-            v-else
+            v-else-if="!props.readOnly"
             class="add-field"
             type="button"
             :disabled="props.isSaving"

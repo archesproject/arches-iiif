@@ -11,6 +11,8 @@ const props = defineProps<{
     // Top-level sections, and all of them.
     topCount: number;
     count: number;
+    // A partner's sections are only viewed.
+    readOnly: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -39,6 +41,15 @@ const countLabel = computed((): string => {
           )
         : top;
 });
+
+const buttonLabel = computed((): string => {
+    if (props.readOnly) {
+        return $gettext("View sections");
+    }
+    return props.count > 0
+        ? $gettext("Edit sections")
+        : $gettext("Add sections");
+});
 </script>
 
 <template>
@@ -64,11 +75,7 @@ const countLabel = computed((): string => {
             variant="outlined"
             icon="pi pi-angle-right"
             icon-pos="right"
-            :label="
-                props.count > 0
-                    ? $gettext('Edit sections')
-                    : $gettext('Add sections')
-            "
+            :label="buttonLabel"
             @click="emit(OPENED_EVENT)"
         />
     </section>
