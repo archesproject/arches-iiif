@@ -33,7 +33,7 @@ const reloads = ref(0);
 
 const filters = reactive(noFilters());
 
-provideService({ service, reload, filters });
+provideService({ service, reload, applyService, filters });
 
 const title = computed((): string =>
     service.value
@@ -93,6 +93,12 @@ watch([service, () => route.name], ([loaded, routeName]) => {
 
 function reload(): void {
     reloads.value += 1;
+}
+
+function applyService(changed: Service): void {
+    if (changed.id === props.serviceId) {
+        service.value = changed;
+    }
 }
 </script>
 

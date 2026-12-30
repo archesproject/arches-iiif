@@ -4,12 +4,10 @@ import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import EditingLanguage from "@/arches_iiif/ServicePage/components/EditingLanguage.vue";
 import ImageFieldsForm from "@/arches_iiif/ServicePage/components/ImageFieldsForm.vue";
 import ImageHeading from "@/arches_iiif/ServicePage/components/ImageHeading.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useImageDraft } from "@/arches_iiif/ServicePage/composables/use-image-draft.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
@@ -20,6 +18,8 @@ const IMAGE_SAVED_EVENT = "image-saved" as const;
 const FIELD_VALUE_SAVED_EVENT = "field-value-saved" as const;
 const DRAFT_SAVED_EVENT = "draft-saved" as const;
 const NEXT_REQUESTED_EVENT = "next-requested" as const;
+const COVER_CHOSEN_EVENT = "cover-chosen" as const;
+const START_CHOSEN_EVENT = "start-chosen" as const;
 const FORM_ID = "fix-image";
 
 interface ImageSavedEvent {
@@ -40,6 +40,10 @@ interface NextRequestedEvent {
     position: number;
 }
 
+interface ImageChosenEvent {
+    imageId: string;
+}
+
 // Fixes the image on screen in a larger service, then moves on: the panel
 // for stepping through a service filling in what is missing. The parent
 // keys it by image, and keeps its messages, which outlive it.
@@ -58,6 +62,12 @@ const props = defineProps<{
     // What was just done, such as "Saved #14."
     message: string;
     tip: string;
+    // The image is the service's cover (IIIF thumbnail), or where it opens
+    // (IIIF start).
+    isCover: boolean;
+    isStart: boolean;
+    // The service is saving one of those choices.
+    isServiceSaving: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -68,10 +78,11 @@ const emit = defineEmits<{
     ): void;
     (event: typeof DRAFT_SAVED_EVENT, payload: DraftSavedEvent): void;
     (event: typeof NEXT_REQUESTED_EVENT, payload: NextRequestedEvent): void;
+    (event: typeof COVER_CHOSEN_EVENT, payload: ImageChosenEvent): void;
+    (event: typeof START_CHOSEN_EVENT, payload: ImageChosenEvent): void;
 }>();
 
 const { $gettext, interpolate, current } = useGettext();
-const laterFeatures = useLaterFeatures();
 const { draft, languages, isSaving, isChanged, canSave, updateDraft, save } =
     useImageDraft(props, {
         onImageSaved: (image) => emit(IMAGE_SAVED_EVENT, { image }),
@@ -143,22 +154,28 @@ async function saveAndNext(): Promise<void> {
             />
         </div>
         <div class="service-links">
-            <LaterFeature :message="laterFeatures.coverAndStart">
-                <button
-                    type="button"
-                    :disabled="true"
-                >
-                    {{ $gettext("Use as cover image") }}
-                </button>
-            </LaterFeature>
-            <LaterFeature :message="laterFeatures.coverAndStart">
-                <button
-                    type="button"
-                    :disabled="true"
-                >
-                    {{ $gettext("Open the service here") }}
-                </button>
-            </LaterFeature>
+            <button
+                type="button"
+                :disabled="props.isCover || props.isServiceSaving"
+                @click="emit(COVER_CHOSEN_EVENT, { imageId: props.image.id })"
+            >
+                {{
+                    props.isCover
+                        ? $gettext("Cover image ✓")
+                        : $gettext("Use as cover image")
+                }}
+            </button>
+            <button
+                type="button"
+                :disabled="props.isStart || props.isServiceSaving"
+                @click="emit(START_CHOSEN_EVENT, { imageId: props.image.id })"
+            >
+                {{
+                    props.isStart
+                        ? $gettext("Service opens here ✓")
+                        : $gettext("Open the service here")
+                }}
+            </button>
         </div>
         <p
             class="message"
@@ -197,10 +214,14 @@ async function saveAndNext(): Promise<void> {
     color: var(--p-primary-color);
     font: inherit;
     text-decoration: underline;
+    cursor: pointer;
 }
 
+/* A choice already made reads as a plain statement. */
 .fix-image-panel .service-links button:disabled {
-    opacity: 0.6;
+    color: var(--p-text-muted-color);
+    text-decoration: none;
+    cursor: default;
 }
 
 .fix-image-panel .message {

@@ -14,7 +14,6 @@ export interface LaterFeatures {
     saving: string;
     contentState: string;
     viewLinks: string;
-    coverAndStart: string;
     languages: string;
     otherSources: string;
     sectionPlacement: string;
@@ -47,9 +46,6 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         viewLinks: $gettext(
             "Copying a link to what is on screen comes with publishing, in a later release.",
-        ),
-        coverAndStart: $gettext(
-            "Choosing the cover image and the image a service opens at is coming in a later release.",
         ),
         otherSources: $gettext(
             "Adding images from a IIIF manifest or from image URLs is coming in a later release.",

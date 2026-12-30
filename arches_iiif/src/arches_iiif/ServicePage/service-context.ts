@@ -12,6 +12,8 @@ export interface ServiceContext {
     service: Ref<Service | null>;
     // Loads the service again, after a tab changes its images or sections.
     reload: () => void;
+    // Shows a service a tab has just saved, as the API returned it.
+    applyService: (changed: Service) => void;
     // The filter set on the Images tab. The Viewer steps through the same
     // images, so it lives here rather than in either tab.
     filters: ImageFilters;
@@ -31,6 +33,7 @@ export function useService(): ServiceContext {
         () => ({
             service: ref(null),
             reload: () => {},
+            applyService: () => {},
             filters: reactive(noFilters()),
         }),
         true,

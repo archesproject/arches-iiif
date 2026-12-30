@@ -13,6 +13,7 @@ import {
     fetchSections,
     fetchServiceImages,
     setFieldValue,
+    updateService,
     updateServiceImage,
 } from "@/arches_iiif/api.ts";
 import {
@@ -35,6 +36,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchFieldValues: vi.fn(),
     fetchSections: vi.fn(),
     setFieldValue: vi.fn(),
+    updateService: vi.fn(),
     updateServiceImage: vi.fn(),
 }));
 
@@ -61,6 +63,9 @@ const Host = defineComponent({
     setup() {
         provideService({
             service: hostService,
+            applyService: (changed) => {
+                hostService.value = changed;
+            },
             reload: () => {},
             filters: hostFilters,
         });
@@ -98,6 +103,30 @@ function legendItems(wrapper: VueWrapper, owner: string): string[] {
     return wrapper
         .findAll(`${owner} .legend > span`)
         .map((item) => item.text());
+}
+
+function serviceLinks(wrapper: VueWrapper) {
+    return wrapper.findAll(".fix-image-panel .service-links button");
+}
+
+function contentsRows(wrapper: VueWrapper) {
+    return wrapper.findAll(".contents-panel .section-row");
+}
+
+function contentsToggle(wrapper: VueWrapper) {
+    return wrapper.find(".viewer-toolbar .toggle");
+}
+
+// Vol. 1 (1–40) and Vol. 2 (41–80), with an Index (71–80) inside Vol. 2.
+function volumes(): void {
+    vi.mocked(fetchSections).mockResolvedValue([
+        makeSection("vol-1", 1, 40, { label: { en: ["Vol. 1"] } }),
+        makeSection("vol-2", 41, 80, { label: { en: ["Vol. 2"] } }),
+        makeSection("index", 71, 80, {
+            parent: "vol-2",
+            label: { en: ["Index"] },
+        }),
+    ]);
 }
 
 function saveButton(wrapper: VueWrapper) {
@@ -387,11 +416,10 @@ describe("ViewerTab in a larger service", () => {
         expect(wrapper.find(".fix-image-panel .tip").text()).toContain(
             "Fields with an orange outline are empty.",
         );
-        expect(
-            wrapper
-                .findAll(".fix-image-panel .service-links button")
-                .map((button) => button.attributes("disabled")),
-        ).toEqual(["", ""]);
+        expect(serviceLinks(wrapper).map((link) => link.text())).toEqual([
+            "Use as cover image",
+            "Open the service here",
+        ]);
 
         await wrapper.find(".side-panel .hide-panel").trigger("click");
         expect(wrapper.find(".panel-rail .rail-mark").exists()).toBe(true);
@@ -719,5 +747,210 @@ describe("ViewerTab in a larger service", () => {
         await saveButton(wrapper).trigger("click");
         await flushPromises();
         expect(wrapper.find(".fix-image-panel .message").text()).toBe("");
+    });
+});
+
+describe("ViewerTab's contents", () => {
+    it("lists the sections beside the image, with how complete each is", async () => {
+        volumes();
+        const { wrapper } = await mountTab(
+            imagesMissingLabels(80, [10]),
+            "?image=75",
+        );
+
+        const rows = contentsRows(wrapper);
+        expect(
+            rows.map((row) => [
+                row.find(".section-label").text(),
+                row.find(".count").text(),
+            ]),
+        ).toEqual([
+            ["Vol. 1", "40"],
+            ["Vol. 2", "40"],
+            ["Index", "10"],
+        ]);
+        expect(rows.map((row) => row.attributes("aria-current"))).toEqual([
+            undefined,
+            "true",
+            "true",
+        ]);
+        expect(rows[1].classes()).toEqual(["section-row", "here", "top-level"]);
+        expect(rows[2].classes()).toEqual(["section-row", "here"]);
+        expect((rows[2].element as HTMLElement).style.paddingInlineStart).toBe(
+            "2.2rem",
+        );
+        const firstBar = rows[0].find(".bar");
+        expect(firstBar.attributes("aria-label")).toBe(
+            "98% of the images have complete metadata",
+        );
+        expect(firstBar.find(".fill").classes()).toContain("mostly");
+        expect(
+            (firstBar.find(".fill").element as HTMLElement).style.inlineSize,
+        ).toBe("97.5%");
+        expect(rows[1].find(".fill").classes()).toContain("complete");
+        expect(wrapper.find(".contents-panel .note").text()).toBe(
+            "Bars show how many images in each section have complete metadata.",
+        );
+    });
+
+    it("goes to a section, keeping to the filter while it can", async () => {
+        volumes();
+        hostFilters.missingKey = "label";
+        const { wrapper, router } = await mountTab(
+            imagesMissingLabels(80, [10, 50]),
+            "?image=10",
+        );
+
+        await contentsRows(wrapper)[1].trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("50");
+        expect(hostFilters.missingKey).toBe("label");
+
+        // Nothing in the Index is missing a label: the filter is cleared.
+        await contentsRows(wrapper)[2].trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("71");
+        expect(hostFilters.missingKey).toBeNull();
+
+        await contentsRows(wrapper)[0].trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("1");
+    });
+
+    it("hides and shows the contents", async () => {
+        volumes();
+        const { wrapper } = await mountTab(makeImages(80));
+        expect(contentsToggle(wrapper).text()).toBe("Contents");
+        expect(contentsToggle(wrapper).attributes("aria-pressed")).toBe("true");
+
+        await wrapper.find(".contents-panel .hide-contents").trigger("click");
+        expect(wrapper.find(".contents-panel").exists()).toBe(false);
+        expect(contentsToggle(wrapper).attributes("aria-pressed")).toBe(
+            "false",
+        );
+
+        await contentsToggle(wrapper).trigger("click");
+        expect(wrapper.find(".contents-panel").exists()).toBe(true);
+    });
+
+    it("names a section without a label", async () => {
+        vi.mocked(fetchSections).mockResolvedValue([
+            makeSection("untitled", 1, 30, { label: {} }),
+        ]);
+        const { wrapper } = await mountTab(makeImages(30));
+
+        expect(wrapper.find(".contents-panel .section-label").text()).toBe(
+            "Untitled section",
+        );
+    });
+
+    it("has no contents without sections, or in a small service", async () => {
+        const { wrapper } = await mountTab(makeImages(80));
+        expect(wrapper.find(".contents-panel").exists()).toBe(false);
+        expect(contentsToggle(wrapper).exists()).toBe(false);
+
+        sectionsOf(["Part A", 1, 3]);
+        const { wrapper: small } = await mountTab(makeImages(3));
+        expect(small.find(".contents-panel").exists()).toBe(false);
+        expect(contentsToggle(small).exists()).toBe(false);
+    });
+});
+
+describe("ViewerTab's cover and start", () => {
+    it("says the first image is the cover and the start until others are chosen", async () => {
+        const { wrapper } = await mountTab(makeImages(30), "?image=1");
+
+        const links = serviceLinks(wrapper);
+        expect(links.map((link) => link.text())).toEqual([
+            "Cover image ✓",
+            "Service opens here ✓",
+        ]);
+        expect(links.map((link) => link.attributes("disabled"))).toEqual([
+            "",
+            "",
+        ]);
+    });
+
+    it("makes the image on screen the cover, then the start", async () => {
+        vi.mocked(updateService).mockImplementation(async (_id, changes) =>
+            makeService({ ...hostService.value, ...changes }),
+        );
+        const { wrapper } = await mountTab(makeImages(30), "?image=5");
+
+        await serviceLinks(wrapper)[0].trigger("click");
+        await flushPromises();
+        expect(updateService).toHaveBeenCalledWith("service-1", {
+            thumbnail_image: "image-5",
+        });
+        expect(serviceLinks(wrapper)[0].text()).toBe("Cover image ✓");
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe(
+            "#5 is now the cover image (IIIF thumbnail).",
+        );
+
+        await serviceLinks(wrapper)[1].trigger("click");
+        await flushPromises();
+        expect(updateService).toHaveBeenLastCalledWith("service-1", {
+            start_image: "image-5",
+        });
+        expect(serviceLinks(wrapper)[1].text()).toBe("Service opens here ✓");
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe(
+            "The service now opens at #5 (IIIF start).",
+        );
+    });
+
+    it("holds the links while the service saves", async () => {
+        let finish: () => void = () => {};
+        vi.mocked(updateService).mockImplementation(
+            (_id, changes) =>
+                new Promise((resolve) => {
+                    finish = () =>
+                        resolve(
+                            makeService({ ...hostService.value, ...changes }),
+                        );
+                }),
+        );
+        const { wrapper } = await mountTab(makeImages(30), "?image=5");
+
+        await serviceLinks(wrapper)[1].trigger("click");
+        expect(
+            serviceLinks(wrapper).map((link) => link.attributes("disabled")),
+        ).toEqual(["", ""]);
+
+        finish();
+        await flushPromises();
+        expect(serviceLinks(wrapper)[0].attributes("disabled")).toBeUndefined();
+    });
+
+    it("says when the service wasn't changed", async () => {
+        vi.mocked(updateService).mockRejectedValue(
+            new Error("Server unavailable"),
+        );
+        const { wrapper } = await mountTab(makeImages(30), "?image=5");
+
+        await serviceLinks(wrapper)[0].trigger("click");
+        await flushPromises();
+
+        expect(serviceLinks(wrapper)[0].text()).toBe("Use as cover image");
+        expect(wrapper.find(".fix-image-panel .message").text()).toBe("");
+        expect(document.body.textContent).toContain(
+            "The service wasn't changed",
+        );
+    });
+
+    it("says why a failure that isn't an error happened", async () => {
+        vi.mocked(updateService).mockRejectedValue("Offline");
+        const { wrapper } = await mountTab(makeImages(30), "?image=5");
+
+        await serviceLinks(wrapper)[1].trigger("click");
+        await flushPromises();
+
+        expect(document.body.textContent).toContain("Offline");
+    });
+
+    it("takes the first image as the cover before the service loads", async () => {
+        hostService.value = null;
+        const { wrapper } = await mountTab(makeImages(30));
+
+        expect(serviceLinks(wrapper)[0].text()).toBe("Cover image ✓");
     });
 });
