@@ -10,4 +10,5 @@ export const routeNames = {
     serviceImages: "service-images",
     serviceViewer: "service-viewer",
     serviceSections: "service-sections",
+    serviceDetails: "service-details",
 } as const;

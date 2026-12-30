@@ -44,15 +44,15 @@ const liveTabs = computed((): LiveTab[] => [
         label: $gettext("Sections"),
         count: props.sectionCount || null,
     },
+    {
+        routeName: routeNames.serviceDetails,
+        label: $gettext("Details"),
+        count: null,
+    },
 ]);
 
 // The tabs later releases switch on, in the boards' order after Viewer.
 const laterTabs = computed((): LaterTab[] => [
-    {
-        id: "details",
-        label: $gettext("Details"),
-        message: laterFeatures.detailsTab,
-    },
     {
         id: "publish",
         label: $gettext("Publish"),
