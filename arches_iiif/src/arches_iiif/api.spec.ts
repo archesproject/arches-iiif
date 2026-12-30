@@ -10,8 +10,10 @@ import {
     fetchFieldValues,
     fetchFields,
     fetchSections,
+    fetchVersions,
     indentSection,
     outdentSection,
+    publishService,
     renameField,
     replaceSections,
     setFieldValue,
@@ -201,6 +203,18 @@ describe("arches-iiif API client", () => {
             url: "arches_iiif:api_service_field_values/s1?image=i1&limit=10",
             method: "GET",
         },
+        {
+            name: "publishService",
+            call: () => publishService("s1"),
+            url: "arches_iiif:api_service_publish/s1",
+            method: "POST",
+        },
+        {
+            name: "fetchVersions",
+            call: () => fetchVersions("s1"),
+            url: "arches_iiif:api_service_versions/s1",
+            method: "GET",
+        },
     ])("$name calls $method $url", async ({ call, url, method }) => {
         fetchMock.mockResolvedValue(jsonResponse(200, {}));
 
@@ -208,6 +222,17 @@ describe("arches-iiif API client", () => {
 
         expect(fetchMock.mock.calls[0][0]).toBe(url);
         expect(fetchMock.mock.calls[0][1].method).toBe(method);
+    });
+
+    it("sends the publish note", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(201, { number: 1 }));
+
+        const version = await publishService("s1", "Labels fixed");
+
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+            note: "Labels fixed",
+        });
+        expect(version.number).toBe(1);
     });
 
     it("uses the status text when an error has no JSON body", async () => {

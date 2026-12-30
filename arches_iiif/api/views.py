@@ -2,7 +2,9 @@ from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Cast, Coalesce
 from django.db.models import TextField
 from django.db import transaction
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.views import View
 from django.utils.translation import gettext_lazy as _
 from rest_framework import generics, status
 from rest_framework.exceptions import APIException, ValidationError
@@ -14,12 +16,14 @@ from rest_framework.views import APIView
 
 from arches.app.models.models import Plugin
 
-from arches_iiif import ordering, uploads
+from arches_iiif import ordering, publishing, uploads
 from arches_iiif.api.serializers import (
     FieldDefinitionSerializer,
     FieldValueSerializer,
     ImageServerSerializer,
     ImageUploadSerializer,
+    PublishedVersionSerializer,
+    PublishSerializer,
     ReorderSerializer,
     SectionSerializer,
     SectionTreeSerializer,
@@ -32,6 +36,7 @@ from arches_iiif.models import (
     FieldDefinition,
     FieldValue,
     ImageServer,
+    PublishedVersion,
     Section,
     Service,
     ServiceImage,
@@ -82,6 +87,9 @@ def services_with_summary():
         .order_by("position")
         .values("image_service_url")[:1]
     )
+    live_version = PublishedVersion.objects.filter(service=OuterRef("pk")).order_by(
+        "-number"
+    )
     return Service.objects.annotate(
         image_count=Count("images", distinct=True),
         section_count=Count(
@@ -90,6 +98,8 @@ def services_with_summary():
         cover_image_service_url=Coalesce(
             "thumbnail_image__image_service_url", Subquery(first_image_url)
         ),
+        published_version=Subquery(live_version.values("number")[:1]),
+        published_at=Subquery(live_version.values("published_at")[:1]),
     )
 
 
@@ -421,3 +431,64 @@ class FieldValueView(ServiceChildMixin, generics.ListAPIView):
             self.get_serializer(value).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class ServicePublishView(ServiceChildMixin, APIView):
+    """Publish the service as its next version (see publishing.py)."""
+
+    def post(self, request, service_id):
+        serializer = PublishSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        service = self.get_service()
+        try:
+            version = publishing.publish(
+                service,
+                request.user,
+                publishing.public_root(request, service.pk),
+                note=serializer.validated_data["note"],
+            )
+        except publishing.NotPublishable as error:
+            raise Conflict(str(error))
+        return Response(
+            PublishedVersionSerializer(version).data, status=status.HTTP_201_CREATED
+        )
+
+
+class PublishedVersionListView(ServiceChildMixin, generics.ListAPIView):
+    """The service's published versions, newest first, without their JSON."""
+
+    serializer_class = PublishedVersionSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return (
+            PublishedVersion.objects.filter(service=self.get_service())
+            .select_related("published_by")
+            .order_by("-number")
+        )
+
+
+class PublicManifestView(View):
+    """The live version's manifest, for anyone: viewers fetch it directly.
+
+    Unpublished services aren't found. Viewers on other sites read it, so it
+    allows any origin.
+    """
+
+    version = 3
+    CONTEXTS = {
+        3: "http://iiif.io/api/presentation/3/context.json",
+        2: "http://iiif.io/api/presentation/2/context.json",
+    }
+
+    def get(self, request, pk):
+        live = publishing.live_version(pk)
+        if live is None:
+            raise Http404
+        manifest = live.manifest_v2 if self.version == 2 else live.manifest_v3
+        response = JsonResponse(
+            manifest,
+            content_type=f'application/ld+json;profile="{self.CONTEXTS[self.version]}"',
+        )
+        response["Access-Control-Allow-Origin"] = "*"
+        return response

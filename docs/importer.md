@@ -55,4 +55,4 @@ Each service stores a SHA-256 hash of the manifest it was imported from (`Servic
 | Changed in core since | `changed in core`: reported, left alone |
 | Changed in core, with `--update` | `updated`: the service's images, sections and Other fields are replaced from core's row. Edits made in arches-iiif to that service are lost. |
 
-After importing, sites should stop editing in core's old page; the README says so. Publishing (Phase 5) will write core's row from arches-iiif and must store the new hash, so that its own copy isn't reported as "changed in core".
+After importing, sites should stop editing in core's old page; the README says so. [Publishing](publishing.md) writes core's row from arches-iiif and stores the new hash, so its own copy isn't reported as "changed in core".

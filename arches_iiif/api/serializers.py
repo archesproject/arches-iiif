@@ -4,10 +4,12 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
+from arches_iiif import publishing
 from arches_iiif.models import (
     FieldDefinition,
     FieldValue,
     ImageServer,
+    PublishedVersion,
     Section,
     Service,
     ServiceImage,
@@ -59,6 +61,10 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
     image_count = serializers.IntegerField(read_only=True)
     section_count = serializers.IntegerField(read_only=True)
     cover_image_service_url = serializers.CharField(read_only=True, allow_null=True)
+    published_version = serializers.IntegerField(read_only=True, allow_null=True)
+    published_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    manifest_url = serializers.SerializerMethodField()
+    manifest_v2_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
@@ -73,10 +79,39 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
             "image_count",
             "section_count",
             "cover_image_service_url",
+            "published_version",
+            "published_at",
+            "manifest_url",
+            "manifest_v2_url",
             "created_at",
             "updated_at",
         ]
         read_only_fields = ["created_at", "updated_at"]
+
+    def get_manifest_url(self, service):
+        return publishing.manifest_url(self.context["request"], service.pk)
+
+    def get_manifest_v2_url(self, service):
+        return publishing.manifest_url(self.context["request"], service.pk, 2)
+
+
+class PublishSerializer(serializers.Serializer):
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class PublishedVersionSerializer(serializers.ModelSerializer):
+    published_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PublishedVersion
+        fields = ["id", "number", "note", "published_by", "published_at"]
+        read_only_fields = fields
+
+    def get_published_by(self, version):
+        user = version.published_by
+        if user is None:
+            return None
+        return user.get_full_name() or user.get_username()
 
 
 class ServiceImageSerializer(ModelCleanMixin, serializers.ModelSerializer):

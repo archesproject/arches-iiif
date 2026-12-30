@@ -20,10 +20,10 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | `GET image-servers` | Lists image servers, default first | Not paged; read only for now |
 | `GET services` | Lists services, most recently changed first (ties by id) | `search` matches the label or summary in any language, or an image's file name; default page 50, max 500 |
 | `POST services` | Creates a service | |
-| `GET services/<id>` | One service | Includes `image_count`, `section_count` (top-level sections) and `cover_image_service_url` (the cover, or else the first image) |
+| `GET services/<id>` | One service | Includes `image_count`, `section_count` (top-level sections), `cover_image_service_url` (the cover, or else the first image), `published_version` and `published_at` (the live version, `null` before the first publish), and `manifest_url` and `manifest_v2_url` (where viewers load it; see [Publishing](publishing.md)) |
 | `GET services/<id>/neighbours` | Where the service is in the library's order | `{position, count, previous, next}`; `previous` and `next` are `{id, label}`, wrap around, and are `null` when it is the only service |
 | `PATCH services/<id>` | Changes a service | `thumbnail_image` and `start_image` must be the service's own images |
-| `DELETE services/<id>` | Deletes a service and its images and sections | `409` while core annotations refer to any of its images |
+| `DELETE services/<id>` | Deletes a service and its images and sections | `409` while core annotations refer to any of its images. Core's copy goes too if the service was published |
 | `GET services/<id>/images` | The service's images, in order | Default page 100, max 500 |
 | `POST services/<id>/images` | Adds an image | `position` (1-based) inserts it there; omit it to add at the end |
 | `GET services/<id>/images/<id>` | One image | |
@@ -44,3 +44,7 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | `DELETE services/<id>/fields/<id>` | Deletes a field and all its values | |
 | `GET services/<id>/field-values` | Values, filtered by `definition`, `image` or `section` | Paged like images |
 | `PUT services/<id>/field-values` | Sets one value: `{definition, image?, section?, value}` | `201` new, `200` changed; an empty `value` (`{}`) removes it (`204`). The target must match the field's level |
+| `POST services/<id>/publish` | Publishes the service as its next version, which goes live at once | Optional `{note}`. Returns the version (`201`). `409` if the service has no images. Also writes core's copy; see [Publishing](publishing.md) |
+| `GET services/<id>/versions` | The published versions, newest (live) first | Not paged. `{id, number, note, published_by, published_at}`; `published_by` is the user's name, or `null` |
+
+The live version's manifests are served outside the API, to anyone: `/iiif/services/<id>/manifest` (Presentation 3) and `/iiif/services/<id>/manifest/v2` (2.1). See [Publishing](publishing.md).

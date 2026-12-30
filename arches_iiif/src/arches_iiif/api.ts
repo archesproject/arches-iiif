@@ -17,6 +17,7 @@ import type {
     NewServiceImage,
     Page,
     PageRequest,
+    PublishedVersion,
     Service,
     ServiceChanges,
     ServiceImage,
@@ -43,6 +44,8 @@ const URL_NAMES = {
     fields: "arches_iiif:api_service_fields",
     field: "arches_iiif:api_service_field",
     fieldValues: "arches_iiif:api_service_field_values",
+    publish: "arches_iiif:api_service_publish",
+    versions: "arches_iiif:api_service_versions",
 } as const;
 
 const HTTP_NO_CONTENT = 204;
@@ -468,5 +471,24 @@ export function setFieldValue(
         generateArchesURL(URL_NAMES.fieldValues, { service_id: serviceId }),
         "PUT",
         { definition: fieldId, value, ...target },
+    );
+}
+
+// Publishes the service as its next version, which goes live at once.
+export function publishService(
+    serviceId: string,
+    note: string = "",
+): Promise<PublishedVersion> {
+    return request(
+        generateArchesURL(URL_NAMES.publish, { service_id: serviceId }),
+        "POST",
+        { note },
+    );
+}
+
+// The service's published versions, newest (live) first.
+export function fetchVersions(serviceId: string): Promise<PublishedVersion[]> {
+    return request(
+        generateArchesURL(URL_NAMES.versions, { service_id: serviceId }),
     );
 }

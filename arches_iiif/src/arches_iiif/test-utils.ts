@@ -78,6 +78,12 @@ export function makeService(overrides: Partial<Service> = {}): Service {
         image_count: 12,
         section_count: 0,
         cover_image_service_url: "http://localhost:8182/iiif/3/ledger-1.jpg",
+        published_version: null,
+        published_at: null,
+        manifest_url:
+            "http://localhost:8005/en/iiif/services/service-1/manifest",
+        manifest_v2_url:
+            "http://localhost:8005/en/iiif/services/service-1/manifest/v2",
         created_at: "2026-12-01T10:00:00Z",
         updated_at: "2026-12-19T10:00:00Z",
         ...overrides,
