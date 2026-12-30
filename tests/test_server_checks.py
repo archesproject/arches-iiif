@@ -437,12 +437,24 @@ class ImageServerAPITests(APITestCase):
                 "internal_url": "http://localhost:8182/iiif/3/",
                 "upload_directory": "/srv/uploadedfiles",
                 "api_version": "3",
+                "is_arches_default": True,
             },
         )
         self.make_server(base_url="http://testserver/iiifserver/iiif/2/")
         self.assertIsNone(
             self.client.get(reverse("api_image_server_setup")).json()["suggested"]
         )
+
+    @override_settings(CANTALOUPE_HTTP_ENDPOINT="https://images.example.org")
+    def test_says_when_the_setting_isnt_arches_default(self):
+        suggested = self.client.get(reverse("api_image_server_setup")).json()[
+            "suggested"
+        ]
+
+        self.assertEqual(
+            suggested["internal_url"], "https://images.example.org/iiif/3/"
+        )
+        self.assertFalse(suggested["is_arches_default"])
 
     @override_settings(CANTALOUPE_HTTP_ENDPOINT=None)
     def test_suggests_nothing_without_the_setting(self):

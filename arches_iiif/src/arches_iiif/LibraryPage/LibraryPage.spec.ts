@@ -6,11 +6,13 @@ import LibraryPage from "@/arches_iiif/LibraryPage/LibraryPage.vue";
 import {
     ApiError,
     deleteService,
+    fetchImageServerSetup,
     fetchImageServers,
     fetchServices,
 } from "@/arches_iiif/api.ts";
 import {
     makeImageServer,
+    makeServerSetup,
     makeService,
     mountPage,
 } from "@/arches_iiif/test-utils.ts";
@@ -21,11 +23,13 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
     fetchServices: vi.fn(),
     fetchImageServers: vi.fn(),
+    fetchImageServerSetup: vi.fn(),
     deleteService: vi.fn(),
 }));
 
 const fetchServicesMock = vi.mocked(fetchServices);
 const fetchImageServersMock = vi.mocked(fetchImageServers);
+const fetchSetupMock = vi.mocked(fetchImageServerSetup);
 const deleteServiceMock = vi.mocked(deleteService);
 
 const TODAY = new Date().toISOString();
@@ -93,6 +97,8 @@ beforeEach(() => {
     fetchImageServersMock.mockReset();
     deleteServiceMock.mockReset();
     fetchImageServersMock.mockResolvedValue([localServer()]);
+    fetchSetupMock.mockReset();
+    fetchSetupMock.mockResolvedValue(makeServerSetup());
 });
 
 afterEach(() => {
@@ -244,9 +250,50 @@ describe("LibraryPage", () => {
             expect(setUp.attributes("href")).toBe(
                 "/plugins/arches-iiif/servers",
             );
+            expect(getStarted.text()).toContain(
+                "Step 1 of 2. Then create the service.",
+            );
             expect(
                 getStarted.find("a[href='/plugins/arches-iiif/new']").exists(),
-            ).toBe(true);
+            ).toBe(false);
+            expect(getStarted.find(".admin-needed").exists()).toBe(false);
+        });
+
+        it("tells an editor that an administrator sets one up", async () => {
+            fetchServicesMock.mockResolvedValue(page([]));
+            fetchImageServersMock.mockResolvedValue([]);
+            fetchSetupMock.mockResolvedValue(
+                makeServerSetup({
+                    can_add: false,
+                    can_change: false,
+                    can_delete: false,
+                }),
+            );
+
+            const { wrapper } = await mountLibrary();
+
+            const getStarted = wrapper.find(".get-started");
+            expect(getStarted.find(".set-up").exists()).toBe(false);
+            const note = getStarted.find(".admin-needed");
+            expect(note.text()).toContain(
+                "An administrator needs to set up an image server before anyone can upload images.",
+            );
+            expect(note.find("button").attributes("disabled")).toBeDefined();
+            expect(note.find(".later-feature").text()).toContain(
+                "Asking an administrator from here is coming in a later release.",
+            );
+        });
+
+        it("treats setup it can't load as no permission", async () => {
+            fetchServicesMock.mockResolvedValue(page([]));
+            fetchImageServersMock.mockResolvedValue([]);
+            fetchSetupMock.mockRejectedValue(new Error("offline"));
+
+            const { wrapper } = await mountLibrary();
+
+            expect(wrapper.find(".get-started .admin-needed").exists()).toBe(
+                true,
+            );
         });
 
         it("treats a failed server list as no server", async () => {

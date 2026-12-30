@@ -120,6 +120,8 @@ export interface SuggestedServer {
     internal_url: string;
     upload_directory: string;
     api_version: "2" | "3";
+    // The setting is core's default, so the server may not exist.
+    is_arches_default: boolean;
 }
 
 export interface ImageServerSetup {

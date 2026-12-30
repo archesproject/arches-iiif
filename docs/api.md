@@ -24,7 +24,7 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | `DELETE image-servers/<id>` | Removes a server | Needs `delete_imageserver`. `409` while a service or image uses it |
 | `POST image-servers/<id>/test` | Tests a saved server and keeps the result | Returns the server. See [Image servers](image-servers.md#testing-a-server) |
 | `POST image-servers/check` | Tests a server before adding it; nothing is saved | Needs `add_imageserver`. `{kind, url, internal_url?, upload_directory?}`; `url` may be one of its images. Returns `{base_url, sample_image, api_version, checks, can_add}`; `sample_image` is the image `url` named, or `""` |
-| `GET image-servers/setup` | What the user may do with servers, and a server found in Arches' settings | `{can_add, can_change, can_delete, suggested}`; `suggested` is `null` once added |
+| `GET image-servers/setup` | What the user may do with servers, and a server found in Arches' settings | `{can_add, can_change, can_delete, suggested}`; `suggested` (`{name, kind, base_url, internal_url, upload_directory, api_version, is_arches_default}`) is `null` once added |
 | `GET services` | Lists services, most recently changed first (ties by id) | `search` matches the label or summary in any language, or an image's file name; default page 50, max 500 |
 | `POST services` | Creates a service | |
 | `GET services/<id>` | One service | Includes `image_count`, `section_count` (top-level sections), `cover_image_service_url` (the cover, or else the first image), `published_version` and `published_at` (the live version, `null` before the first publish), and `manifest_url` and `manifest_v2_url` (where viewers load it; see [Publishing](publishing.md)) |

@@ -31,6 +31,7 @@ import type {
     ImageServerSetup,
     ServerCheck,
     ServerCheckResult,
+    SuggestedServer,
 } from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
@@ -70,6 +71,16 @@ const ADMIN: ImageServerSetup = {
     can_change: true,
     can_delete: true,
     suggested: null,
+};
+
+const SUGGESTED: SuggestedServer = {
+    name: "Local Cantaloupe",
+    kind: "local",
+    base_url: "http://localhost:3000/iiifserver/iiif/3/",
+    internal_url: "http://localhost:8182/iiif/3/",
+    upload_directory: "/srv/uploadedfiles",
+    api_version: "3",
+    is_arches_default: true,
 };
 
 const EDITOR: ImageServerSetup = {
@@ -300,17 +311,6 @@ describe("ImageServersPage", () => {
             expect(wrapper.find(".server-group .muted").text()).toBe(
                 "No servers yet. Uploading images needs one.",
             );
-        });
-
-        it("says when there are no servers", async () => {
-            serveServers([]);
-
-            const { wrapper } = await mountServers();
-
-            expect(wrapper.find(".no-servers").text()).toContain(
-                "No image servers yet.",
-            );
-            expect(wrapper.find(".servers").exists()).toBe(false);
         });
 
         it("offers to try again when the servers can't be loaded", async () => {
@@ -864,6 +864,8 @@ describe("ImageServersPage", () => {
             });
             expect(testMock).toHaveBeenCalledWith("added");
             expect(router.currentRoute.value.path).toBe(`${PAGE}/added`);
+            // Only the first server Arches manages gets the banner.
+            expect(wrapper.find(".added").exists()).toBe(false);
             expect(
                 wrapper.findComponent(AddServerDialog).props("visible"),
             ).toBe(false);
@@ -1074,6 +1076,257 @@ describe("ImageServersPage", () => {
                     .value,
             ).toBe("");
             expect(dialog().querySelector(".results")).toBeNull();
+        });
+    });
+
+    describe("on first run", () => {
+        function suggestedCard() {
+            return document.body.querySelector(".suggested-server")!;
+        }
+
+        function cardButton(label: string): HTMLButtonElement {
+            return [
+                ...suggestedCard().querySelectorAll<HTMLButtonElement>(
+                    "button",
+                ),
+            ].find((button) => button.textContent?.trim() === label)!;
+        }
+
+        beforeEach(() => {
+            serveServers([]);
+            fetchSetupMock.mockResolvedValue({
+                ...ADMIN,
+                suggested: SUGGESTED,
+            });
+        });
+
+        it("offers the server in Arches' settings", async () => {
+            const { wrapper } = await mountServers();
+
+            expect(wrapper.find(".servers").exists()).toBe(false);
+            const card = wrapper.find(".suggested-server");
+            expect(card.find("h2").text()).toBe(
+                "Found in your Arches settings",
+            );
+            expect(card.find(".p-tag").text()).toBe("Arches’ default value");
+            expect(card.findAll("dd").map((dd) => dd.text())).toEqual([
+                "http://localhost:8182/iiif/3/from CANTALOUPE_HTTP_ENDPOINT",
+                "/srv/uploadedfilesfrom CANTALOUPE_DIR",
+                "http://localhost:3000/iiifserver/iiif/3/through the Arches proxy",
+            ]);
+            expect(card.find(".note").text()).toContain(
+                "it may point at a server that was never installed",
+            );
+            expect(wrapper.find(".add-yourself h2").text()).toBe(
+                "Or add a server yourself",
+            );
+        });
+
+        it("tests the server, adds it and says it is the default", async () => {
+            checkMock.mockResolvedValue(
+                checked({
+                    base_url: SUGGESTED.base_url,
+                    sample_image: "",
+                    api_version: null,
+                    checks: [
+                        { code: "reachable", level: "passed", ms: 30 },
+                        { code: "folder_writable", level: "passed" },
+                    ],
+                }),
+            );
+            const added = localServer({
+                id: "cantaloupe",
+                name: "Local Cantaloupe",
+            });
+            createMock.mockImplementation(async () => {
+                current = [added];
+                return added;
+            });
+            const { wrapper, router } = await mountServers();
+
+            cardButton("Test and add").click();
+            await flushPromises();
+
+            expect(checkMock).toHaveBeenCalledWith({
+                kind: "local",
+                url: SUGGESTED.base_url,
+                internal_url: SUGGESTED.internal_url,
+                upload_directory: SUGGESTED.upload_directory,
+            });
+            expect(createMock).toHaveBeenCalledWith({
+                kind: "local",
+                name: "Local Cantaloupe",
+                base_url: SUGGESTED.base_url,
+                internal_url: SUGGESTED.internal_url,
+                upload_directory: SUGGESTED.upload_directory,
+                api_version: "3",
+                sample_image: "",
+                is_default: true,
+            });
+            expect(router.currentRoute.value.path).toBe(`${PAGE}/cantaloupe`);
+            const banner = wrapper.find(".added");
+            expect(banner.attributes("role")).toBe("status");
+            expect(banner.text()).toContain(
+                "Local Cantaloupe added and set as the default for new image services.",
+            );
+            expect(banner.find("a").attributes("href")).toBe(
+                "/plugins/arches-iiif/new",
+            );
+            expect(cardTexts(wrapper)).toHaveLength(1);
+        });
+
+        it("doesn't add a server that doesn't answer", async () => {
+            checkMock.mockResolvedValue(
+                checked({
+                    can_add: false,
+                    checks: [
+                        {
+                            code: "unreachable",
+                            level: "problem",
+                            reason: "no_answer",
+                        },
+                    ],
+                }),
+            );
+            const { wrapper } = await mountServers();
+
+            cardButton("Test and add").click();
+            await flushPromises();
+
+            expect(createMock).not.toHaveBeenCalled();
+            expect(
+                wrapper
+                    .findAll(".suggested-server .check-text")
+                    .map((check) => check.text()),
+            ).toEqual([
+                "No answer from http://localhost:8182/iiif/3/",
+                "Arches can’t add a server it can’t reach. Start or install the server, or use a different one.",
+            ]);
+            cardButton("Try again").click();
+            await flushPromises();
+            expect(wrapper.find(".suggested-server .check-list").exists()).toBe(
+                false,
+            );
+            expect(cardButton("Try again")).toBeUndefined();
+        });
+
+        it("says when the test or adding fails", async () => {
+            checkMock.mockRejectedValueOnce(new Error("Not allowed."));
+            checkMock.mockRejectedValueOnce("refused");
+            const { wrapper } = await mountServers();
+
+            cardButton("Test and add").click();
+            await flushPromises();
+            expect(wrapper.find(".suggested-server .p-message").text()).toBe(
+                "Not allowed.",
+            );
+            cardButton("Test and add").click();
+            await flushPromises();
+            expect(wrapper.find(".suggested-server .p-message").text()).toBe(
+                "refused",
+            );
+
+            checkMock.mockResolvedValue(
+                checked({ base_url: SUGGESTED.base_url }),
+            );
+            createMock.mockRejectedValue(new Error("Already added."));
+            cardButton("Test and add").click();
+            await flushPromises();
+            expect(wrapper.find(".suggested-server .p-message").text()).toBe(
+                "Already added.",
+            );
+        });
+
+        it("opens the Add dialog on the kind asked for", async () => {
+            const { wrapper } = await mountServers();
+
+            cardButton("Use a different server").click();
+            await flushPromises();
+            expect(
+                wrapper.findComponent(AddServerDialog).props("initialKind"),
+            ).toBe("local");
+            dialogButton("Cancel").click();
+            await flushPromises();
+
+            await wrapper
+                .find(
+                    ".add-yourself button[aria-label='Add a partner’s image server']",
+                )
+                .trigger("click");
+            await flushPromises();
+            expect(
+                dialog()
+                    .querySelectorAll(".kind")[1]
+                    .getAttribute("aria-checked"),
+            ).toBe("true");
+            dialogButton("Cancel").click();
+            await flushPromises();
+
+            await wrapper
+                .find(
+                    ".add-yourself button[aria-label='Add a server Arches manages']",
+                )
+                .trigger("click");
+            await flushPromises();
+            expect(
+                dialog()
+                    .querySelectorAll(".kind")[0]
+                    .getAttribute("aria-checked"),
+            ).toBe("true");
+        });
+
+        it("words a setting that isn't Arches' default", async () => {
+            fetchSetupMock.mockResolvedValue({
+                ...ADMIN,
+                suggested: {
+                    ...SUGGESTED,
+                    upload_directory: "",
+                    is_arches_default: false,
+                },
+            });
+
+            const { wrapper } = await mountServers();
+
+            const card = wrapper.find(".suggested-server");
+            expect(card.find(".p-tag").exists()).toBe(false);
+            expect(card.findAll("dt").map((dt) => dt.text())).toEqual([
+                "Server address",
+                "Public address",
+            ]);
+            expect(card.find(".note").text()).toBe(
+                "Adding it runs a test first.",
+            );
+        });
+
+        it("offers only the ways to add a server without a suggestion", async () => {
+            fetchSetupMock.mockResolvedValue(ADMIN);
+
+            const { wrapper } = await mountServers();
+
+            expect(wrapper.find(".suggested-server").exists()).toBe(false);
+            expect(wrapper.find(".add-yourself h2").text()).toBe(
+                "Add a server",
+            );
+            expect(
+                wrapper
+                    .findAll(".add-yourself .kind strong")
+                    .map((title) => title.text()),
+            ).toEqual(["A server Arches manages", "A partner’s image server"]);
+        });
+
+        it("shows an editor what an administrator would add", async () => {
+            fetchSetupMock.mockResolvedValue({
+                ...EDITOR,
+                suggested: SUGGESTED,
+            });
+
+            const { wrapper } = await mountServers();
+
+            expect(wrapper.find(".suggested-server").exists()).toBe(true);
+            expect(wrapper.find(".suggested-server .actions").exists()).toBe(
+                false,
+            );
+            expect(wrapper.find(".add-yourself button").exists()).toBe(false);
         });
     });
 });
