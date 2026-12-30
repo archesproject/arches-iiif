@@ -8,6 +8,11 @@ export interface LaterFeatures {
     publishing: string;
     resourceLinks: string;
     upload: string;
+    viewerTab: string;
+    sectionsTab: string;
+    detailsTab: string;
+    manifestPreview: string;
+    saving: string;
 }
 
 export function useLaterFeatures(): LaterFeatures {
@@ -26,5 +31,14 @@ export function useLaterFeatures(): LaterFeatures {
             "Linking image services to resources is coming in a later release.",
         ),
         upload: $gettext("Uploading images is coming soon."),
+        viewerTab: $gettext("The Viewer tab is coming in a later release."),
+        sectionsTab: $gettext("The Sections tab is coming in a later release."),
+        detailsTab: $gettext("The Details tab is coming in a later release."),
+        manifestPreview: $gettext(
+            "Previewing the manifest is coming in a later release.",
+        ),
+        saving: $gettext(
+            "Saving comes with the tabs that edit a service, in a later release.",
+        ),
     };
 }

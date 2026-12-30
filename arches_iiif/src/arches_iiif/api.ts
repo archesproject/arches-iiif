@@ -19,6 +19,7 @@ import type {
     Service,
     ServiceChanges,
     ServiceImage,
+    ServiceNeighbours,
     ServiceImageChanges,
     Section,
     SectionChanges,
@@ -28,6 +29,7 @@ const URL_NAMES = {
     imageServers: "arches_iiif:api_image_servers",
     services: "arches_iiif:api_services",
     service: "arches_iiif:api_service",
+    serviceNeighbours: "arches_iiif:api_service_neighbours",
     serviceImages: "arches_iiif:api_service_images",
     serviceImagesReorder: "arches_iiif:api_service_images_reorder",
     serviceImage: "arches_iiif:api_service_image",
@@ -141,6 +143,14 @@ export function fetchServices(
 
 export function fetchService(serviceId: string): Promise<Service> {
     return request(generateArchesURL(URL_NAMES.service, { pk: serviceId }));
+}
+
+export function fetchServiceNeighbours(
+    serviceId: string,
+): Promise<ServiceNeighbours> {
+    return request(
+        generateArchesURL(URL_NAMES.serviceNeighbours, { pk: serviceId }),
+    );
 }
 
 export function createService(changes: ServiceChanges): Promise<Service> {

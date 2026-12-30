@@ -26,7 +26,7 @@ One PR, no features.
 | Phase | Delivers | Design boards |
 |---|---|---|
 | 2 | Library page; service header (tabs, previous/next service); Images tab with size bands (1, 2–12, 13–60, 61+ images); upload | Main, Svc*Images |
-| 3 | Viewer tab: OpenSeadragon for the main image, our own thumbnail strip and overview bar, edit-as-you-go panel | Svc*Viewer |
+| 3 | Viewer tab: OpenSeadragon for the main image, our own thumbnail strip and overview bar, edit-as-you-go panel; services of 1–12 images then open on it | Svc*Viewer |
 | 4 | Sections tab (outline tree: indent, outdent, delete with options, create from fields); Details tab with Other fields | Svc*Sections, Svc*Details |
 | 5 | Publish tab: checks, versions, manifest URLs, copy to core's table for annotations (and store its hash, so a re-import doesn't see it as changed) | Svc*Publish |
 | 6 | Image servers page, first-run setup, partner services (link or copy) | Srv*, First*, Remote* |
@@ -34,7 +34,7 @@ One PR, no features.
 Phase 2 is four stacked PRs:
 
 1. App bar, library page (gallery or list, search, paging, delete, the first-visit "Get started" panel) and the New image service form, in the boards' palette (ADR 0006). Controls that later phases switch on are shown disabled.
-2. Service header: name, previous/next service, tabs.
+2. Service header: back link, service switcher, status, previous/next service, tabs (each tab a route; tabs for later phases shown disabled).
 3. Images tab with its size bands.
 4. Uploading images (an upload endpoint, and the Add images dialog).
 

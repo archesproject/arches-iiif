@@ -56,6 +56,7 @@ class ImageServerSerializer(serializers.ModelSerializer):
 
 class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
     image_count = serializers.IntegerField(read_only=True)
+    section_count = serializers.IntegerField(read_only=True)
     cover_image_service_url = serializers.CharField(read_only=True, allow_null=True)
 
     class Meta:
@@ -69,6 +70,7 @@ class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
             "thumbnail_image",
             "start_image",
             "image_count",
+            "section_count",
             "cover_image_service_url",
             "created_at",
             "updated_at",

@@ -50,9 +50,25 @@ export interface Service extends DescriptiveFields {
     thumbnail_image: string | null;
     start_image: string | null;
     image_count: number;
+    // Top-level sections only.
+    section_count: number;
     cover_image_service_url: string | null;
     created_at: string;
     updated_at: string;
+}
+
+export interface ServiceBrief {
+    id: string;
+    label: LanguageMap;
+}
+
+// Where a service is in the library's order. Previous and next wrap around,
+// and are null when it is the only service.
+export interface ServiceNeighbours {
+    position: number;
+    count: number;
+    previous: ServiceBrief | null;
+    next: ServiceBrief | null;
 }
 
 export type ServiceChanges = Partial<

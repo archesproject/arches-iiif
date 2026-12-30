@@ -15,5 +15,19 @@ describe("routes", () => {
         const service = router.resolve("/plugins/arches-iiif/services/abc");
         expect(service.name).toBe("service");
         expect(service.params).toEqual({ serviceId: "abc" });
+        expect(
+            router.resolve({
+                name: "service-images",
+                params: { serviceId: "abc" },
+            }).href,
+        ).toBe("/plugins/arches-iiif/services/abc/images");
+    });
+
+    it("opens a service on its Images tab", async () => {
+        const router = makeRouter();
+
+        await router.push("/plugins/arches-iiif/services/abc");
+
+        expect(router.currentRoute.value.name).toBe("service-images");
     });
 });

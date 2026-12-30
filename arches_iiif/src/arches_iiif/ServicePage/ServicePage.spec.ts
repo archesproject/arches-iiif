@@ -1,52 +1,166 @@
-import { flushPromises } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import ServicePage from "@/arches_iiif/ServicePage/ServicePage.vue";
-import { ApiError, fetchService } from "@/arches_iiif/api.ts";
-import { makeService, mountPage } from "@/arches_iiif/test-utils.ts";
+import {
+    ApiError,
+    fetchService,
+    fetchServiceNeighbours,
+    fetchServices,
+} from "@/arches_iiif/api.ts";
+import {
+    RouterViewHost,
+    makeService,
+    mountPage,
+} from "@/arches_iiif/test-utils.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
     fetchService: vi.fn(),
+    fetchServiceNeighbours: vi.fn(),
+    fetchServices: vi.fn(),
 }));
 
 const fetchServiceMock = vi.mocked(fetchService);
+const fetchNeighboursMock = vi.mocked(fetchServiceNeighbours);
+const fetchServicesMock = vi.mocked(fetchServices);
 
 async function mountService(serviceId = "service-1") {
-    const mounted = await mountPage(ServicePage, {
+    const mounted = await mountPage(RouterViewHost, {
         path: `/plugins/arches-iiif/services/${serviceId}`,
-        props: { serviceId },
     });
     await flushPromises();
     return mounted;
 }
 
+enableAutoUnmount(afterEach);
+
 beforeEach(() => {
     fetchServiceMock.mockReset();
+    fetchNeighboursMock.mockReset();
+    fetchServicesMock.mockReset();
+    fetchNeighboursMock.mockResolvedValue({
+        position: 1,
+        count: 1,
+        previous: null,
+        next: null,
+    });
+    fetchServicesMock.mockResolvedValue({
+        count: 0,
+        next: null,
+        previous: null,
+        results: [],
+    });
 });
 
 describe("ServicePage", () => {
-    it("shows the service's title and image count", async () => {
-        fetchServiceMock.mockResolvedValue(makeService({ image_count: 1 }));
+    it("opens on the Images tab, with the title and counts in the header", async () => {
+        fetchServiceMock.mockResolvedValue(
+            makeService({ image_count: 1, section_count: 2 }),
+        );
 
-        const { wrapper } = await mountService();
+        const { wrapper, router } = await mountService();
 
+        expect(router.currentRoute.value.name).toBe("service-images");
         expect(wrapper.find("h1").text()).toBe("Ledger");
-        expect(wrapper.text()).toContain("1 image");
         expect(fetchServiceMock).toHaveBeenCalledWith("service-1");
+        const images = wrapper.find(".service-tabs .tab.active");
+        expect(images.text()).toBe("Images1");
+        expect(images.attributes("aria-current")).toBe("page");
+        expect(images.attributes("href")).toBe(
+            "/plugins/arches-iiif/services/service-1/images",
+        );
+        expect(wrapper.find(".images-tab .results-bar").text()).toContain(
+            "1 image",
+        );
     });
 
-    it("loads again when it is shown another service", async () => {
-        fetchServiceMock.mockResolvedValueOnce(makeService());
-        fetchServiceMock.mockResolvedValueOnce(
-            makeService({ id: "service-2", label: {} }),
-        );
+    it("shows the later tabs and actions disabled, saying why", async () => {
+        fetchServiceMock.mockResolvedValue(makeService({ section_count: 3 }));
+
         const { wrapper } = await mountService();
 
-        await wrapper.setProps({ serviceId: "service-2" });
+        const later = wrapper.findAll(".service-tabs .tab.disabled");
+        expect(later.map((tab) => tab.text())).toEqual([
+            "Viewer",
+            "Sections3",
+            "Details",
+            "Publish",
+        ]);
+        const reasons = wrapper
+            .findAll(".service-tabs .visually-hidden")
+            .map((reason) => reason.text());
+        expect(reasons).toContain(
+            "The Viewer tab is coming in a later release.",
+        );
+        const buttons = wrapper.findAll(".service-header .actions button");
+        expect(buttons.map((button) => button.text())).toEqual([
+            "Preview manifest",
+            "Save",
+        ]);
+        expect(
+            buttons.every(
+                (button) => button.attributes("disabled") !== undefined,
+            ),
+        ).toBe(true);
+        expect(wrapper.find(".service-header .status").text()).toBe("Draft");
+    });
+
+    it("leaves out the Sections count when there are none", async () => {
+        fetchServiceMock.mockResolvedValue(makeService());
+
+        const { wrapper } = await mountService();
+
+        expect(wrapper.findAll(".service-tabs .tab")[2].text()).toBe(
+            "Sections",
+        );
+    });
+
+    it("keeps the last service on screen until the next one loads", async () => {
+        fetchServiceMock.mockResolvedValueOnce(makeService());
+        const { wrapper, router } = await mountService();
+        let finishLoading = (_service: ReturnType<typeof makeService>) => {};
+        fetchServiceMock.mockReturnValueOnce(
+            new Promise((resolve) => {
+                finishLoading = resolve;
+            }),
+        );
+
+        await router.push("/plugins/arches-iiif/services/service-2");
+        await flushPromises();
+        expect(wrapper.find("h1").text()).toBe("Ledger");
+
+        finishLoading(makeService({ id: "service-2", label: {} }));
+        await flushPromises();
+        expect(wrapper.find("h1").text()).toBe("Untitled image service");
+    });
+
+    it("ignores a slow answer for a service it has moved on from", async () => {
+        let finishFirst = (_service: ReturnType<typeof makeService>) => {};
+        fetchServiceMock.mockReturnValueOnce(
+            new Promise((resolve) => {
+                finishFirst = resolve;
+            }),
+        );
+        let failFirst = (_reason: unknown) => {};
+        fetchServiceMock.mockReturnValueOnce(
+            new Promise((_resolve, reject) => {
+                failFirst = reject;
+            }),
+        );
+        fetchServiceMock.mockResolvedValueOnce(
+            makeService({ id: "service-3", label: { en: ["Third"] } }),
+        );
+        const { wrapper, router } = await mountService();
+        await router.push("/plugins/arches-iiif/services/service-2");
+        await router.push("/plugins/arches-iiif/services/service-3");
         await flushPromises();
 
-        expect(wrapper.find("h1").text()).toBe("Untitled image service");
+        finishFirst(makeService({ label: { en: ["Stale"] } }));
+        failFirst(new Error("Stale error"));
+        await flushPromises();
+
+        expect(wrapper.find("h1").text()).toBe("Third");
+        expect(wrapper.text()).not.toContain("Stale");
     });
 
     it("shows a placeholder while loading", async () => {
@@ -54,7 +168,10 @@ describe("ServicePage", () => {
 
         const { wrapper } = await mountService();
 
-        expect(wrapper.find(".p-skeleton").exists()).toBe(true);
+        expect(wrapper.find(".header-placeholder .p-skeleton").exists()).toBe(
+            true,
+        );
+        expect(wrapper.find(".service-header").exists()).toBe(false);
     });
 
     it("explains a service that doesn't exist", async () => {
@@ -65,17 +182,21 @@ describe("ServicePage", () => {
         expect(wrapper.text()).toContain(
             "This image service doesn't exist. It may have been deleted.",
         );
+        expect(wrapper.find(".header-placeholder a").attributes("href")).toBe(
+            "/plugins/arches-iiif",
+        );
+        expect(wrapper.find(".p-skeleton").exists()).toBe(false);
     });
 
     it("shows other errors as they are", async () => {
         fetchServiceMock.mockRejectedValueOnce(
             new ApiError(500, "Server error"),
         );
-        const { wrapper } = await mountService();
+        const { wrapper, router } = await mountService();
         expect(wrapper.text()).toContain("Server error");
 
         fetchServiceMock.mockRejectedValueOnce("offline");
-        await wrapper.setProps({ serviceId: "service-2" });
+        await router.push("/plugins/arches-iiif/services/service-2");
         await flushPromises();
         expect(wrapper.text()).toContain("offline");
     });

@@ -69,6 +69,8 @@
         .p-message-text
     ),
 .p-select-overlay,
+.p-popover,
+.p-popover .p-inputtext,
 .p-menu,
 .p-confirmdialog,
 .p-toast,
@@ -79,6 +81,11 @@
 .iiif-app
     :is(.p-inputtext:not(textarea), .p-select, .p-button:not(.p-button-sm)) {
     min-block-size: var(--iiif-control-height);
+}
+
+/* Overlays are attached to the body, outside .iiif-app. */
+.p-popover .p-inputtext {
+    min-block-size: 3.4rem;
 }
 
 .iiif-app :is(.p-button, .p-button-label) {

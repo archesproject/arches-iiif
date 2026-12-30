@@ -18,9 +18,10 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | Method and path | Does | Notes |
 |---|---|---|
 | `GET image-servers` | Lists image servers, default first | Not paged; read only for now |
-| `GET services` | Lists services, most recently changed first | `search` matches the label or summary in any language, or an image's file name; default page 50, max 500 |
+| `GET services` | Lists services, most recently changed first (ties by id) | `search` matches the label or summary in any language, or an image's file name; default page 50, max 500 |
 | `POST services` | Creates a service | |
-| `GET services/<id>` | One service | Includes `image_count` and `cover_image_service_url` (the cover, or else the first image) |
+| `GET services/<id>` | One service | Includes `image_count`, `section_count` (top-level sections) and `cover_image_service_url` (the cover, or else the first image) |
+| `GET services/<id>/neighbours` | Where the service is in the library's order | `{position, count, previous, next}`; `previous` and `next` are `{id, label}`, wrap around, and are `null` when it is the only service |
 | `PATCH services/<id>` | Changes a service | `thumbnail_image` and `start_image` must be the service's own images |
 | `DELETE services/<id>` | Deletes a service and its images and sections | `409` while core annotations refer to any of its images |
 | `GET services/<id>/images` | The service's images, in order | Default page 100, max 500 |
