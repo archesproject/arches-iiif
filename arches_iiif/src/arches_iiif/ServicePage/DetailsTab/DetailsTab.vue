@@ -37,6 +37,7 @@ import {
     draftOf,
 } from "@/arches_iiif/ServicePage/DetailsTab/service-draft.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
+import { useSourceWording } from "@/arches_iiif/ServicePage/composables/use-source-wording.ts";
 import {
     languageName,
     singleLanguageMap,
@@ -67,6 +68,7 @@ const props = defineProps<{
 const { $gettext, current } = useGettext();
 const router = useRouter();
 const toast = useToast();
+const { hostOf } = useSourceWording();
 const {
     service: loadedService,
     applyService,
@@ -141,11 +143,21 @@ const errors = computed((): Record<string, string> => ({
     ...(titleError.value ? { label: titleError.value } : {}),
 }));
 
-// The local servers, and the service's own if it is a partner's.
+// The partner's server a linked service's images are on. A linked
+// service has no image server of its own: nothing is uploaded to it.
+const partnerServerId = computed(
+    (): string | null =>
+        (isReadOnly.value && hostOf(service.value.source_servers)?.id) || null,
+);
+
+// The local servers, and the service's own or its images' if it is a
+// partner's.
 const imageServers = computed((): ImageServer[] =>
     allServers.value.filter(
         (server) =>
-            server.kind === "local" || server.id === service.value.image_server,
+            server.kind === "local" ||
+            server.id === service.value.image_server ||
+            server.id === partnerServerId.value,
     ),
 );
 
@@ -358,6 +370,7 @@ function openSections(): void {
                 :provider="service.provider"
                 :errors="errors"
                 :read-only="isReadOnly"
+                :partner-server-id="partnerServerId"
             />
             <Skeleton
                 v-if="isLoading && images.length === 0"

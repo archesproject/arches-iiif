@@ -56,6 +56,9 @@ const props = defineProps<{
     errors: Record<string, string>;
     // A partner's service: its fields show but can't be changed.
     readOnly: boolean;
+    // For a partner's service, the partner server its images are on, shown
+    // in place of an image server of its own.
+    partnerServerId: string | null;
 }>();
 
 const draft = defineModel<ServiceDraft>("draft", { required: true });
@@ -218,7 +221,11 @@ function set<Key extends keyof ServiceDraft>(
             <PanelField
                 :label="$gettext('Image server')"
                 :control-id="controlId('image-server')"
-                :help="$gettext('Where images uploaded to this service go.')"
+                :help="
+                    props.readOnly
+                        ? $gettext('Where the partner’s images are.')
+                        : $gettext('Where images uploaded to this service go.')
+                "
                 :error="props.errors.image_server"
             >
                 <Select
@@ -227,7 +234,11 @@ function set<Key extends keyof ServiceDraft>(
                     option-label="label"
                     option-value="value"
                     :options="serverOptions"
-                    :model-value="draft.imageServer"
+                    :model-value="
+                        props.readOnly
+                            ? props.partnerServerId
+                            : draft.imageServer
+                    "
                     :placeholder="$gettext('Not set')"
                     :disabled="props.readOnly"
                     @update:model-value="set('imageServer', $event)"

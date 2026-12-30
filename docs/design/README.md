@@ -156,6 +156,7 @@ Its tabs (6g) follow RemoteImages, RemoteViewer, RemoteSections and RemoteDetail
 - With no images selected, the coverage panel says "Select an image to see its fields." rather than "to edit it".
 - A picked image in a section's images reads "#3 Page 3. Open it in the Viewer", as on the board; the line above the images still says "so you can move its edges", also as on the board.
 - With no sections, the Sections tab says the partner's manifest has none, with no buttons.
+- The Details Image server shows the partner's server its images are on ("Where the partner's images are."). A linked service has no image server of its own, since nothing is uploaded to it.
 - The Details provider says "From the partner's manifest." only when the manifest names one; otherwise "The partner's manifest names no provider." The cover image says it comes from the partner's manifest.
 - The Details manifest panel says the fields are as they are in the partner's manifest. The board's per-section "as it is in the partner's manifest" intro belongs to a Sections panel this app doesn't have.
 - A link that asks the Images tab to add images (`?add=1`) is ignored.

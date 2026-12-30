@@ -1171,6 +1171,38 @@ describe("DetailsTab for a partner's service", () => {
         );
     });
 
+    it("shows the partner's server its images are on, with no unsaved change", async () => {
+        const { wrapper, router } = await mountTab({
+            ...linkedService(),
+            source_servers: [
+                {
+                    id: "partner",
+                    name: "Partner museum",
+                    kind: "partner",
+                    owner: "The Museum",
+                },
+            ],
+        });
+        const select = selectOf(wrapper, "service-details-image-server");
+
+        expect(select.props("modelValue")).toBe("partner");
+        expect(
+            select
+                .props("options")
+                .map((option: { label: string }) => option.label),
+        ).toEqual([
+            "Cantaloupe · localhost:8182",
+            "Partner museum · images.partner.example",
+        ]);
+        expect(wrapper.find(".service-card").text()).toContain(
+            "Where the partner’s images are.",
+        );
+
+        await goTo(router, "/plugins/arches-iiif/services/service-1/images");
+
+        expect(router.currentRoute.value.name).toBe("service-images");
+    });
+
     it("says the provider comes from the partner's manifest", async () => {
         const { wrapper } = await mountTab({
             ...linkedService(),
