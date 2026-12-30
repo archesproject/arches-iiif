@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, toRef, toRefs, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Message from "openvue/message";
@@ -58,6 +58,9 @@ import type { Section } from "@/arches_iiif/types.ts";
 const TOAST_LIFE_MS = 6000;
 // An em space: ordinary spaces would collapse in the list.
 const SECTION_INDENT = "\u2003";
+// A link with this query parameter opens Add images, as the Sections tab's
+// "+ Add images" does.
+const ADD_QUERY = "add";
 
 const props = defineProps<{
     serviceId: string;
@@ -66,6 +69,7 @@ const props = defineProps<{
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 const confirm = useConfirm();
 const toast = useToast();
+const route = useRoute();
 const router = useRouter();
 const { service, reload: reloadService, filters } = useService();
 const {
@@ -259,6 +263,18 @@ watch([search, missingKey, sectionId, justAddedIds], () => {
     page.value = 0;
     selectedIds.value = new Set();
 });
+
+watch(
+    () => route.query[ADD_QUERY],
+    (add) => {
+        if (add) {
+            requestAdd([]);
+            const { [ADD_QUERY]: _add, ...query } = route.query;
+            void router.replace({ query });
+        }
+    },
+    { immediate: true },
+);
 
 watch(pageCount, (count) => {
     page.value = Math.min(page.value, count - 1);

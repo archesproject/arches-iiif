@@ -49,6 +49,12 @@ Phase 3, the Viewer tab, is four PRs:
 - 3c: the Contents panel from existing sections (13 or more images), and setting the cover and the image a service opens at from the image on screen.
 - 3d: One or Two pages for paged services, pairing pages as IIIF viewers do (the first page alone, then 2–3, 4–5…; `non-paged` and `facing-pages` images on their own), and a field to set an image's behavior in the two-page view.
 
+Phase 4 is three PRs:
+
+- 4a: the Sections tab, on every service. The outline tree of sections (IIIF ranges) in image order, nested, with the sections inside one hidden or shown. The selected section can be indented into the one above, outdented, deleted (the sections inside it kept, moving up a level, unless chosen otherwise), or have a section added after it or inside it; each change saves at once and says what it did. An open section edits its label and first and last image, and opens its images in the Viewer or on the Images tab. The tab counts the images outside every section and notes an outline four or more levels deep. A one-image service explains that sections need two or more images and offers Add images.
+- 4b: the rest of an open section (its images with edge moves, its Other fields and linked resource), Undo, and creating sections from labels or from fields. Shown disabled in 4a.
+- 4c: the Details tab with the service's Other fields.
+
 Each screen is split into small components per the style guide. Screens match the boards' layout, sizes and palette; each PR that builds one shows screenshots beside the boards it follows. The design boards are a visual specification, not code to port; [docs/design](design/README.md) maps boards to components.
 
 ## Later (not yet planned in detail)

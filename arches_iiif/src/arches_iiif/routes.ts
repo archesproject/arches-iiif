@@ -4,6 +4,7 @@ import LibraryPage from "@/arches_iiif/LibraryPage/LibraryPage.vue";
 import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
 import ServicePage from "@/arches_iiif/ServicePage/ServicePage.vue";
 import ImagesTab from "@/arches_iiif/ServicePage/ImagesTab/ImagesTab.vue";
+import SectionsTab from "@/arches_iiif/ServicePage/SectionsTab/SectionsTab.vue";
 import ViewerTab from "@/arches_iiif/ServicePage/ViewerTab/ViewerTab.vue";
 
 import { PLUGIN_SLUG, routeNames } from "@/arches_iiif/route-names.ts";
@@ -39,6 +40,12 @@ export const routes = [
                 path: "viewer",
                 name: routeNames.serviceViewer,
                 component: ViewerTab,
+                props: true,
+            },
+            {
+                path: "sections",
+                name: routeNames.serviceSections,
+                component: SectionsTab,
                 props: true,
             },
         ],

@@ -7,7 +7,8 @@ export interface OutlineEntry {
 }
 
 // The sections as a table of contents reads: in image order, each followed
-// by the sections inside it.
+// by the sections inside it. Of two that start together, the longer comes
+// first, as the API orders them.
 export function sectionOutline(sections: Section[]): OutlineEntry[] {
     const byParent = new Map<string | null, Section[]>();
     for (const section of sections) {
@@ -18,7 +19,9 @@ export function sectionOutline(sections: Section[]): OutlineEntry[] {
     const outline: OutlineEntry[] = [];
     function add(parent: string | null, depth: number): void {
         const children = [...(byParent.get(parent) ?? [])].sort(
-            (first, second) => first.first_position - second.first_position,
+            (first, second) =>
+                first.first_position - second.first_position ||
+                second.last_position - first.last_position,
         );
         for (const section of children) {
             outline.push({ section, depth });

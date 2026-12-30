@@ -16,7 +16,6 @@ interface LiveTab {
 interface LaterTab {
     id: string;
     label: string;
-    count: number | null;
     message: string;
 }
 
@@ -40,26 +39,23 @@ const liveTabs = computed((): LiveTab[] => [
         label: $gettext("Viewer"),
         count: null,
     },
+    {
+        routeName: routeNames.serviceSections,
+        label: $gettext("Sections"),
+        count: props.sectionCount || null,
+    },
 ]);
 
 // The tabs later releases switch on, in the boards' order after Viewer.
 const laterTabs = computed((): LaterTab[] => [
     {
-        id: "sections",
-        label: $gettext("Sections"),
-        count: props.sectionCount || null,
-        message: laterFeatures.sectionsTab,
-    },
-    {
         id: "details",
         label: $gettext("Details"),
-        count: null,
         message: laterFeatures.detailsTab,
     },
     {
         id: "publish",
         label: $gettext("Publish"),
-        count: null,
         message: laterFeatures.publishing,
     },
 ]);
@@ -106,12 +102,6 @@ const laterTabs = computed((): LaterTab[] => [
                 aria-disabled="true"
             >
                 <span>{{ tab.label }}</span>
-                <span
-                    v-if="tab.count !== null"
-                    class="count"
-                >
-                    {{ tab.count }}
-                </span>
             </span>
         </LaterFeature>
     </nav>
