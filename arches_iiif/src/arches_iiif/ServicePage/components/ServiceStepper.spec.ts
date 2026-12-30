@@ -69,6 +69,14 @@ describe("ServiceStepper", () => {
         expect(wrapper.find(".service-stepper").exists()).toBe(false);
     });
 
+    it("is hidden without a service on each side", async () => {
+        fetchNeighboursMock.mockResolvedValue({ ...NEIGHBOURS, next: null });
+
+        const { wrapper } = await mountStepper();
+
+        expect(wrapper.find(".service-stepper").exists()).toBe(false);
+    });
+
     it("is hidden when the neighbours can't be loaded", async () => {
         fetchNeighboursMock.mockResolvedValueOnce(NEIGHBOURS);
         const { wrapper } = await mountStepper();
