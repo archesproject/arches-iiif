@@ -1,17 +1,28 @@
 import arches from "arches";
 
 import LibraryPage from "@/arches_iiif/LibraryPage/LibraryPage.vue";
+import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
+import ServicePage from "@/arches_iiif/ServicePage/ServicePage.vue";
 
-export const PLUGIN_SLUG = "arches-iiif";
+import { PLUGIN_SLUG, routeNames } from "@/arches_iiif/route-names.ts";
 
-export const routeNames = {
-    library: "library",
-} as const;
+const BASE_PATH = arches.urls.plugin(PLUGIN_SLUG);
 
 export const routes = [
     {
-        path: arches.urls.plugin(PLUGIN_SLUG),
+        path: BASE_PATH,
         name: routeNames.library,
         component: LibraryPage,
+    },
+    {
+        path: `${BASE_PATH}/new`,
+        name: routeNames.newService,
+        component: NewServicePage,
+    },
+    {
+        path: `${BASE_PATH}/services/:serviceId`,
+        name: routeNames.service,
+        component: ServicePage,
+        props: true,
     },
 ];

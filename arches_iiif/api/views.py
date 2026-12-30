@@ -1,4 +1,4 @@
-from django.db.models import Count, Max, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Cast, Coalesce
 from django.db.models import TextField
 from django.db import transaction
@@ -91,8 +91,17 @@ class ServiceListCreateView(ImageServicesAPIView, generics.ListCreateAPIView):
         services = services_with_summary().order_by("-updated_at")
         search = self.request.query_params.get("search", "").strip()
         if search:
-            services = services.annotate(label_text=Cast("label", TextField())).filter(
-                label_text__icontains=search
+            # Titles, summaries and image file names, in any language.
+            matching_image = ServiceImage.objects.filter(
+                service=OuterRef("pk"), file_name__icontains=search
+            )
+            services = services.annotate(
+                label_text=Cast("label", TextField()),
+                summary_text=Cast("summary", TextField()),
+            ).filter(
+                Q(label_text__icontains=search)
+                | Q(summary_text__icontains=search)
+                | Exists(matching_image)
             )
         return services
 

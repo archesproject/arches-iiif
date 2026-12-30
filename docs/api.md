@@ -18,7 +18,7 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | Method and path | Does | Notes |
 |---|---|---|
 | `GET image-servers` | Lists image servers, default first | Not paged; read only for now |
-| `GET services` | Lists services, most recently changed first | `search` matches the label in any language; default page 50, max 500 |
+| `GET services` | Lists services, most recently changed first | `search` matches the label or summary in any language, or an image's file name; default page 50, max 500 |
 | `POST services` | Creates a service | |
 | `GET services/<id>` | One service | Includes `image_count` and `cover_image_service_url` (the cover, or else the first image) |
 | `PATCH services/<id>` | Changes a service | `thumbnail_image` and `start_image` must be the service's own images |

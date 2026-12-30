@@ -1,0 +1,9 @@
+// Route names, kept apart from routes.ts so pages can link to each other
+// without importing the route table (which imports the pages).
+export const PLUGIN_SLUG = "arches-iiif";
+
+export const routeNames = {
+    library: "library",
+    newService: "new-service",
+    service: "service",
+} as const;

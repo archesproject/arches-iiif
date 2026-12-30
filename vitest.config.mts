@@ -69,6 +69,12 @@ function generateConfig(): Promise<ViteUserConfig> {
                 vue(),
                 createProjectNodeModulesFallbackPlugin(),
             ],
+            resolve: {
+                // Core's theme module imports @openvue/themes, which is ESM only, so
+                // the require()-based fallback plugin can't find it when core is
+                // installed in site-packages (as in CI). Resolve it from this project.
+                dedupe: ['@openvue/themes'],
+            },
             test: {
                 alias: alias,
                 coverage: {
