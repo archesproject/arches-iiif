@@ -6,6 +6,8 @@ export interface ServiceRow {
     imageCount: number;
     coverUrl: string | null;
     updatedAt: string;
+    // The live version; null for a draft.
+    publishedVersion: number | null;
 }
 
 export type LibraryLayout = "gallery" | "list";

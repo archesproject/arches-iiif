@@ -3,9 +3,9 @@ import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
-import Tag from "openvue/tag";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
 import ServiceStepper from "@/arches_iiif/ServicePage/components/ServiceStepper.vue";
 import ServiceSwitcher from "@/arches_iiif/ServicePage/components/ServiceSwitcher.vue";
 import ServiceTabs from "@/arches_iiif/ServicePage/components/ServiceTabs.vue";
@@ -20,6 +20,7 @@ const props = defineProps<{
     title: string;
     imageCount: number;
     sectionCount: number;
+    publishedVersion: number | null;
     // Save saves the open tab's changes to the service: the Details tab's.
     // The other tabs save as they go.
     hasEdits: boolean;
@@ -70,13 +71,7 @@ const saveTitle = computed((): string => {
                     :title="props.title"
                 />
             </h1>
-            <LaterFeature :message="laterFeatures.publishing">
-                <Tag
-                    class="status"
-                    severity="secondary"
-                    :value="$gettext('Draft')"
-                />
-            </LaterFeature>
+            <PublishStatus :published-version="props.publishedVersion" />
             <ServiceStepper :service-id="props.serviceId" />
         </div>
         <span

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatShortDate } from "@/arches_iiif/utils/dates.ts";
+import { formatShortDate, formatTime } from "@/arches_iiif/utils/dates.ts";
 
 const WORDS = { today: "Today", yesterday: "Yesterday" };
 const NOW = new Date(2026, 11, 29, 9, 0);
@@ -59,5 +59,14 @@ describe("formatShortDate", () => {
         expect(formatShortDate(new Date().toISOString(), "en", WORDS)).toBe(
             "Today",
         );
+    });
+});
+
+describe("formatTime", () => {
+    it("gives hours and minutes in the language's style", () => {
+        const time = new Date(2026, 11, 29, 14, 5).toISOString();
+
+        expect(formatTime(time, "en")).toBe("2:05 PM");
+        expect(formatTime(time, "de")).toBe("14:05");
     });
 });

@@ -5,7 +5,12 @@ import { useGettext } from "vue3-gettext";
 export interface LaterFeatures {
     partnerServices: string;
     imageServers: string;
-    publishing: string;
+    statusFilter: string;
+    access: string;
+    packageExport: string;
+    changeFeed: string;
+    openInViewer: string;
+    versionHistory: string;
     resourceLinks: string;
     upload: string;
     manifestPreview: string;
@@ -27,8 +32,23 @@ export function useLaterFeatures(): LaterFeatures {
         imageServers: $gettext(
             "Managing image servers is coming in a later release.",
         ),
-        publishing: $gettext(
-            "Publishing is coming in a later release. Until then every service is a draft.",
+        statusFilter: $gettext(
+            "Filtering by publishing status is coming in a later release.",
+        ),
+        access: $gettext(
+            "Limiting who can see a service is coming in a later release. Until then a published service is public.",
+        ),
+        packageExport: $gettext(
+            "Including image services in Arches package exports is coming in a later release.",
+        ),
+        changeFeed: $gettext(
+            "The IIIF Change Discovery feed is coming in a later release.",
+        ),
+        openInViewer: $gettext(
+            "Opening the manifest in Mirador or Universal Viewer is coming in a later release.",
+        ),
+        versionHistory: $gettext(
+            "Viewing and restoring an earlier version is coming in a later release.",
         ),
         resourceLinks: $gettext(
             "Linking image services to resources is coming in a later release.",
@@ -38,10 +58,10 @@ export function useLaterFeatures(): LaterFeatures {
             "Previewing the manifest is coming in a later release.",
         ),
         contentState: $gettext(
-            "Opening images in another IIIF viewer comes with publishing, in a later release.",
+            "Opening images in another IIIF viewer is coming in a later release.",
         ),
         viewLinks: $gettext(
-            "Copying a link to what is on screen comes with publishing, in a later release.",
+            "Copying a link to what is on screen is coming in a later release.",
         ),
         otherSources: $gettext(
             "Adding images from a IIIF manifest or from image URLs is coming in a later release.",

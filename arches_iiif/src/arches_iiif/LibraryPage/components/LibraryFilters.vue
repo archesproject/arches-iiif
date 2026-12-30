@@ -58,7 +58,7 @@ const sourceOptions = computed(() => [
             />
         </IconField>
 
-        <LaterFeature :message="laterFeatures.publishing">
+        <LaterFeature :message="laterFeatures.statusFilter">
             <span class="filter">
                 <label :for="STATUS_SELECT_ID">{{ $gettext("Status") }}</label>
                 <Select

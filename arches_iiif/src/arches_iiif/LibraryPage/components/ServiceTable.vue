@@ -3,9 +3,9 @@ import { useGettext } from "vue3-gettext";
 
 import Column from "openvue/column";
 import DataTable from "openvue/datatable";
-import Tag from "openvue/tag";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
 import ServiceActions from "@/arches_iiif/LibraryPage/components/ServiceActions.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
@@ -90,11 +90,8 @@ function updatedText(isoDate: string): string {
                 header-class="status-column"
                 :header="$gettext('Status')"
             >
-                <template #body>
-                    <Tag
-                        severity="secondary"
-                        :value="$gettext('Draft')"
-                    />
+                <template #body="{ data }">
+                    <PublishStatus :published-version="data.publishedVersion" />
                 </template>
             </Column>
             <Column
