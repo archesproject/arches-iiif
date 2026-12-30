@@ -56,7 +56,8 @@ The Images and Viewer tabs change with the number of images in a service.
 | Svc200ViewerRead, Svc20ViewerSections | 3 | `ContentsPanel`, `useServiceChoices` (cover and open-here in `FixImagePanel`) |
 | Svc200ViewerSpread | 3 | One / Two pages in `ViewerToolbar` and `OpenSeadragonViewer`, `page-spreads.ts`, the page-mode field in `ImageFieldsForm` |
 | Svc1Sections, Svc3Sections, Svc20Sections, Svc200Sections, Svc200SectionsDelete | 4 | `SectionsTab`, `SectionRow`, `SectionEditor`, `OutlineToolbar`, `DeleteSectionDialog`, `useSectionEditing`, `section-tree.ts` |
-| Svc200SectionsFields | 4 | `CreateFromFieldsDialog` (4b) |
+| Svc200Sections (open section) | 4 | `SectionImages`, `SectionFields`, `useSectionFields` |
+| Svc200SectionsFields | 4 | `CreateFromFieldsDialog` (4c) |
 | Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceFields`, `OtherFields` |
 | Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishChecks`, `VersionList` |
 | SrvLocal, SrvRemote, SrvAdd, First* | 6 | `ImageServersPage`, `ServerForm`, `FirstRunPanel` |
@@ -77,6 +78,8 @@ A service whose behavior is `paged` can be viewed as One page or Two pages. Two 
 ## Sections
 
 The Sections tab lists a service's sections as the API orders them: by first image, and of two that start together, the longer first, each followed by the sections inside it (`section-outline.ts`, shared with the Viewer's Contents panel). Each change saves straight away and loads the sections again, since one change can move several: indenting puts a section inside the one just above at its level, which grows to hold it if needed; deleting keeps the sections inside, moving them up a level, unless asked to delete them too. A section has to sit inside its parent's images: the server refuses an edge that would leave it, and the open section says why.
+
+An open section shows its images with four either side. Picking one moves the section's start or end to it, or starts a smaller section there (up to three images, inside the section); a stripe under each image marks the section and, in orange, the smaller sections inside it. Its Other fields use the service's section fields, which every section shares: adding one picks a field by name or sets up a new one, and × clears only this section's value.
 
 A new section starts as "New section" in the Arches language. *+ Add section* covers the images after the last top-level section; *+ Section after* starts on the image after the selected one and runs up to three images, stopping before the next section and inside the parent; *+ Smaller section inside* covers up to the first three of its images.
 

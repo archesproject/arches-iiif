@@ -11,6 +11,8 @@ import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import DeleteSectionDialog from "@/arches_iiif/ServicePage/SectionsTab/components/DeleteSectionDialog.vue";
 import OutlineToolbar from "@/arches_iiif/ServicePage/SectionsTab/components/OutlineToolbar.vue";
 import SectionEditor from "@/arches_iiif/ServicePage/SectionsTab/components/SectionEditor.vue";
+import SectionFields from "@/arches_iiif/ServicePage/SectionsTab/components/SectionFields.vue";
+import SectionImages from "@/arches_iiif/ServicePage/SectionsTab/components/SectionImages.vue";
 import SectionRow from "@/arches_iiif/ServicePage/SectionsTab/components/SectionRow.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
@@ -21,6 +23,7 @@ import { sectionOutline } from "@/arches_iiif/ServicePage/section-outline.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { sizeBand } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { useSectionEditing } from "@/arches_iiif/ServicePage/SectionsTab/composables/use-section-editing.ts";
+import { useSectionFields } from "@/arches_iiif/ServicePage/SectionsTab/composables/use-section-fields.ts";
 import {
     ancestorsOf,
     descendantsOf,
@@ -28,7 +31,9 @@ import {
     previousSibling,
     rangeAfter,
     rangeAtEnd,
+    rangeFrom,
     rangeInside,
+    sectionsIn,
 } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import {
@@ -39,7 +44,12 @@ import {
 } from "@/arches_iiif/utils/language-map.ts";
 
 import type { PositionRange } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
-import type { DeleteSectionChildren, Section } from "@/arches_iiif/types.ts";
+import type { SectionFieldRow } from "@/arches_iiif/ServicePage/SectionsTab/types.ts";
+import type {
+    DeleteSectionChildren,
+    LanguageMap,
+    Section,
+} from "@/arches_iiif/types.ts";
 
 interface OutlineRow {
     section: Section;
@@ -54,6 +64,7 @@ interface OutlineRow {
 }
 
 const PATH_JOINER = " › ";
+const NAME_JOINER = ", ";
 // Each level of nesting indents a row this much more, in rem.
 const INDENT_STEP_REM = 2.6;
 // Below this depth (0 is the top level) the outline gets a note.
@@ -71,9 +82,15 @@ const { $gettext, $ngettext, interpolate, current } = useGettext();
 const router = useRouter();
 const laterFeatures = useLaterFeatures();
 const { filters } = useService();
-const { images, sections, isLoading, error } = useServiceImages(
-    toRef(props, "serviceId"),
-);
+const {
+    images,
+    sections,
+    sectionFields,
+    sectionFieldValues,
+    isLoading,
+    error,
+    applySectionFieldValue,
+} = useServiceImages(toRef(props, "serviceId"));
 const {
     isSaving,
     message: doneMessage,
@@ -84,6 +101,16 @@ const {
     change,
     rangeChanges,
 } = useSectionEditing(toRef(props, "serviceId"), sections, images);
+const {
+    isSaving: isSavingField,
+    setValue: setFieldText,
+    addValue: addFieldValue,
+} = useSectionFields(
+    toRef(props, "serviceId"),
+    sectionFields,
+    sectionFieldValues,
+    applySectionFieldValue,
+);
 
 // The open section; the first one is selected while none is open.
 const openId = ref<string | null>(null);
@@ -228,6 +255,47 @@ const outdentTitle = computed((): string =>
         : $gettext("Already at the top level"),
 );
 
+// The sections directly inside the open one, for its image grid. This and
+// openFieldRows are read only while a section is open.
+const openChildren = computed((): Section[] =>
+    sectionsIn(sections.value, openId.value as string),
+);
+
+const openChildRanges = computed((): PositionRange[] =>
+    openChildren.value.map((child) => ({
+        first: child.first_position,
+        last: child.last_position,
+    })),
+);
+
+const openChildNames = computed((): string =>
+    openChildren.value.map((child) => nameOf(child)).join(NAME_JOINER),
+);
+
+// The open section's Other fields that have a value.
+const openFieldRows = computed((): SectionFieldRow[] => {
+    const values = sectionFieldValues.value.get(openId.value as string);
+    return sectionFields.value.flatMap((field) => {
+        const value = values?.get(field.id);
+        return value
+            ? [
+                  {
+                      fieldId: field.id,
+                      label: fieldName(field.label),
+                      value: textIn(value, current),
+                  },
+              ]
+            : [];
+    });
+});
+
+const fieldSuggestions = computed((): string[] => {
+    const used = new Set(openFieldRows.value.map((row) => row.fieldId));
+    return sectionFields.value
+        .filter((field) => !used.has(field.id))
+        .map((field) => fieldName(field.label));
+});
+
 const toDelete = computed(() => {
     const section = selected.value;
     if (!section) {
@@ -248,6 +316,10 @@ watch(openId, () => {
 
 function nameOf(section: Section): string {
     return textIn(section.label, current) || $gettext("Untitled section");
+}
+
+function fieldName(label: LanguageMap): string {
+    return textIn(label, current) || $gettext("Untitled field");
 }
 
 function rangeText(section: Section): string {
@@ -341,6 +413,19 @@ function addInside(): void {
     );
 }
 
+function startChild(section: Section, position: number): void {
+    void addAndOpen(
+        rangeFrom(section, position),
+        section.id,
+        interpolate(
+            $gettext(
+                "Added a smaller section inside “%{section}”, from image %{position}.",
+            ),
+            { section: nameOf(section), position },
+        ),
+    );
+}
+
 function indentSelected(): void {
     void indent(selected.value as Section);
 }
@@ -377,6 +462,14 @@ function openInViewer(section: Section): void {
 
 function showImages(section: Section): void {
     Object.assign(filters, noFilters(), { sectionId: section.id });
+    void router.push({
+        name: routeNames.serviceImages,
+        params: { serviceId: props.serviceId },
+    });
+}
+
+function showOutside(): void {
+    Object.assign(filters, noFilters(), { outsideSections: true });
     void router.push({
         name: routeNames.serviceImages,
         params: { serviceId: props.serviceId },
@@ -489,15 +582,13 @@ function addImages(): void {
                         )
                     }}
                 </strong>
-                <LaterFeature :message="laterFeatures.outsideSectionsFilter">
-                    <button
-                        class="show-outside"
-                        type="button"
-                        :disabled="true"
-                    >
-                        {{ $gettext("Show them") }}
-                    </button>
-                </LaterFeature>
+                <button
+                    class="show-outside"
+                    type="button"
+                    @click="showOutside"
+                >
+                    {{ $gettext("Show them") }}
+                </button>
             </div>
             <OutlineToolbar
                 v-if="selected"
@@ -567,7 +658,52 @@ function addImages(): void {
                             @range-changed="changeRange(row.section, $event)"
                             @viewer-requested="openInViewer(row.section)"
                             @images-requested="showImages(row.section)"
-                        />
+                        >
+                            <SectionImages
+                                :section-label="row.label"
+                                :images="images"
+                                :first-position="row.section.first_position"
+                                :last-position="row.section.last_position"
+                                :child-ranges="openChildRanges"
+                                :child-names="openChildNames"
+                                :is-saving="isSaving"
+                                @start-moved="
+                                    changeRange(row.section, {
+                                        first: $event.position,
+                                        last: row.section.last_position,
+                                    })
+                                "
+                                @end-moved="
+                                    changeRange(row.section, {
+                                        first: row.section.first_position,
+                                        last: $event.position,
+                                    })
+                                "
+                                @child-started="
+                                    startChild(row.section, $event.position)
+                                "
+                            />
+                            <SectionFields
+                                :section-id="row.section.id"
+                                :rows="openFieldRows"
+                                :suggestions="fieldSuggestions"
+                                :is-saving="isSavingField"
+                                @value-changed="
+                                    setFieldText(
+                                        row.section.id,
+                                        $event.fieldId,
+                                        $event.value,
+                                    )
+                                "
+                                @field-added="
+                                    addFieldValue(
+                                        row.section.id,
+                                        $event.label,
+                                        $event.value,
+                                    )
+                                "
+                            />
+                        </SectionEditor>
                     </SectionRow>
                 </li>
             </ol>
@@ -678,11 +814,7 @@ function addImages(): void {
     font: inherit;
     font-size: 1.2rem;
     text-decoration: underline;
-}
-
-.sections-tab .show-outside:disabled {
-    cursor: default;
-    opacity: 0.6;
+    cursor: pointer;
 }
 
 .sections-tab .done-message {

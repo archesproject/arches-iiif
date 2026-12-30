@@ -4,6 +4,7 @@ import {
     countComplete,
     countMissing,
     filterImages,
+    isFiltering,
 } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { makeImage, makeSection } from "@/arches_iiif/test-utils.ts";
 
@@ -24,6 +25,7 @@ const NO_FILTERS = {
     search: "",
     missingKey: null,
     sectionId: null,
+    outsideSections: false,
     onlyIds: null,
 };
 
@@ -32,7 +34,10 @@ function positions(filters: Partial<typeof NO_FILTERS>): number[] {
         IMAGES,
         { ...NO_FILTERS, ...filters },
         [DATE],
-        [makeSection("part", 2, 3)],
+        [
+            makeSection("part", 2, 3),
+            makeSection("inside", 1, 1, { parent: "part" }),
+        ],
     ).map((image) => image.position);
 }
 
@@ -53,6 +58,13 @@ describe("filterImages", () => {
         expect(positions({ missingKey: "date", search: "raking" })).toEqual([
             2,
         ]);
+    });
+
+    it("keeps the images outside every top-level section", () => {
+        expect(positions({ outsideSections: true })).toEqual([1]);
+        expect(isFiltering({ ...NO_FILTERS, outsideSections: true })).toBe(
+            true,
+        );
     });
 
     it("keeps only the images just added", () => {

@@ -33,6 +33,8 @@
     /* Images missing metadata: dots on the strip, ticks on the overview bar. */
     --iiif-missing-mark: #fdba74;
     --iiif-missing-dot: #f97316;
+    /* Images in a smaller section, on the Sections tab. */
+    --iiif-inside-section: #f59e0b;
     --iiif-viewer-complete-mark: rgba(255, 255, 255, 0.4);
     --iiif-viewer-mark-outline: rgba(0, 0, 0, 0.35);
 }

@@ -58,6 +58,8 @@ export interface ImageFilters {
     search: string;
     missingKey: string | null;
     sectionId: string | null;
+    // Only the images no top-level section holds.
+    outsideSections: boolean;
     // Only these images (the ones just added), or null for all.
     onlyIds: Set<string> | null;
 }

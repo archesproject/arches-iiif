@@ -43,12 +43,16 @@ function makeField(
     };
 }
 
-function makeValue(definition: string, image: string | null): FieldValue {
+function makeValue(
+    definition: string,
+    image: string | null,
+    section: string | null = null,
+): FieldValue {
     return {
-        id: `${definition}-${image}`,
+        id: `${definition}-${image}-${section}`,
         definition,
         image,
-        section: null,
+        section,
         value: { en: ["x"] },
     };
 }
@@ -125,6 +129,28 @@ describe("useServiceImages", () => {
         ]);
         expect(fieldValues.value.size).toBe(1);
         expect(sections.value).toHaveLength(1);
+    });
+
+    it("keeps section fields and each section's values apart", async () => {
+        fetchFieldsMock.mockResolvedValue([
+            makeField("specimen", "image"),
+            makeField("dates", "section"),
+        ]);
+        fetchValuesMock.mockResolvedValue(
+            pageOf([
+                makeValue("specimen", "image-1"),
+                makeValue("dates", null, "part"),
+            ]),
+        );
+
+        const { sectionFields, sectionFieldValues, fieldValues } = load();
+        await flushPromises();
+
+        expect(sectionFields.value.map((field) => field.id)).toEqual(["dates"]);
+        expect([...sectionFieldValues.value.get("part")!]).toEqual([
+            ["dates", { en: ["x"] }],
+        ]);
+        expect(fieldValues.value.has("part")).toBe(false);
     });
 
     it("reports a failed load, and loads again on request", async () => {
@@ -236,5 +262,21 @@ describe("useServiceImages", () => {
             en: ["Daylight"],
         });
         expect(fieldValues.value.get("image-1")?.has("specimen")).toBe(false);
+    });
+
+    it("sets and removes a saved section value", async () => {
+        fetchValuesMock.mockResolvedValue(
+            pageOf([makeValue("dates", null, "part")]),
+        );
+        const { sectionFieldValues, applySectionFieldValue } = load();
+        await flushPromises();
+
+        applySectionFieldValue("other", "dates", { en: ["1921"] });
+        applySectionFieldValue("part", "dates", {});
+
+        expect(sectionFieldValues.value.get("other")?.get("dates")).toEqual({
+            en: ["1921"],
+        });
+        expect(sectionFieldValues.value.get("part")?.has("dates")).toBe(false);
     });
 });

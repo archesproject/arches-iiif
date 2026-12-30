@@ -50,6 +50,9 @@ export function useFilterLabel(
                 }),
             );
         }
+        if (filters.outsideSections) {
+            parts.push($gettext("Not in a section"));
+        }
         return parts.join(FILTER_JOINER);
     });
 }

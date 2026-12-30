@@ -17,7 +17,13 @@ function searchableText(image: ServiceImage): string {
 
 // The filters a service starts with: none.
 export function noFilters(): ImageFilters {
-    return { search: "", missingKey: null, sectionId: null, onlyIds: null };
+    return {
+        search: "",
+        missingKey: null,
+        sectionId: null,
+        outsideSections: false,
+        onlyIds: null,
+    };
 }
 
 export function isFiltering(filters: ImageFilters): boolean {
@@ -25,6 +31,7 @@ export function isFiltering(filters: ImageFilters): boolean {
         filters.search.trim() !== "" ||
         filters.missingKey !== null ||
         filters.sectionId !== null ||
+        filters.outsideSections ||
         filters.onlyIds !== null
     );
 }
@@ -42,6 +49,7 @@ export function filterImages(
     const section = sections.find(
         (candidate) => candidate.id === filters.sectionId,
     );
+    const topLevel = sections.filter((each) => each.parent === null);
     return images.filter(
         (image) =>
             (!filters.onlyIds || filters.onlyIds.has(image.id)) &&
@@ -49,7 +57,13 @@ export function filterImages(
             (!missingField || missingField.isMissing(image)) &&
             (!section ||
                 (image.position >= section.first_position &&
-                    image.position <= section.last_position)),
+                    image.position <= section.last_position)) &&
+            (!filters.outsideSections ||
+                !topLevel.some(
+                    (each) =>
+                        image.position >= each.first_position &&
+                        image.position <= each.last_position,
+                )),
     );
 }
 

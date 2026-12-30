@@ -93,6 +93,7 @@ const {
     search,
     missingKey,
     sectionId,
+    outsideSections,
     onlyIds: justAddedIds,
 } = toRefs(filters);
 const selectedIds = ref(new Set<string>());
@@ -259,7 +260,7 @@ const firstImageDetails = computed((): string =>
         : "",
 );
 
-watch([search, missingKey, sectionId, justAddedIds], () => {
+watch([search, missingKey, sectionId, outsideSections, justAddedIds], () => {
     page.value = 0;
     selectedIds.value = new Set();
 });
@@ -275,6 +276,13 @@ watch(
     },
     { immediate: true },
 );
+
+// A section and "not in a section" can't both hold.
+watch(sectionId, (id) => {
+    if (id !== null) {
+        outsideSections.value = false;
+    }
+});
 
 watch(pageCount, (count) => {
     page.value = Math.min(page.value, count - 1);
@@ -317,6 +325,7 @@ function selectOnly(imageId: string): void {
 function clearFilter(): void {
     missingKey.value = null;
     sectionId.value = null;
+    outsideSections.value = false;
     justAddedIds.value = null;
     lastAdded.value = null;
 }
@@ -341,6 +350,7 @@ function showAdded(added: AddedEvent): void {
     search.value = "";
     missingKey.value = null;
     sectionId.value = null;
+    outsideSections.value = false;
     justAddedIds.value = new Set(added.imageIds);
     lastAdded.value = added;
 }
