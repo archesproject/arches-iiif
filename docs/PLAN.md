@@ -64,14 +64,15 @@ Phase 5, publishing, is four PRs:
 - 5c: checks and the changes since the live version, in the backend and on the tab. Problems stop publishing; warnings don't. Each image's `info.json` is fetched in parallel with a short timeout, and images that don't answer are a warning.
 - 5d: viewing an older version, and restoring it, which publishes its manifests again as a new version; the tabs' edits are untouched.
 
-Phase 6, image servers and partner services, is six PRs:
+Phase 6, image servers and partner services, is seven PRs:
 
 - 6a: image servers in the backend: add, change and remove them (Django's model permissions on image servers; superusers have them), test a server before or after adding it, and suggest the Cantaloupe server named in Arches' settings. See [Image servers](image-servers.md).
 - 6b: the Image servers page: local and partner servers, each with its checks, addresses, what Arches can do there and the services that use it; Test connection, Save, Remove, and an Add dialog that checks a server before adding it.
 - 6c: first-run setup: the empty library's two ways to start, adding the server found in Arches' settings, and a New service form that explains why uploading waits for a server. Editors see why; asking an administrator is shown disabled.
 - 6d: partner services in the backend: read a partner's manifest (or a IIIF Content State link to one) and add it as a **linked** service, read only and kept in the normal tables, or as an editable **copy**; its image server is added as a partner server. Check now re-reads a linked service; making a copy clears the link. See [Partner services](partner-services.md).
 - 6e: the "Add a partner's service" dialog (check, preview, Link or Copy) and the library's Source filter.
-- 6f: a linked service's pages: every tab read only, with a note saying where it comes from, and a Source tab in place of Publish (the partner's address, Check now, what changed, Make an editable copy).
+- 6f: a linked service's page: a note on every tab saying where it comes from, the header's "Partner · read only" with the partner's manifest and Make a copy, and a Source tab in place of Publish (the partner's address, Check now, what changed, Make an editable copy). The service context says the service is read only.
+- 6g: every tab read only for a linked service: Images, Viewer, Sections and Details show it without their editing controls, with the boards' notes.
 
 Daily checks, updating a linked service automatically, routing a partner's images through Arches when their server doesn't allow CORS, asking an administrator from the app, and partner logins are shown disabled and come later.
 

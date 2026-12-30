@@ -8,7 +8,7 @@ import Message from "openvue/message";
 import ChecksCard from "@/arches_iiif/ServicePage/PublishTab/components/ChecksCard.vue";
 import PendingChanges from "@/arches_iiif/ServicePage/PublishTab/components/PendingChanges.vue";
 import AccessCard from "@/arches_iiif/ServicePage/PublishTab/components/AccessCard.vue";
-import LinkedResourcesCard from "@/arches_iiif/ServicePage/PublishTab/components/LinkedResourcesCard.vue";
+import LinkedResourcesCard from "@/arches_iiif/ServicePage/components/LinkedResourcesCard.vue";
 import ManifestAddressCard from "@/arches_iiif/ServicePage/PublishTab/components/ManifestAddressCard.vue";
 import PackageExportCard from "@/arches_iiif/ServicePage/PublishTab/components/PackageExportCard.vue";
 import PublishStatusCard from "@/arches_iiif/ServicePage/PublishTab/components/PublishStatusCard.vue";

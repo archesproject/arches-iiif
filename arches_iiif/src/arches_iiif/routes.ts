@@ -6,6 +6,7 @@ import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
 import ServicePage from "@/arches_iiif/ServicePage/ServicePage.vue";
 import DetailsTab from "@/arches_iiif/ServicePage/DetailsTab/DetailsTab.vue";
 import PublishTab from "@/arches_iiif/ServicePage/PublishTab/PublishTab.vue";
+import SourceTab from "@/arches_iiif/ServicePage/SourceTab/SourceTab.vue";
 import ImagesTab from "@/arches_iiif/ServicePage/ImagesTab/ImagesTab.vue";
 import SectionsTab from "@/arches_iiif/ServicePage/SectionsTab/SectionsTab.vue";
 import ViewerTab from "@/arches_iiif/ServicePage/ViewerTab/ViewerTab.vue";
@@ -67,6 +68,12 @@ export const routes = [
                 path: "publish",
                 name: routeNames.servicePublish,
                 component: PublishTab,
+                props: true,
+            },
+            {
+                path: "source",
+                name: routeNames.serviceSource,
+                component: SourceTab,
                 props: true,
             },
         ],

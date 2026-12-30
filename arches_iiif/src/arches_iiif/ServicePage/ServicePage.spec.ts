@@ -179,6 +179,103 @@ describe("ServicePage", () => {
         expect(router.currentRoute.value.name).toBe("service-images");
     });
 
+    describe("a service linked to a partner's manifest", () => {
+        const SOURCE_URL = "https://museum.example/iiif/ledger/manifest";
+
+        function linked(overrides = {}) {
+            return makeService({
+                image_count: 13,
+                source_url: SOURCE_URL,
+                is_linked: true,
+                source_version: "3",
+                source_servers: [
+                    {
+                        id: "partner",
+                        name: "images.museum.example",
+                        kind: "partner",
+                        owner: "The Museum",
+                    },
+                ],
+                source_checked_at: "2026-03-04T10:00:00Z",
+                source_updated_at: "2026-03-04T10:00:00Z",
+                ...overrides,
+            });
+        }
+
+        it("says it is read only and where it comes from", async () => {
+            fetchServiceMock.mockResolvedValue(linked());
+
+            const { wrapper } = await mountService();
+
+            expect(wrapper.find(".service-header .partner-tag").text()).toBe(
+                "Partner · read only",
+            );
+            expect(wrapper.find(".service-header .status").exists()).toBe(
+                false,
+            );
+            const actions = wrapper.findAll(".service-header .actions a");
+            expect(actions.map((action) => action.text())).toEqual([
+                "Partner’s manifest",
+                "Make a copy",
+            ]);
+            expect(actions[0].attributes("href")).toBe(SOURCE_URL);
+            expect(actions[0].attributes("target")).toBe("_blank");
+            expect(actions[1].attributes("href")).toBe(
+                "/plugins/arches-iiif/services/service-1/source",
+            );
+            expect(wrapper.findAll(".service-tabs a.tab").at(-1)!.text()).toBe(
+                "Source",
+            );
+
+            const note = wrapper.find(".partner-note");
+            expect(note.attributes("role")).toBe("note");
+            expect(note.find(".partner-note-text").text()).toMatch(
+                /^Hosted by The Museum\.You can view, search and link these images, but changes are made by the partner\.Last checked Mar 4 at /,
+            );
+            expect(note.find(".partner-note-text a").attributes("href")).toBe(
+                "/plugins/arches-iiif/servers/partner",
+            );
+            expect(note.find("a.p-button").text()).toBe("About this source");
+        });
+
+        it("says a partner hosts it when it doesn't know who", async () => {
+            fetchServiceMock.mockResolvedValue(linked({ source_servers: [] }));
+
+            const { wrapper } = await mountService();
+
+            expect(wrapper.find(".partner-note-text").text()).toContain(
+                "Hosted by a partner.",
+            );
+        });
+
+        it("has Source in place of Publish, without the note's link", async () => {
+            fetchServiceMock.mockResolvedValue(linked());
+            const { wrapper, router } = await mountService();
+
+            await router.push(
+                "/plugins/arches-iiif/services/service-1/publish",
+            );
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-source");
+            expect(wrapper.find(".source-tab").exists()).toBe(true);
+            expect(wrapper.find(".partner-note a.p-button").exists()).toBe(
+                false,
+            );
+        });
+
+        it("sends a service that isn't linked from Source to Publish", async () => {
+            fetchServiceMock.mockResolvedValue(makeService());
+            const { wrapper, router } = await mountService();
+
+            await router.push("/plugins/arches-iiif/services/service-1/source");
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-publish");
+            expect(wrapper.find(".partner-note").exists()).toBe(false);
+        });
+    });
+
     it("loads the service again when a tab removes images", async () => {
         fetchServiceMock.mockResolvedValueOnce(makeService({ image_count: 2 }));
         fetchServiceMock.mockResolvedValueOnce(makeService({ image_count: 1 }));

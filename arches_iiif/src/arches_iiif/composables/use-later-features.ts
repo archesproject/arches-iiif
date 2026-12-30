@@ -5,6 +5,7 @@ import { useGettext } from "vue3-gettext";
 export interface LaterFeatures {
     partnerLogin: string;
     scheduledChecks: string;
+    partnerUpdates: string;
     corsProxy: string;
     askAdministrator: string;
     statusFilter: string;
@@ -32,6 +33,9 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         scheduledChecks: $gettext(
             "Checking servers on a schedule is coming in a later release. Until then, use Test connection.",
+        ),
+        partnerUpdates: $gettext(
+            "Checking a partner's manifest on a schedule, and updating from it automatically, are coming in a later release. Until then, use Check now.",
         ),
         corsProxy: $gettext(
             "Routing a partner's images through Arches is coming in a later release.",

@@ -120,6 +120,15 @@ class ServiceAPITests(APITestCase):
         self.assertEqual(ids("remote"), sorted([str(linked.pk), str(copied.pk)]))
         self.assertEqual(len(ids("")), 3)
 
+    def test_a_service_made_here_names_no_source_servers(self):
+        service = make_service()
+        add_images(service, 1)
+
+        body = self.client.get(reverse("api_service", args=[service.pk])).json()
+
+        self.assertEqual(body["source_servers"], [])
+        self.assertEqual(body["source_version"], "")
+
     def test_counts_images_and_uses_the_first_as_cover(self):
         service = make_service()
         first, second = add_images(service, 2)

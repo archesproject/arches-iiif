@@ -11,7 +11,7 @@ A partner's manifest is read into the normal tables (services, images, sections,
 
 **Make an editable copy** turns a linked service into a copy. It stops following the partner, and nothing else changes.
 
-Because both kinds use the normal tables, the library, the service pages and the manifest generator work the same for them. A service's `source_url`, `is_linked`, `source_checked_at` and `source_updated_at` say which kind it is. `source_hash` is the manifest's hash when it was last read, and Check now compares against it.
+Because both kinds use the normal tables, the library, the service pages and the manifest generator work the same for them. A service's `source_url`, `is_linked`, `source_version`, `source_checked_at` and `source_updated_at` say which kind it is and when it was last read. `source_hash` is the manifest's hash when it was last read, and Check now compares against it.
 
 ## Who can add them
 
@@ -44,6 +44,12 @@ A manifest with no canvas that has a IIIF image service is refused, as Arches co
 
 The library's and the New service form's **Add a partner's service** open a dialog: paste or drop the address, **Check**, see what it gives, then **Link to it** or **Make an editable copy**. The new service opens once added. The library's **Source** filter shows services made here or partners' (linked and copied), and each card says which.
 
+A linked service's page says so:
+
+- The header has "Partner · read only" in place of the publishing status, and **Partner's manifest** (opens it) and **Make a copy** in place of Save.
+- A note on every tab says who hosts it (the owner of its images' partner server, linking to that server), that changes are made by the partner, and when it was last checked.
+- **Source** takes Publish's place: the partner's manifest, its format and rights, **Check now** and what it found, and **Make an editable copy**, which asks first and then opens the copy's Details tab. A link to Publish goes to Source, and back once it is a copy.
+
 ## Fetching safely
 
 Manifests and partner servers' `info.json` are fetched by [`arches_iiif/fetching.py`](../arches_iiif/fetching.py):
@@ -55,4 +61,4 @@ Manifests and partner servers' `info.json` are fetched by [`arches_iiif/fetching
 
 ## Not yet
 
-The read-only pages and Source tab for a linked service (6f) come next. Until then a linked service's pages look editable, but saving a change is refused. Checking linked services daily and updating them automatically, and partner logins, come later ([PLAN.md](PLAN.md)).
+Making every tab read only for a linked service (6g) comes next. Until then its tabs look editable, but saving a change is refused. Checking linked services daily and updating them automatically, and partner logins, come later ([PLAN.md](PLAN.md)).

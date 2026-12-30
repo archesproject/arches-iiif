@@ -236,6 +236,13 @@ class Service(DescribedModel):
         blank=True,
         help_text=_("SHA-256 of the partner's manifest when it was last read."),
     )
+    source_version = models.CharField(
+        max_length=1,
+        blank=True,
+        help_text=_(
+            "The IIIF Presentation API version of the partner's manifest: 2 or 3."
+        ),
+    )
     source_checked_at = models.DateTimeField(
         null=True,
         blank=True,

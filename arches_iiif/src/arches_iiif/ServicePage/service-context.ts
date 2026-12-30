@@ -19,6 +19,9 @@ export interface ServiceEdits {
 export interface ServiceContext {
     // The open service. Null while it loads or if it failed to load.
     service: Ref<Service | null>;
+    // A service linked to a partner's manifest can't be changed here: the
+    // tabs show it without their editing controls.
+    isReadOnly: Readonly<Ref<boolean>>;
     // Loads the service again, after a tab changes its images or sections.
     reload: () => void;
     // Shows a service a tab has just saved, as the API returned it.
@@ -44,6 +47,7 @@ export function useService(): ServiceContext {
         SERVICE_KEY,
         () => ({
             service: ref(null),
+            isReadOnly: ref(false),
             reload: () => {},
             applyService: () => {},
             filters: reactive(noFilters()),

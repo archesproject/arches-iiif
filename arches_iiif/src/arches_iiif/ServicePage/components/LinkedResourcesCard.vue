@@ -8,7 +8,8 @@ import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 
 // The Arches resources that use this service. Linking comes in a later
-// release, so there are none yet.
+// release, so there are none yet. The Publish and Source tabs show it; the
+// default slot adds a tab's own options below.
 const { $gettext } = useGettext();
 const laterFeatures = useLaterFeatures();
 </script>
@@ -32,6 +33,7 @@ const laterFeatures = useLaterFeatures();
         <span class="muted">
             {{ $gettext("No resources use this service yet.") }}
         </span>
+        <slot />
     </section>
 </template>
 
