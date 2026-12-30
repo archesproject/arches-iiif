@@ -108,6 +108,10 @@ The Other fields card has three columns: the service's own fields (label and val
 - The dialog's **Use the site default** (or **Remove the provider** when the site has none) clears the service's own provider.
 - Only the first agent's name and homepage are edited; a logo or other agents in an imported provider are kept but not shown.
 
+The summary's **B**, **I** and **a** tools (7c, `SummaryTools`, on the Details card and the image panel) work on the text field, as the boards show: B and I put the selected text inside `<b>` or `<i>`, or take it out again; **a** opens `LinkDialog` for the link's text (the selection) and address. The field shows the tags. Differences from the boards:
+
+- There are no keyboard shortcuts for bold and italic.
+
 OpenSeadragon draws with its canvas drawer, not its default WebGL one. WebGL can't use tiles from another origin unless the image server sends CORS headers, and many don't: a partner's server, or a local Cantaloupe whose `info.json` names its own address rather than the address Arches proxies it at. With WebGL those images stay blank; the canvas drawer shows them either way.
 
 ## Publish

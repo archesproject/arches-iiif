@@ -9,6 +9,7 @@ import Textarea from "openvue/textarea";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import PanelField from "@/arches_iiif/ServicePage/components/PanelField.vue";
+import SummaryTools from "@/arches_iiif/ServicePage/components/SummaryTools.vue";
 import ProviderDialog from "@/arches_iiif/ServicePage/DetailsTab/components/ProviderDialog.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
@@ -273,44 +274,18 @@ function applyProvider(text: ProviderText): void {
                 :control-id="controlId('summary')"
                 :help="
                     $gettext(
-                        'IIIF “summary”: a sentence or two for the viewer’s information panel. Put dates, numbers and other facts in Other fields.',
+                        'IIIF “summary”: a sentence or two for the viewer’s information panel. Bold, italic and links allowed. Put dates, numbers and other facts in Other fields.',
                     )
                 "
                 :error="props.errors.summary"
             >
                 <template #tools>
-                    <LaterFeature :message="laterFeatures.summaryFormatting">
-                        <span
-                            class="formatting"
-                            role="group"
-                            :aria-label="$gettext('Formatting')"
-                        >
-                            <button
-                                class="bold"
-                                type="button"
-                                :disabled="true"
-                                :aria-label="$gettext('Bold')"
-                            >
-                                <span aria-hidden="true">B</span>
-                            </button>
-                            <button
-                                class="italic"
-                                type="button"
-                                :disabled="true"
-                                :aria-label="$gettext('Italic')"
-                            >
-                                <span aria-hidden="true">I</span>
-                            </button>
-                            <button
-                                class="link-format"
-                                type="button"
-                                :disabled="true"
-                                :aria-label="$gettext('Link')"
-                            >
-                                <span aria-hidden="true">a</span>
-                            </button>
-                        </span>
-                    </LaterFeature>
+                    <SummaryTools
+                        :control-id="controlId('summary')"
+                        :text="draft.summary"
+                        :disabled="props.readOnly"
+                        @edited="set('summary', $event.text)"
+                    />
                 </template>
                 <Textarea
                     :id="controlId('summary')"
@@ -547,33 +522,6 @@ function applyProvider(text: ProviderText): void {
 .service-card .wide,
 .service-card .provider {
     grid-column: 1 / -1;
-}
-
-.service-card .formatting {
-    display: inline-flex;
-    gap: 0.2rem;
-}
-
-.service-card .formatting button {
-    inline-size: 2.2rem;
-    block-size: 2rem;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--p-text-muted-color);
-    font-size: 1.1rem;
-}
-
-.service-card .formatting .bold {
-    font-weight: 700;
-}
-
-.service-card .formatting .italic {
-    font-style: italic;
-}
-
-.service-card .formatting .link-format {
-    text-decoration: underline;
 }
 
 .service-card .statement {

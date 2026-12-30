@@ -495,6 +495,24 @@ describe("LibraryPage", () => {
         );
     });
 
+    it("shows a formatted summary as plain text", async () => {
+        fetchServicesMock.mockResolvedValue(
+            page([
+                makeService({
+                    summary: {
+                        en: [
+                            '<p>Accounts, <b>1921</b> <a href="https://e.org">and more</a></p>',
+                        ],
+                    },
+                }),
+            ]),
+        );
+
+        const { wrapper } = await mountLibrary();
+
+        expect(wrapper.find(".summary").text()).toBe("Accounts, 1921 and more");
+    });
+
     it("leaves out the summary and cover in the list when there are none", async () => {
         localStorage.setItem("arches-iiif.library-layout", "list");
         fetchServicesMock.mockResolvedValue(

@@ -2,6 +2,10 @@
 // changes they make to the service when saved.
 
 import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
+import {
+    summaryForEditing,
+    summaryForSaving,
+} from "@/arches_iiif/utils/summary-html.ts";
 
 import type {
     LanguageMap,
@@ -55,7 +59,7 @@ export function draftOf(service: Service, language: string): ServiceDraft {
     const statement = service.required_statement;
     return {
         title: textIn(service.label, language),
-        summary: textIn(service.summary, language),
+        summary: summaryForEditing(textIn(service.summary, language)),
         rights: service.rights,
         statementLabel: statement ? textIn(statement.label, language) : "",
         statementValue: statement ? textIn(statement.value, language) : "",
@@ -106,7 +110,7 @@ export function changesFrom(
         changes.summary = withShownText(
             service.summary,
             language,
-            draft.summary,
+            summaryForSaving(draft.summary),
         );
     }
     if (draft.rights !== before.rights) {

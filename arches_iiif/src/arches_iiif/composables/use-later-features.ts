@@ -20,7 +20,6 @@ export interface LaterFeatures {
     languages: string;
     otherSources: string;
     sectionPlacement: string;
-    summaryFormatting: string;
 }
 
 export function useLaterFeatures(): LaterFeatures {
@@ -74,9 +73,6 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         languages: $gettext(
             "Editing text in more than one language is coming in a later release.",
-        ),
-        summaryFormatting: $gettext(
-            "Bold, italic and links in summaries are coming in a later release.",
         ),
     };
 }

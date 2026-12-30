@@ -5,10 +5,9 @@ import { useGettext } from "vue3-gettext";
 import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import PanelField from "@/arches_iiif/ServicePage/components/PanelField.vue";
+import SummaryTools from "@/arches_iiif/ServicePage/components/SummaryTools.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useRightsOptions } from "@/arches_iiif/composables/use-rights-options.ts";
 import { languageName } from "@/arches_iiif/utils/language-map.ts";
 import {
@@ -71,7 +70,6 @@ const props = withDefaults(
 const draft = defineModel<ImageDraft>("draft", { required: true });
 
 const { $gettext, interpolate, current } = useGettext();
-const laterFeatures = useLaterFeatures();
 const rightsOptions = useRightsOptions();
 
 const isBulk = computed((): boolean => props.placeholders !== null);
@@ -208,38 +206,12 @@ function isMissing(text: string): boolean {
                 v-if="field === 'summary' && !isBulk"
                 #tools
             >
-                <LaterFeature :message="laterFeatures.summaryFormatting">
-                    <span
-                        class="formatting"
-                        role="group"
-                        :aria-label="$gettext('Formatting')"
-                    >
-                        <button
-                            class="bold"
-                            type="button"
-                            :disabled="true"
-                            :aria-label="$gettext('Bold')"
-                        >
-                            <span aria-hidden="true">B</span>
-                        </button>
-                        <button
-                            class="italic"
-                            type="button"
-                            :disabled="true"
-                            :aria-label="$gettext('Italic')"
-                        >
-                            <span aria-hidden="true">I</span>
-                        </button>
-                        <button
-                            class="link-format"
-                            type="button"
-                            :disabled="true"
-                            :aria-label="$gettext('Link')"
-                        >
-                            <span aria-hidden="true">a</span>
-                        </button>
-                    </span>
-                </LaterFeature>
+                <SummaryTools
+                    :control-id="controlId(field)"
+                    :text="draft.summary"
+                    :disabled="props.readOnly"
+                    @edited="setText('summary', $event.text)"
+                />
             </template>
             <InputText
                 :id="controlId(field)"
@@ -343,35 +315,6 @@ function isMissing(text: string): boolean {
 
 .image-fields-form .empty {
     border-color: var(--iiif-tag-warn-color);
-}
-
-.image-fields-form .formatting {
-    display: inline-flex;
-    gap: 0.2rem;
-    margin-inline-start: 0.4rem;
-}
-
-.image-fields-form .formatting button {
-    inline-size: 2.2rem;
-    block-size: 2rem;
-    padding: 0;
-    border: 0;
-    border-radius: 0.2rem;
-    background: transparent;
-    color: var(--p-text-muted-color);
-    font-size: 1.1rem;
-}
-
-.image-fields-form .formatting .bold {
-    font-weight: 700;
-}
-
-.image-fields-form .formatting .italic {
-    font-style: italic;
-}
-
-.image-fields-form .formatting .link-format {
-    text-decoration: underline;
 }
 
 .image-fields-form .other-heading {

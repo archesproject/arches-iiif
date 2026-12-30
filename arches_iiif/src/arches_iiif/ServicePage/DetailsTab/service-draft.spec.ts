@@ -143,6 +143,28 @@ describe("changesFrom", () => {
         ).toEqual({ required_statement: null });
     });
 
+    it("edits a formatted summary without its <p>, and saves it with one", () => {
+        const service = makeService({
+            summary: { en: ["<p>Accounts, <i>1921</i></p>"], fr: ["Comptes"] },
+        });
+        const draft = draftOf(service, "en");
+
+        expect(draft.summary).toBe("Accounts, <i>1921</i>");
+        expect(changesFrom(draft, service, "en")).toEqual({});
+        expect(
+            changesFrom(
+                { ...draft, summary: "Accounts, <b>1921</b>" },
+                service,
+                "en",
+            ),
+        ).toEqual({
+            summary: {
+                en: ["<p>Accounts, <b>1921</b></p>"],
+                fr: ["Comptes"],
+            },
+        });
+    });
+
     it("sets and clears the provider", () => {
         const provider = [{ type: "Agent", label: { none: ["Archives"] } }];
         const service = makeService();

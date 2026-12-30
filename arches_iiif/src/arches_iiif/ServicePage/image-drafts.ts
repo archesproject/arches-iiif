@@ -3,6 +3,10 @@ import {
     withPageMode,
 } from "@/arches_iiif/ServicePage/page-modes.ts";
 import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
+import {
+    summaryForEditing,
+    summaryForSaving,
+} from "@/arches_iiif/utils/summary-html.ts";
 
 import type {
     FieldValueChange,
@@ -78,7 +82,7 @@ export function draftFromImage(
 ): ImageDraft {
     return {
         label: textIn(image.label, language),
-        summary: textIn(image.summary, language),
+        summary: summaryForEditing(textIn(image.summary, language)),
         date: dateText(image.nav_date),
         rights: image.rights,
         fields: Object.fromEntries(
@@ -138,8 +142,15 @@ export function imageChanges(
     if (draft.label.trim() !== textIn(image.label, language)) {
         changes.label = withShownText(image.label, language, draft.label);
     }
-    if (draft.summary.trim() !== textIn(image.summary, language)) {
-        changes.summary = withShownText(image.summary, language, draft.summary);
+    if (
+        draft.summary.trim() !==
+        summaryForEditing(textIn(image.summary, language))
+    ) {
+        changes.summary = withShownText(
+            image.summary,
+            language,
+            summaryForSaving(draft.summary),
+        );
     }
     if (draft.date.trim() !== dateText(image.nav_date)) {
         changes.nav_date = navDateFromText(draft.date);
