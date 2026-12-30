@@ -12,6 +12,7 @@ const TOOL_USED_EVENT = "tool-used" as const;
 const FULL_SCREEN_TOGGLED_EVENT = "full-screen-toggled" as const;
 const STEPPED_EVENT = "stepped" as const;
 const CONTENTS_TOGGLED_EVENT = "contents-toggled" as const;
+const LAYOUT_PICKED_EVENT = "layout-picked" as const;
 
 interface ToolUsedEvent {
     tool: ViewerTool;
@@ -22,21 +23,32 @@ interface SteppedEvent {
     step: 1 | -1;
 }
 
+interface LayoutPickedEvent {
+    isTwoPages: boolean;
+}
+
+interface LayoutButton {
+    isTwoPages: boolean;
+    label: string;
+}
+
 interface ToolButton {
     tool: ViewerTool;
     label: string;
     icon: string;
 }
 
-// The bar above the image: zoom, fit, rotate and full screen, the Contents
-// toggle when the service has sections, then the image arrows when there is
-// more than one image.
+// The bar above the image: zoom, fit, rotate and full screen, One or Two
+// pages for a paged service, the Contents toggle when the service has
+// sections, then the image arrows when there is more than one image.
 const props = defineProps<{
     // Where the current image is, such as "Image 2 of 3"; blank for none.
     positionText: string;
     isFullScreen: boolean;
     hasContents: boolean;
     isContentsOpen: boolean;
+    canShowTwoPages: boolean;
+    isTwoPages: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -44,6 +56,7 @@ const emit = defineEmits<{
     (event: typeof FULL_SCREEN_TOGGLED_EVENT): void;
     (event: typeof STEPPED_EVENT, payload: SteppedEvent): void;
     (event: typeof CONTENTS_TOGGLED_EVENT): void;
+    (event: typeof LAYOUT_PICKED_EVENT, payload: LayoutPickedEvent): void;
 }>();
 
 const { $gettext } = useGettext();
@@ -54,6 +67,11 @@ const tools = computed((): ToolButton[] => [
     { tool: "zoom-out", label: $gettext("Zoom out"), icon: "pi-search-minus" },
     { tool: "fit", label: $gettext("Fit image"), icon: "pi-home" },
     { tool: "rotate", label: $gettext("Rotate right"), icon: "pi-refresh" },
+]);
+
+const layouts = computed((): LayoutButton[] => [
+    { isTwoPages: false, label: $gettext("One page") },
+    { isTwoPages: true, label: $gettext("Two pages") },
 ]);
 
 const fullScreenLabel = computed((): string =>
@@ -100,6 +118,31 @@ const fullScreenLabel = computed((): string =>
                 aria-hidden="true"
             />
         </button>
+        <template v-if="props.canShowTwoPages">
+            <span
+                class="divider"
+                aria-hidden="true"
+            />
+            <span
+                class="page-layout"
+                role="group"
+                :aria-label="$gettext('Page layout')"
+            >
+                <button
+                    v-for="layout in layouts"
+                    :key="layout.label"
+                    type="button"
+                    :aria-pressed="layout.isTwoPages === props.isTwoPages"
+                    @click="
+                        emit(LAYOUT_PICKED_EVENT, {
+                            isTwoPages: layout.isTwoPages,
+                        })
+                    "
+                >
+                    {{ layout.label }}
+                </button>
+            </span>
+        </template>
         <button
             v-if="props.hasContents"
             class="outlined toggle"
@@ -221,6 +264,27 @@ const fullScreenLabel = computed((): string =>
 }
 
 .viewer-toolbar .toggle[aria-pressed="true"] {
+    background: var(--iiif-viewer-control-pressed);
+}
+
+.viewer-toolbar .page-layout {
+    display: flex;
+    overflow: hidden;
+    border: 0.1rem solid var(--iiif-viewer-control-border);
+    border-radius: 0.2rem;
+}
+
+.viewer-toolbar .page-layout button {
+    block-size: 2.8rem;
+    padding: 0 1rem;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.viewer-toolbar .page-layout button[aria-pressed="true"] {
     background: var(--iiif-viewer-control-pressed);
 }
 

@@ -54,7 +54,7 @@ The Images and Viewer tabs change with the number of images in a service.
 | Svc1Viewer, Svc3Viewer | 3 | `ViewerTab`, `ViewerToolbar`, `OpenSeadragonViewer`, `ThumbnailStrip`, `ImageEditPanel`, `SidePanel` |
 | Svc20Viewer, Svc20ViewerFix, Svc200Viewer | 3 | `ThumbnailStrip` (whole and marked), `OverviewBar`, `FixImagePanel`, `useViewerStrip` |
 | Svc200ViewerRead, Svc20ViewerSections | 3 | `ContentsPanel`, `useServiceChoices` (cover and open-here in `FixImagePanel`) |
-| Svc200ViewerSpread | 3 | One / Two pages (planned, 3d) |
+| Svc200ViewerSpread | 3 | One / Two pages in `ViewerToolbar` and `OpenSeadragonViewer`, `page-spreads.ts`, the page-mode field in `ImageFieldsForm` |
 | Svc1Sections … Svc200SectionsFields | 4 | `SectionsTab`, `SectionTree`, `SectionRow`, `SectionToolbar`, `DeleteSectionDialog`, `CreateFromFieldsDialog` |
 | Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceFields`, `OtherFields` |
 | Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishChecks`, `VersionList` |
@@ -70,5 +70,7 @@ The Viewer tab wraps [OpenSeadragon](https://openseadragon.github.io/) for the i
 The Images tab's filter (search, Missing, Section, Just added) belongs to the service page, not the tab, so it carries into the Viewer: the arrows step through the filtered images, and the strip and overview bar fade the rest. Picking a faded image clears the filter. In services of 13 or more images the side panel is `FixImagePanel`, whose "Save and next" saves the image and moves to the next one the arrows would show (with a Missing filter on, the next image still missing that field).
 
 In services of 13 or more images with sections, the Contents panel lists them beside the image, nested as on the Sections tab, each with a bar of how many of its images have complete metadata (the same levels as the Images tab's coverage bars). Picking a section goes to its first image the arrows would stop at, so a filter carries on where it can. The fix panel's *Use as cover image* and *Open the service here* save the service's thumbnail and start image; until they are set, viewers use the first image for both.
+
+A service whose behavior is `paged` can be viewed as One page or Two pages. Two pages pairs images as IIIF viewers do: the first page on its own (the front cover), then 2–3, 4–5 and so on; an image marked `non-paged` (not a page, such as a colour chart) or `facing-pages` (already two pages) stands alone, and a page left without a partner before one does too. OpenSeadragon shows the spread as two images side by side, with a ring around the current one; clicking the other page makes it current. The image panels' *In the two-page view* field sets an image's page mode; bulk edit leaves it alone.
 
 OpenSeadragon draws with its canvas drawer, not its default WebGL one. WebGL can't use tiles from another origin unless the image server sends CORS headers, and many don't: a partner's server, or a local Cantaloupe whose `info.json` names its own address rather than the address Arches proxies it at. With WebGL those images stay blank; the canvas drawer shows them either way.

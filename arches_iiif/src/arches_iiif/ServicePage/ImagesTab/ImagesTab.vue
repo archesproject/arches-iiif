@@ -42,6 +42,7 @@ import {
     BAND_LAYOUTS,
     sizeBand,
 } from "@/arches_iiif/ServicePage/size-bands.ts";
+import { isPagedService } from "@/arches_iiif/ServicePage/page-modes.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
@@ -560,6 +561,7 @@ async function remove(imageIds: string[]): Promise<void> {
                 :total="images.length"
                 :other-fields="otherFields"
                 :values="fieldValues.get(editedImage.id)"
+                :shows-page-mode="isPagedService(service)"
                 @image-saved="applyImage($event.image)"
                 @field-value-saved="
                     applyFieldValue(

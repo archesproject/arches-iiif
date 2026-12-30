@@ -2,6 +2,7 @@ import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { defineComponent, h, reactive, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OpenSeadragon from "openseadragon";
+import Select from "openvue/select";
 import Toast from "openvue/toast";
 
 import ViewerTab from "@/arches_iiif/ServicePage/ViewerTab/ViewerTab.vue";
@@ -42,9 +43,11 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
 
 // The stand-in vitest.setup.mts gives for OpenSeadragon's viewer.
 interface FakeViewer {
-    handlers: Record<string, () => void>;
+    handlers: Record<string, (event?: unknown) => void>;
     open: ReturnType<typeof vi.fn>;
     destroy: ReturnType<typeof vi.fn>;
+    addOverlay: ReturnType<typeof vi.fn>;
+    clearOverlays: ReturnType<typeof vi.fn>;
     viewport: {
         zoomBy: ReturnType<typeof vi.fn>;
         goHome: ReturnType<typeof vi.fn>;
@@ -84,11 +87,34 @@ function viewer(): FakeViewer {
     return openSeadragonMock.mock.results.at(-1)!.value as FakeViewer;
 }
 
+interface OpenedPage {
+    tileSource: string;
+    x: number;
+    y: number;
+    height: number;
+}
+
+// What the viewer last opened: one image, or the pages of a spread.
+function openedPages(): OpenedPage[] {
+    return viewer().open.mock.calls.at(-1)![0] as OpenedPage[];
+}
+
 function openedUrl(): string {
-    const options = openSeadragonMock.mock.calls.at(-1)![0] as {
-        tileSources: string;
+    return openedPages()
+        .map((page) => page.tileSource)
+        .join(" ");
+}
+
+// Where the ring around the current page was last put.
+function ringPlace(): { x: number; width: number } {
+    return viewer().addOverlay.mock.calls.at(-1)![1] as {
+        x: number;
+        width: number;
     };
-    return options.tileSources;
+}
+
+function layoutButtons(wrapper: VueWrapper) {
+    return wrapper.findAll(".viewer-toolbar .page-layout button");
 }
 
 function toolbarButton(wrapper: VueWrapper, label: string) {
@@ -221,9 +247,14 @@ describe("ViewerTab", () => {
         await stripImages(wrapper)[2].trigger("click");
         await flushPromises();
         expect(router.currentRoute.value.query.image).toBe("3");
-        expect(viewer().open).toHaveBeenLastCalledWith({
-            tileSource: "http://localhost:8182/iiif/3/page-3.jpg/info.json",
-        });
+        expect(openedPages()).toEqual([
+            {
+                tileSource: "http://localhost:8182/iiif/3/page-3.jpg/info.json",
+                x: 0,
+                y: 0,
+                height: 1,
+            },
+        ]);
         expect(wrapper.find(".deep-zoom .caption").text()).toBe("Page 3");
 
         await toolbarButton(wrapper, "Next image").trigger("click");
@@ -952,5 +983,174 @@ describe("ViewerTab's cover and start", () => {
         const { wrapper } = await mountTab(makeImages(30));
 
         expect(serviceLinks(wrapper)[0].text()).toBe("Cover image ✓");
+    });
+});
+
+describe("ViewerTab's two-page view", () => {
+    // 2000 × 1500 pages: each 4/3 wide, with a gap of 0.02.
+    const PAGE_WIDTH = 2000 / 1500;
+    const SECOND_PAGE_X = PAGE_WIDTH + 0.02;
+
+    beforeEach(() => {
+        hostService.value = makeService({ behavior: ["paged"] });
+    });
+
+    it("shows a spread of two pages, ringing the current one", async () => {
+        const { wrapper, router } = await mountTab(makeImages(6), "?image=2");
+        expect(layoutButtons(wrapper).map((button) => button.text())).toEqual([
+            "One page",
+            "Two pages",
+        ]);
+        expect(
+            layoutButtons(wrapper).map((button) =>
+                button.attributes("aria-pressed"),
+            ),
+        ).toEqual(["true", "false"]);
+        expect(viewer().addOverlay).not.toHaveBeenCalled();
+
+        await layoutButtons(wrapper)[1].trigger("click");
+        await flushPromises();
+
+        expect(layoutButtons(wrapper)[1].attributes("aria-pressed")).toBe(
+            "true",
+        );
+        const pages = openedPages();
+        expect(pages.map((page) => page.tileSource)).toEqual([
+            "http://localhost:8182/iiif/3/page-2.jpg/info.json",
+            "http://localhost:8182/iiif/3/page-3.jpg/info.json",
+        ]);
+        expect(pages[1].x).toBeCloseTo(SECOND_PAGE_X);
+        expect(wrapper.find(".deep-zoom .caption").text()).toBe(
+            "Page 2  |  Page 3",
+        );
+        viewer().handlers.open();
+        expect(ringPlace()).toMatchObject({ x: 0, y: 0, height: 1 });
+        expect(ringPlace().width).toBeCloseTo(PAGE_WIDTH);
+
+        // The next image is in the same spread: only the ring moves.
+        const opens = viewer().open.mock.calls.length;
+        await toolbarButton(wrapper, "Next image").trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("3");
+        expect(viewer().open.mock.calls.length).toBe(opens);
+        expect(ringPlace().x).toBeCloseTo(SECOND_PAGE_X);
+    });
+
+    it("picks the other page with a click, and lets other clicks zoom", async () => {
+        const { wrapper, router } = await mountTab(makeImages(6), "?image=3");
+        await layoutButtons(wrapper)[1].trigger("click");
+        await flushPromises();
+        const click = (x: number, y = 0.5, quick = true) => {
+            const event = {
+                quick,
+                position: { x, y },
+                preventDefaultAction: false,
+            };
+            viewer().handlers["canvas-click"](event);
+            return event;
+        };
+
+        // The current page, a drag, the gap and below the pages: no pick.
+        expect(click(SECOND_PAGE_X + 0.5).preventDefaultAction).toBe(false);
+        expect(click(0.5, 0.5, false).preventDefaultAction).toBe(false);
+        expect(click(PAGE_WIDTH + 0.01).preventDefaultAction).toBe(false);
+        expect(click(0.5, 1.5).preventDefaultAction).toBe(false);
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("3");
+
+        expect(click(0.5).preventDefaultAction).toBe(true);
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("2");
+    });
+
+    it("shows the first page and a non-paged image on their own", async () => {
+        const images = makeImages(6).map((image) =>
+            image.position === 4
+                ? { ...image, behavior: ["non-paged"] }
+                : image,
+        );
+        const { wrapper, router } = await mountTab(images, "?image=1");
+        await layoutButtons(wrapper)[1].trigger("click");
+        await flushPromises();
+        expect(openedUrl()).toBe(
+            "http://localhost:8182/iiif/3/page-1.jpg/info.json",
+        );
+        viewer().handlers.open();
+        expect(viewer().clearOverlays).toHaveBeenCalled();
+        expect(viewer().addOverlay).not.toHaveBeenCalled();
+        // A click in one-image view is OpenSeadragon's to zoom.
+        const event = { quick: true, position: { x: 0.5, y: 0.5 } };
+        viewer().handlers["canvas-click"](event);
+        expect(event).not.toHaveProperty("preventDefaultAction");
+
+        await router.replace({ query: { image: "4" } });
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .caption").text()).toBe("Page 4");
+    });
+
+    it("goes back to one page", async () => {
+        const { wrapper } = await mountTab(makeImages(6), "?image=2");
+        await layoutButtons(wrapper)[1].trigger("click");
+        await flushPromises();
+
+        await layoutButtons(wrapper)[0].trigger("click");
+        await flushPromises();
+
+        expect(openedUrl()).toBe(
+            "http://localhost:8182/iiif/3/page-2.jpg/info.json",
+        );
+        expect(wrapper.find(".deep-zoom .caption").text()).toBe("Page 2");
+    });
+
+    it("offers two pages only for a paged service of several images", async () => {
+        const { wrapper } = await mountTab(makeImages(1));
+        expect(wrapper.find(".page-layout").exists()).toBe(false);
+
+        hostService.value = makeService();
+        const { wrapper: notPaged } = await mountTab(makeImages(6));
+        expect(notPaged.find(".page-layout").exists()).toBe(false);
+        expect(notPaged.find(".page-mode").exists()).toBe(false);
+    });
+
+    it("sets how an image shows in the two-page view", async () => {
+        updateMock.mockImplementation(async (_service, imageId, changes) =>
+            makeImage(Number(imageId.split("-")[1]), changes),
+        );
+        const { wrapper } = await mountTab(makeImages(30), "?image=4");
+        const field = wrapper.find(".fix-image-panel .page-mode");
+        expect(field.text()).toContain("In the two-page view");
+        expect(field.text()).toContain("behavior");
+        expect(field.text()).toContain("Normal page");
+
+        field
+            .findComponent(Select)
+            .vm.$emit("update:modelValue", "facing-pages");
+        await flushPromises();
+        await saveButton(wrapper).trigger("click");
+        await flushPromises();
+
+        expect(updateMock).toHaveBeenCalledWith("service-1", "image-4", {
+            behavior: ["facing-pages"],
+        });
+
+        // And back to an ordinary page.
+        wrapper
+            .find(".fix-image-panel .page-mode")
+            .findComponent(Select)
+            .vm.$emit("update:modelValue", "page");
+        await flushPromises();
+        await saveButton(wrapper).trigger("click");
+        await flushPromises();
+        expect(updateMock).toHaveBeenLastCalledWith("service-1", "image-4", {
+            behavior: [],
+        });
+    });
+
+    it("has the field in the small-service panel too", async () => {
+        const { wrapper } = await mountTab(makeImages(3));
+
+        expect(wrapper.find(".image-edit-panel .page-mode").exists()).toBe(
+            true,
+        );
     });
 });

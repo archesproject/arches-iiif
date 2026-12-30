@@ -42,6 +42,8 @@ const props = defineProps<{
     otherFields: OtherField[];
     // The image's Other field values by field id.
     values: Map<string, LanguageMap> | undefined;
+    // The service is paged, so the image has a place in its two-page view.
+    showsPageMode: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -117,6 +119,7 @@ async function saveChanges(): Promise<void> {
             :id-prefix="FORM_ID"
             :other-fields="props.otherFields"
             :languages="languages"
+            :shows-page-mode="props.showsPageMode"
             @update:draft="edit"
         />
         <div class="linked-resource">

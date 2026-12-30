@@ -16,6 +16,7 @@ import {
     navDateFromText,
 } from "@/arches_iiif/ServicePage/image-drafts.ts";
 
+import type { PageMode } from "@/arches_iiif/ServicePage/page-modes.ts";
 import type {
     ImageDraft,
     OtherField,
@@ -24,8 +25,16 @@ import type {
 const TEXT_FIELDS = ["label", "summary", "date"] as const;
 // IIIF's key for text in no particular language.
 const NO_LANGUAGE = "none";
+// The Select's value for an ordinary page, which has no page mode: the
+// Select treats an empty value as none chosen.
+const NORMAL_PAGE = "page";
 
 type TextField = (typeof TEXT_FIELDS)[number];
+
+interface PageModeOption {
+    value: PageMode | typeof NORMAL_PAGE;
+    label: string;
+}
 
 const PROPERTIES: Record<TextField, string> = {
     label: "label",
@@ -45,8 +54,11 @@ const props = withDefaults(
         // For one image: the language each text field edits, by field key
         // ("label", "summary" or an Other field's id).
         languages?: Record<string, string> | null;
+        // For one image in a paged service: how it shows in a two-page
+        // view.
+        showsPageMode?: boolean;
     }>(),
-    { placeholders: null, languages: null },
+    { placeholders: null, languages: null, showsPageMode: false },
 );
 
 const draft = defineModel<ImageDraft>("draft", { required: true });
@@ -70,6 +82,15 @@ const helpTexts = computed((): Record<TextField, string> => ({
     summary: $gettext("A sentence or two for the viewer's information panel."),
     date: "",
 }));
+
+const pageModeOptions = computed((): PageModeOption[] => [
+    { value: NORMAL_PAGE, label: $gettext("Normal page") },
+    { value: "non-paged", label: $gettext("Show on its own (non-paged)") },
+    {
+        value: "facing-pages",
+        label: $gettext("Already a two-page image (facing-pages)"),
+    },
+]);
 
 const dateError = computed((): string =>
     isValidDate(draft.value.date)
@@ -146,6 +167,13 @@ function setOther(fieldId: string, text: string | undefined): void {
     draft.value = {
         ...draft.value,
         fields: { ...draft.value.fields, [fieldId]: text ?? "" },
+    };
+}
+
+function setPageMode(mode: PageModeOption["value"]): void {
+    draft.value = {
+        ...draft.value,
+        pageMode: mode === NORMAL_PAGE ? "" : mode,
     };
 }
 
@@ -272,6 +300,24 @@ function isMissing(text: string): boolean {
                         : $gettext('Not set')
                 "
                 @update:model-value="setOther(field.id, $event)"
+            />
+        </PanelField>
+
+        <PanelField
+            v-if="props.showsPageMode"
+            class="page-mode"
+            :label="$gettext('In the two-page view')"
+            :control-id="controlId('page-mode')"
+            property="behavior"
+        >
+            <Select
+                :label-id="controlId('page-mode')"
+                :aria-labelledby="`${controlId('page-mode')}-label`"
+                option-label="label"
+                option-value="value"
+                :options="pageModeOptions"
+                :model-value="draft.pageMode || NORMAL_PAGE"
+                @update:model-value="setPageMode($event)"
             />
         </PanelField>
     </div>

@@ -41,6 +41,7 @@ function draftOf(changes: Partial<ImageDraft>): ImageDraft {
         date: "1921-01-01",
         rights: "http://creativecommons.org/licenses/by/4.0/",
         fields: {},
+        pageMode: "",
         ...changes,
     };
 }

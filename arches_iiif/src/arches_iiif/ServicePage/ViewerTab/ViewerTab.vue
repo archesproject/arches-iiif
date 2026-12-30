@@ -26,6 +26,7 @@ import {
     isFiltering,
     noFilters,
 } from "@/arches_iiif/ServicePage/image-filters.ts";
+import { isPagedService } from "@/arches_iiif/ServicePage/page-modes.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
     BAND_LAYOUTS,
@@ -33,10 +34,17 @@ import {
 } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { useServiceChoices } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-service-choices.ts";
 import { useViewerStrip } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-viewer-strip.ts";
+import {
+    pageSpreads,
+    spreadWith,
+} from "@/arches_iiif/ServicePage/ViewerTab/page-spreads.ts";
 import { stepPosition } from "@/arches_iiif/ServicePage/ViewerTab/viewer-navigation.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
-import type { ViewerTool } from "@/arches_iiif/ServicePage/ViewerTab/types.ts";
+import type {
+    ViewerPage,
+    ViewerTool,
+} from "@/arches_iiif/ServicePage/ViewerTab/types.ts";
 import type {
     LanguageMap,
     Section,
@@ -47,6 +55,7 @@ import type {
 // The query parameter that says which image is shown, by its position.
 const IMAGE_QUERY = "image";
 const POSITION_JOINER = " · ";
+const PAGE_JOINER = "  |  ";
 
 const props = defineProps<{
     serviceId: string;
@@ -76,6 +85,7 @@ const deepZoom = ref<InstanceType<typeof OpenSeadragonViewer> | null>(null);
 const isFullScreen = ref(false);
 const isPanelHidden = ref(false);
 const isContentsOpen = ref(true);
+const isTwoPages = ref(false);
 // What the fix panel last did. It outlives the panel, which is replaced
 // for each image, so "Saved #14." can still show on #15.
 const fixMessage = ref("");
@@ -86,6 +96,37 @@ const isLarge = computed(
 );
 
 // Sections are listed beside the image in larger services.
+// One or Two pages, for a service whose images are pages.
+const canShowTwoPages = computed(
+    (): boolean => isPagedService(service.value) && images.value.length > 1,
+);
+
+const spreads = computed((): ServiceImage[][] => pageSpreads(images.value));
+
+// What the deep-zoom viewer shows: the current image, or the spread it is in.
+// The viewer shows only with an image.
+const shownPages = computed((): ServiceImage[] =>
+    canShowTwoPages.value && isTwoPages.value
+        ? spreadWith(spreads.value, shownImage())
+        : [shownImage()],
+);
+
+const viewerPages = computed((): ViewerPage[] =>
+    shownPages.value.map((image) => ({
+        imageServiceUrl: image.image_service_url,
+        width: image.width,
+        height: image.height,
+    })),
+);
+
+const currentPageIndex = computed((): number =>
+    shownPages.value.findIndex((image) => image.id === shownImage().id),
+);
+
+const pagesCaption = computed((): string =>
+    shownPages.value.map((image) => imageName(image)).join(PAGE_JOINER),
+);
+
 const hasContents = computed(
     (): boolean => isLarge.value && sections.value.length > 0,
 );
@@ -477,15 +518,20 @@ function followFullScreen(): void {
                         :is-full-screen="isFullScreen"
                         :has-contents="hasContents"
                         :is-contents-open="isContentsOpen"
+                        :can-show-two-pages="canShowTwoPages"
+                        :is-two-pages="isTwoPages"
                         @tool-used="applyTool($event.tool)"
                         @full-screen-toggled="toggleFullScreen"
                         @stepped="step($event.step)"
                         @contents-toggled="isContentsOpen = !isContentsOpen"
+                        @layout-picked="isTwoPages = $event.isTwoPages"
                     />
                     <OpenSeadragonViewer
                         ref="deepZoom"
-                        :image-service-url="currentImage.image_service_url"
-                        :caption="imageName(currentImage)"
+                        :pages="viewerPages"
+                        :current-index="currentPageIndex"
+                        :caption="pagesCaption"
+                        @page-picked="show(shownPages[$event.index].position)"
                     />
                     <div
                         v-if="images.length > 1"
@@ -560,6 +606,7 @@ function followFullScreen(): void {
                 :is-cover="isCover"
                 :is-start="isStart"
                 :is-service-saving="serviceChoices.isSaving.value"
+                :shows-page-mode="isPagedService(service)"
                 @image-saved="applyImage($event.image)"
                 @field-value-saved="
                     applyFieldValue(
@@ -581,6 +628,7 @@ function followFullScreen(): void {
                     :total="images.length"
                     :other-fields="otherFields"
                     :values="fieldValues.get(currentImage.id)"
+                    :shows-page-mode="isPagedService(service)"
                     @image-saved="applyImage($event.image)"
                     @field-value-saved="
                         applyFieldValue(

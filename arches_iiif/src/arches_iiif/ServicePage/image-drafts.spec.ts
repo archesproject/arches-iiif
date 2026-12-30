@@ -38,6 +38,7 @@ function draftOf(changes: Partial<ImageDraft>): ImageDraft {
         date: "1921-01-01",
         rights: CC_BY,
         fields: {},
+        pageMode: "",
         ...changes,
     };
 }
@@ -93,13 +94,17 @@ describe("draftFromImage", () => {
 
 describe("bulk values", () => {
     it("fills in only what the bulk form has", () => {
-        const own = draftOf({ fields: { light: "Daylight", lens: "5×" } });
+        const own = draftOf({
+            fields: { light: "Daylight", lens: "5×" },
+            pageMode: "non-paged",
+        });
         const bulk = { ...EMPTY_DRAFT, rights: "x", fields: { lens: "10×" } };
 
         expect(withBulkValues(own, bulk)).toEqual(
             draftOf({
                 rights: "x",
                 fields: { light: "Daylight", lens: "10×" },
+                pageMode: "non-paged",
             }),
         );
     });
@@ -147,6 +152,22 @@ describe("imageChanges", () => {
             nav_date: "1922-01-01T00:00:00Z",
             rights: "",
         });
+    });
+
+    it("sets the page mode, keeping the image's other behaviors", () => {
+        const image = makeImage(1, { behavior: ["auto-advance"] });
+
+        expect(
+            imageChanges(image, draftOf({ pageMode: "facing-pages" }), "en"),
+        ).toEqual({ behavior: ["auto-advance", "facing-pages"] });
+        expect(
+            draftFromImage(
+                makeImage(1, { behavior: ["non-paged"] }),
+                undefined,
+                [],
+                "en",
+            ).pageMode,
+        ).toBe("non-paged");
     });
 
     it("clears the date", () => {
