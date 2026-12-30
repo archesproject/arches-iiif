@@ -16,6 +16,7 @@ import {
     deleteField,
     fetchFieldValues,
     fetchFields,
+    fetchImageServerSetup,
     fetchImageServers,
     fetchSections,
     fetchService,
@@ -31,6 +32,7 @@ import {
     makeImageServer,
     makeImages,
     makeSection,
+    makeServerSetup,
     makeService,
     mountPage,
     pageOf,
@@ -52,6 +54,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchServices: vi.fn(),
     fetchServiceImages: vi.fn(),
     fetchImageServers: vi.fn(),
+    fetchImageServerSetup: vi.fn(),
     fetchFields: vi.fn(),
     fetchFieldValues: vi.fn(),
     fetchSections: vi.fn(),
@@ -118,6 +121,7 @@ beforeEach(() => {
     vi.mocked(fetchFields).mockResolvedValue([]);
     vi.mocked(fetchFieldValues).mockResolvedValue(pageOf([]));
     vi.mocked(fetchSections).mockResolvedValue([]);
+    vi.mocked(fetchImageServerSetup).mockResolvedValue(makeServerSetup());
 });
 
 async function mountTab(service: Service = makeService()) {
