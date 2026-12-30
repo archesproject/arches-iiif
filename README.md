@@ -146,6 +146,7 @@ docs/
 ├── api.md                           REST API reference
 ├── manifests.md                     how the manifest generator maps fields and IDs
 ├── publishing.md                    versions, public manifest addresses, core's copy
+├── image-servers.md                 image servers: addresses, permissions, connection tests
 ├── importer.md                      importing core's manifests
 ├── PLAN.md                          phased delivery plan
 ├── decisions/                       architecture decision records

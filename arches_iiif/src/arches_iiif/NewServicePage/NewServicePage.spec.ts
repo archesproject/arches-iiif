@@ -9,7 +9,11 @@ import {
     createService,
     fetchImageServers,
 } from "@/arches_iiif/api.ts";
-import { makeService, mountPage } from "@/arches_iiif/test-utils.ts";
+import {
+    makeImageServer,
+    makeService,
+    mountPage,
+} from "@/arches_iiif/test-utils.ts";
 
 import type { ImageServer } from "@/arches_iiif/types.ts";
 
@@ -23,15 +27,7 @@ const createServiceMock = vi.mocked(createService);
 const fetchImageServersMock = vi.mocked(fetchImageServers);
 
 function server(overrides: Partial<ImageServer>): ImageServer {
-    return {
-        id: "server",
-        name: "Server",
-        kind: "local",
-        base_url: "http://localhost:8182/iiif/3/",
-        api_version: "3",
-        is_default: false,
-        ...overrides,
-    };
+    return makeImageServer(overrides);
 }
 
 async function mountForm() {

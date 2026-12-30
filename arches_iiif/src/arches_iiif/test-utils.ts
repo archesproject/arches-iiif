@@ -13,6 +13,7 @@ import type { Component } from "vue";
 import type { Router } from "vue-router";
 
 import type {
+    ImageServer,
     Page,
     Section,
     Service,
@@ -60,6 +61,29 @@ export const RouterViewHost = defineComponent({
     name: "RouterViewHost",
     render: () => h(RouterView),
 });
+
+export function makeImageServer(
+    overrides: Partial<ImageServer> = {},
+): ImageServer {
+    return {
+        id: "server",
+        name: "Server",
+        kind: "local",
+        base_url: "http://localhost:8182/iiif/3/",
+        internal_url: "",
+        api_version: "3",
+        upload_directory: "",
+        is_default: false,
+        owner: "",
+        contact: "",
+        last_check: null,
+        last_checked_at: null,
+        status: "unknown",
+        service_count: 0,
+        image_count: 0,
+        ...overrides,
+    };
+}
 
 export function makeService(overrides: Partial<Service> = {}): Service {
     return {

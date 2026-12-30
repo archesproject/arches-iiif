@@ -24,13 +24,105 @@ export interface PageRequest {
     offset?: number;
 }
 
+export type ImageServerKind = "local" | "partner";
+
+// "online" or "offline" by its last test; "unknown" before the first.
+export type ImageServerStatus = "online" | "offline" | "unknown";
+
+// One of a server test's checks, as a code the page words
+// (arches_iiif/server_checks.py). A problem means it can't be added.
+export interface ServerCheck {
+    code: string;
+    level: CheckLevel;
+    // reachable: how long it took.
+    ms?: number;
+    // unreachable: why, the HTTP status if any, and how long it waited.
+    reason?: "timeout" | "no_answer" | "status";
+    status?: number | null;
+    seconds?: number;
+    // image_api: the version and compliance level it declares.
+    version?: "2" | "3";
+    compliance?: string | null;
+}
+
 export interface ImageServer {
     id: string;
     name: string;
-    kind: "local" | "partner";
+    kind: ImageServerKind;
+    // What viewers and manifests use.
     base_url: string;
+    // How Arches reaches it, if not at base_url.
+    internal_url: string;
     api_version: "2" | "3";
+    upload_directory: string;
     is_default: boolean;
+    // Partner servers: who runs it, and who to ask.
+    owner: string;
+    contact: string;
+    last_check: ServerCheck[] | null;
+    last_checked_at: string | null;
+    status: ImageServerStatus;
+    service_count: number;
+    image_count: number;
+}
+
+export interface ImageServerService {
+    id: string;
+    label: LanguageMap;
+    // Its images on this server.
+    image_count: number;
+}
+
+export interface ImageServerDetail extends ImageServer {
+    services: ImageServerService[];
+}
+
+export type ImageServerChanges = Partial<
+    Pick<
+        ImageServer,
+        | "name"
+        | "kind"
+        | "base_url"
+        | "internal_url"
+        | "api_version"
+        | "upload_directory"
+        | "is_default"
+        | "owner"
+        | "contact"
+    >
+>;
+
+// A server to test before adding it: its base URL or one of its images.
+export interface ServerCheckInput {
+    kind: ImageServerKind;
+    url: string;
+    internal_url?: string;
+    upload_directory?: string;
+}
+
+export interface ServerCheckResult {
+    base_url: string;
+    api_version: "2" | "3" | null;
+    checks: ServerCheck[];
+    can_add: boolean;
+}
+
+// A server Arches' settings name, to suggest adding.
+export interface SuggestedServer {
+    name: string;
+    kind: ImageServerKind;
+    base_url: string;
+    internal_url: string;
+    upload_directory: string;
+    api_version: "2" | "3";
+}
+
+export interface ImageServerSetup {
+    can_add: boolean;
+    can_change: boolean;
+    can_delete: boolean;
+    // Null once added, or without the setting.
+    suggested: SuggestedServer | null;
 }
 
 interface DescriptiveFields {

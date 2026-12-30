@@ -9,7 +9,11 @@ import {
     fetchImageServers,
     fetchServices,
 } from "@/arches_iiif/api.ts";
-import { makeService, mountPage } from "@/arches_iiif/test-utils.ts";
+import {
+    makeImageServer,
+    makeService,
+    mountPage,
+} from "@/arches_iiif/test-utils.ts";
 
 import type { ImageServer, Page, Service } from "@/arches_iiif/types.ts";
 
@@ -31,15 +35,12 @@ function page(services: Service[], count = services.length): Page<Service> {
 }
 
 function localServer(overrides: Partial<ImageServer> = {}): ImageServer {
-    return {
+    return makeImageServer({
         id: "local",
         name: "Local Cantaloupe",
-        kind: "local",
-        base_url: "http://localhost:8182/iiif/3/",
-        api_version: "3",
         is_default: true,
         ...overrides,
-    };
+    });
 }
 
 async function mountLibrary() {

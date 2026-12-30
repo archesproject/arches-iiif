@@ -27,6 +27,13 @@ import {
     deleteService,
     deleteServiceImage,
     fetchImageServers,
+    fetchImageServer,
+    fetchImageServerSetup,
+    createImageServer,
+    updateImageServer,
+    deleteImageServer,
+    testImageServer,
+    checkImageServer,
     fetchService,
     fetchServiceNeighbours,
     fetchServiceImages,
@@ -98,6 +105,12 @@ describe("arches-iiif API client", () => {
             call: () => createService({ label: { en: ["Ledger"] } }),
             url: "arches_iiif:api_services",
             method: "POST",
+        },
+        {
+            name: "deleteImageServer",
+            call: () => deleteImageServer("i1"),
+            url: "arches_iiif:api_image_server/i1",
+            method: "DELETE",
         },
         {
             name: "deleteService",
@@ -224,6 +237,46 @@ describe("arches-iiif API client", () => {
             call: () => fetchVersions("s1"),
             url: "arches_iiif:api_service_versions/s1",
             method: "GET",
+        },
+        {
+            name: "fetchImageServer",
+            call: () => fetchImageServer("i1"),
+            url: "arches_iiif:api_image_server/i1",
+            method: "GET",
+        },
+        {
+            name: "fetchImageServerSetup",
+            call: () => fetchImageServerSetup(),
+            url: "arches_iiif:api_image_server_setup",
+            method: "GET",
+        },
+        {
+            name: "createImageServer",
+            call: () => createImageServer({ name: "Cantaloupe" }),
+            url: "arches_iiif:api_image_servers",
+            method: "POST",
+        },
+        {
+            name: "updateImageServer",
+            call: () => updateImageServer("i1", { name: "Cantaloupe" }),
+            url: "arches_iiif:api_image_server/i1",
+            method: "PATCH",
+        },
+        {
+            name: "testImageServer",
+            call: () => testImageServer("i1"),
+            url: "arches_iiif:api_image_server_test/i1",
+            method: "POST",
+        },
+        {
+            name: "checkImageServer",
+            call: () =>
+                checkImageServer({
+                    kind: "partner",
+                    url: "https://partner.example/iiif/3/",
+                }),
+            url: "arches_iiif:api_image_server_check",
+            method: "POST",
         },
         {
             name: "fetchVersion",

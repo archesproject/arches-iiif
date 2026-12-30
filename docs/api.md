@@ -4,7 +4,7 @@ The screens use this API. It is built with Django REST framework and lives under
 
 ## Access
 
-A user can call the API if they can view the **IIIF images** plugin (the same `view_plugin` permission that shows the page in the side navigation). Requests use the Arches session; changes need the `X-CSRFToken` header. Finer roles (for example, managing image servers) come with the screens that need them.
+A user can call the API if they can view the **IIIF images** plugin (the same `view_plugin` permission that shows the page in the side navigation). Requests use the Arches session; changes need the `X-CSRFToken` header. Adding, changing and removing image servers also need Django's model permissions on image servers ([Image servers](image-servers.md#who-can-manage-them)).
 
 ## Conventions
 
@@ -17,7 +17,14 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 
 | Method and path | Does | Notes |
 |---|---|---|
-| `GET image-servers` | Lists image servers, default first | Not paged; read only for now |
+| `GET image-servers` | Lists image servers: the default first, then local, then partners | Not paged. Each has `status` (`online`, `offline` or `unknown`), `last_check`, `service_count` and `image_count` |
+| `POST image-servers` | Adds a server | Needs `add_imageserver`. The first local server becomes the default; making another the default moves it. A partner can't have an `upload_directory` or be the default |
+| `GET image-servers/<id>` | One server, with `services`: `[{id, label, image_count}]` | |
+| `PATCH image-servers/<id>` | Changes a server | Needs `change_imageserver` |
+| `DELETE image-servers/<id>` | Removes a server | Needs `delete_imageserver`. `409` while a service or image uses it |
+| `POST image-servers/<id>/test` | Tests a saved server and keeps the result | Returns the server. See [Image servers](image-servers.md#testing-a-server) |
+| `POST image-servers/check` | Tests a server before adding it; nothing is saved | Needs `add_imageserver`. `{kind, url, internal_url?, upload_directory?}`; `url` may be one of its images. Returns `{base_url, api_version, checks, can_add}` |
+| `GET image-servers/setup` | What the user may do with servers, and a server found in Arches' settings | `{can_add, can_change, can_delete, suggested}`; `suggested` is `null` once added |
 | `GET services` | Lists services, most recently changed first (ties by id) | `search` matches the label or summary in any language, or an image's file name; default page 50, max 500 |
 | `POST services` | Creates a service | |
 | `GET services/<id>` | One service | Includes `image_count`, `section_count` (top-level sections), `cover_image_service_url` (the cover, or else the first image), `published_version` and `published_at` (the live version, `null` before the first publish), and `manifest_url` and `manifest_v2_url` (where viewers load it; see [Publishing](publishing.md)) |

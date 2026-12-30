@@ -1,6 +1,7 @@
 import copy
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
@@ -51,10 +52,86 @@ class ModelCleanMixin:
         return attrs
 
 
-class ImageServerSerializer(serializers.ModelSerializer):
+class ImageServerSerializer(ModelCleanMixin, serializers.ModelSerializer):
+    # Declared, so DRF doesn't refuse a second default: save() moves it.
+    is_default = serializers.BooleanField(required=False)
+    status = serializers.SerializerMethodField()
+    service_count = serializers.SerializerMethodField()
+    image_count = serializers.SerializerMethodField()
+
     class Meta:
         model = ImageServer
-        fields = ["id", "name", "kind", "base_url", "api_version", "is_default"]
+        fields = [
+            "id",
+            "name",
+            "kind",
+            "base_url",
+            "internal_url",
+            "api_version",
+            "upload_directory",
+            "is_default",
+            "owner",
+            "contact",
+            "last_check",
+            "last_checked_at",
+            "status",
+            "service_count",
+            "image_count",
+        ]
+        read_only_fields = ["last_check", "last_checked_at"]
+
+    def get_status(self, server):
+        """online, offline, or unknown before its first test."""
+        if not server.last_check:
+            return "unknown"
+        codes = {check["code"] for check in server.last_check}
+        return "offline" if "unreachable" in codes else "online"
+
+    def get_service_count(self, server):
+        return server.services_using().count()
+
+    def get_image_count(self, server):
+        return server.images.count()
+
+    @transaction.atomic
+    def save(self, **kwargs):
+        # One server is the default: choosing another moves it.
+        if self.validated_data.get("is_default"):
+            others = ImageServer.objects.filter(is_default=True)
+            if self.instance is not None:
+                others = others.exclude(pk=self.instance.pk)
+            others.update(is_default=False)
+        return super().save(**kwargs)
+
+
+class ImageServerDetailSerializer(ImageServerSerializer):
+    """A server with the services that use it, for its page."""
+
+    services = serializers.SerializerMethodField()
+
+    class Meta(ImageServerSerializer.Meta):
+        fields = ImageServerSerializer.Meta.fields + ["services"]
+
+    def get_services(self, server):
+        return [
+            {
+                "id": service.pk,
+                "label": service.label,
+                "image_count": service.images.filter(image_server=server).count(),
+            }
+            for service in server.services_using().order_by("-updated_at")
+        ]
+
+
+class ServerCheckSerializer(serializers.Serializer):
+    """An image server to test before adding it."""
+
+    kind = serializers.ChoiceField(choices=ImageServer.Kind.choices)
+    url = serializers.URLField()
+    internal_url = serializers.URLField(required=False, allow_blank=True, default="")
+    upload_directory = serializers.CharField(
+        required=False, allow_blank=True, default=""
+    )
 
 
 class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
