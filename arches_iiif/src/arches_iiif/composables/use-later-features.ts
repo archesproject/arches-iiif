@@ -15,6 +15,8 @@ export interface LaterFeatures {
     saving: string;
     contentState: string;
     languages: string;
+    otherSources: string;
+    sectionPlacement: string;
     summaryFormatting: string;
 }
 
@@ -42,6 +44,12 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         contentState: $gettext(
             "Opening images in another IIIF viewer comes with publishing, in a later release.",
+        ),
+        otherSources: $gettext(
+            "Adding images from a IIIF manifest or from image URLs is coming in a later release.",
+        ),
+        sectionPlacement: $gettext(
+            "Placing new images in a section comes with the Sections tab, in a later release.",
         ),
         languages: $gettext(
             "Editing text in more than one language is coming in a later release.",

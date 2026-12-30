@@ -1,11 +1,20 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import {
+    droppedFiles,
+    isFileDrag,
+} from "@/arches_iiif/ServicePage/ImagesTab/image-uploads.ts";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
+const ADD_REQUESTED_EVENT = "add-requested" as const;
+
+// Files dropped on the add area; none when Browse files was clicked.
+interface AddRequestedEvent {
+    files: File[];
+}
 
 // The Images tab of a service with one image (or none): the image, and a
 // place to add more. There is nothing to search, select or reorder.
@@ -16,8 +25,29 @@ const props = defineProps<{
     thumbnailUrl: string | null;
 }>();
 
+const emit = defineEmits<{
+    (event: typeof ADD_REQUESTED_EVENT, payload: AddRequestedEvent): void;
+}>();
+
 const { $gettext } = useGettext();
-const laterFeatures = useLaterFeatures();
+
+const isDropTarget = ref(false);
+
+function dragOver(event: DragEvent): void {
+    if (isFileDrag(event)) {
+        event.preventDefault();
+        isDropTarget.value = true;
+    }
+}
+
+function drop(event: DragEvent): void {
+    isDropTarget.value = false;
+    const files = droppedFiles(event);
+    if (files.length > 0) {
+        event.preventDefault();
+        emit(ADD_REQUESTED_EVENT, { files });
+    }
+}
 </script>
 
 <template>
@@ -38,7 +68,13 @@ const laterFeatures = useLaterFeatures();
                 <span class="details">{{ props.details }}</span>
             </figcaption>
         </figure>
-        <div class="add-area">
+        <div
+            class="add-area"
+            :class="{ 'drop-target': isDropTarget }"
+            @dragover="dragOver"
+            @dragleave="isDropTarget = false"
+            @drop="drop"
+        >
             <strong>
                 {{
                     props.name === null
@@ -53,14 +89,12 @@ const laterFeatures = useLaterFeatures();
                     )
                 }}
             </span>
-            <LaterFeature :message="laterFeatures.upload">
-                <Button
-                    size="small"
-                    variant="outlined"
-                    :label="$gettext('Browse files')"
-                    :disabled="true"
-                />
-            </LaterFeature>
+            <Button
+                size="small"
+                variant="outlined"
+                :label="$gettext('Browse files')"
+                @click="emit(ADD_REQUESTED_EVENT, { files: [] })"
+            />
         </div>
     </div>
 </template>
@@ -122,6 +156,11 @@ const laterFeatures = useLaterFeatures();
     border: 0.2rem dashed var(--p-form-field-border-color);
     border-radius: 0.4rem;
     text-align: center;
+}
+
+.single-image .add-area.drop-target {
+    border-color: var(--p-primary-color);
+    background: var(--p-highlight-background);
 }
 
 .single-image .add-area .p-button {

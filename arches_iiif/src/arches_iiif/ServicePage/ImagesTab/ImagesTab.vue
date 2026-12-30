@@ -7,6 +7,7 @@ import Skeleton from "openvue/skeleton";
 import { useConfirm } from "openvue/useconfirm";
 import { useToast } from "openvue/usetoast";
 
+import AddImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/AddImagesDialog.vue";
 import BulkEditPanel from "@/arches_iiif/ServicePage/ImagesTab/components/BulkEditPanel.vue";
 import FieldCoverage from "@/arches_iiif/ServicePage/ImagesTab/components/FieldCoverage.vue";
 import ImageEditPanel from "@/arches_iiif/ServicePage/ImagesTab/components/ImageEditPanel.vue";
@@ -40,6 +41,7 @@ import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type {
+    AddedEvent,
     CoverageRow,
     MissingChip,
     OtherField,
@@ -59,7 +61,7 @@ const props = defineProps<{
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 const confirm = useConfirm();
 const toast = useToast();
-const { reload: reloadService } = useService();
+const { service, reload: reloadService } = useService();
 const {
     images,
     imageFields,
@@ -82,15 +84,53 @@ const page = ref(0);
 const isMoving = ref(false);
 const moveDialogVisible = ref(false);
 const isPanelHidden = ref(false);
+const addDialogVisible = ref(false);
+const filesToAdd = ref<File[]>([]);
+// The images the dialog just added, shown on their own until cleared.
+const justAddedIds = ref<Set<string> | null>(null);
+const lastAdded = ref<AddedEvent | null>(null);
 
 const band = computed(() => sizeBand(images.value.length));
 const layout = computed(() => BAND_LAYOUTS[band.value]);
+
+// With one image there is no filter to clear, so the message stops short.
+const addedMessage = computed((): string => {
+    const added = lastAdded.value;
+    if (!added) {
+        return "";
+    }
+    const count = added.imageIds.length;
+    if (band.value === "one") {
+        return interpolate(
+            $ngettext(
+                "%{count} image added. Fill in its metadata in the panel.",
+                "%{count} images added. Fill in their metadata in the panel.",
+                count,
+            ),
+            { count },
+        );
+    }
+    const where =
+        added.afterPosition === null
+            ? $ngettext(
+                  "%{count} image added at the end. Fill in its metadata here, then clear the filter to see all images.",
+                  "%{count} images added at the end. Fill in their metadata here, then clear the filter to see all images.",
+                  count,
+              )
+            : $ngettext(
+                  "%{count} image added after image #%{position}. Fill in its metadata here, then clear the filter to see all images.",
+                  "%{count} images added after image #%{position}. Fill in their metadata here, then clear the filter to see all images.",
+                  count,
+              );
+    return interpolate(where, { count, position: added.afterPosition });
+});
 
 const isFiltered = computed(
     (): boolean =>
         search.value.trim() !== "" ||
         missingKey.value !== null ||
-        sectionId.value !== null,
+        sectionId.value !== null ||
+        justAddedIds.value !== null,
 );
 
 const shownImages = computed(() =>
@@ -100,6 +140,7 @@ const shownImages = computed(() =>
             search: search.value,
             missingKey: missingKey.value,
             sectionId: sectionId.value,
+            onlyIds: justAddedIds.value,
         },
         fields.value,
         sections.value,
@@ -180,8 +221,23 @@ const sectionOptions = computed((): SectionOption[] =>
     })),
 );
 
+const serviceTitle = computed(
+    (): string =>
+        textIn(service.value?.label ?? {}, current) ||
+        $gettext("Untitled service"),
+);
+
+// New images go after the last selected image when there is a selection.
+const selectedPosition = computed((): number | null => {
+    const positions = selectedImages.value.map((image) => image.position);
+    return positions.length > 0 ? Math.max(...positions) : null;
+});
+
 const filterLabel = computed((): string => {
     const parts: string[] = [];
+    if (justAddedIds.value !== null) {
+        parts.push($gettext("Just added"));
+    }
     const field = fields.value.find(
         (candidate) => candidate.key === missingKey.value,
     );
@@ -220,6 +276,16 @@ const hint = computed((): string => {
 
 const firstImage = computed(() => images.value[0] ?? null);
 
+const firstThumbnailUrl = computed((): string | null =>
+    firstImage.value
+        ? thumbnailUrl(
+              firstImage.value.image_service_url,
+              layout.value.thumbnailSize,
+              Math.max(firstImage.value.width, firstImage.value.height),
+          )
+        : null,
+);
+
 const firstImageDetails = computed((): string =>
     firstImage.value
         ? interpolate($gettext("%{file} · %{width} × %{height}"), {
@@ -230,7 +296,7 @@ const firstImageDetails = computed((): string =>
         : "",
 );
 
-watch([search, missingKey, sectionId], () => {
+watch([search, missingKey, sectionId, justAddedIds], () => {
     page.value = 0;
     selectedIds.value = new Set();
 });
@@ -276,6 +342,23 @@ function selectOnly(imageId: string): void {
 function clearFilter(): void {
     missingKey.value = null;
     sectionId.value = null;
+    justAddedIds.value = null;
+    lastAdded.value = null;
+}
+
+function requestAdd(files: File[]): void {
+    filesToAdd.value = files;
+    addDialogVisible.value = true;
+}
+
+function showAdded(added: AddedEvent): void {
+    reload();
+    reloadService();
+    search.value = "";
+    missingKey.value = null;
+    sectionId.value = null;
+    justAddedIds.value = new Set(added.imageIds);
+    lastAdded.value = added;
 }
 
 function orderedIds(): string[] {
@@ -391,6 +474,20 @@ async function remove(imageIds: string[]): Promise<void> {
                 height="20rem"
             />
             <template v-else>
+                <div
+                    v-if="addedMessage"
+                    class="added-banner"
+                    role="status"
+                >
+                    <strong>{{ addedMessage }}</strong>
+                    <button
+                        class="dismiss"
+                        type="button"
+                        @click="lastAdded = null"
+                    >
+                        {{ $gettext("Dismiss") }}
+                    </button>
+                </div>
                 <ImagesToolbar
                     v-if="layout.hasToolbar"
                     v-model:search="search"
@@ -410,14 +507,8 @@ async function remove(imageIds: string[]): Promise<void> {
                             : null
                     "
                     :details="firstImageDetails"
-                    :thumbnail-url="
-                        firstImage
-                            ? thumbnailUrl(
-                                  firstImage.image_service_url,
-                                  layout.thumbnailSize,
-                              )
-                            : null
-                    "
+                    :thumbnail-url="firstThumbnailUrl"
+                    @add-requested="requestAdd($event.files)"
                 />
                 <template v-else>
                     <ResultsBar
@@ -426,6 +517,7 @@ async function remove(imageIds: string[]): Promise<void> {
                         :selected-count="selectedIds.size"
                         :filter-label="filterLabel"
                         :hint="hint"
+                        @add-requested="requestAdd([])"
                         @filter-cleared="clearFilter"
                         @move-requested="moveDialogVisible = true"
                         @remove-requested="requestRemove"
@@ -451,6 +543,7 @@ async function remove(imageIds: string[]): Promise<void> {
                         @image-dropped="
                             dropImage($event.draggedId, $event.targetId)
                         "
+                        @add-requested="requestAdd($event.files)"
                     />
                     <ImagePager
                         v-if="pageCount > 1"
@@ -468,6 +561,17 @@ async function remove(imageIds: string[]): Promise<void> {
                     />
                 </template>
             </template>
+            <AddImagesDialog
+                v-model:visible="addDialogVisible"
+                :service-id="props.serviceId"
+                :service-title="serviceTitle"
+                :service-rights="service?.rights ?? ''"
+                :image-count="images.length"
+                :selected-position="selectedPosition"
+                :has-sections="sections.length > 0"
+                :initial-files="filesToAdd"
+                @added="showAdded"
+            />
         </section>
         <button
             v-if="!error && images.length > 0 && isPanelHidden"
@@ -613,6 +717,32 @@ async function remove(imageIds: string[]): Promise<void> {
     font-size: 1.2rem;
     font-weight: 600;
     writing-mode: vertical-rl;
+}
+
+.images-tab .added-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.4rem;
+    border-radius: 0.4rem;
+    background: var(--iiif-live-background);
+    color: var(--iiif-live-color);
+}
+
+.images-tab .added-banner strong {
+    flex: 1 1 auto;
+    font-weight: 600;
+}
+
+.images-tab .added-banner .dismiss {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
 }
 
 .images-tab .no-match {

@@ -77,6 +77,7 @@
 .p-confirmdialog,
 .p-dialog,
 .p-dialog .p-inputtext,
+.p-dialog .p-select-label,
 .p-toast,
 .p-tooltip-text {
     font-size: 1.3rem;
@@ -88,7 +89,7 @@
 }
 
 /* Overlays are attached to the body, outside .iiif-app. */
-:is(.p-popover, .p-dialog) :is(.p-inputtext, .p-button) {
+:is(.p-popover, .p-dialog) :is(.p-inputtext, .p-select, .p-button) {
     min-block-size: 3.4rem;
 }
 
