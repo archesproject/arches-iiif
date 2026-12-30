@@ -377,6 +377,162 @@ describe("DetailsTab", () => {
         });
     });
 
+    describe("summary formatting", () => {
+        function summaryField(wrapper: VueWrapper): HTMLTextAreaElement {
+            return wrapper.find<HTMLTextAreaElement>("#service-details-summary")
+                .element;
+        }
+
+        async function select(
+            wrapper: VueWrapper,
+            start: number,
+            end: number,
+        ): Promise<void> {
+            summaryField(wrapper).setSelectionRange(start, end);
+        }
+
+        async function tool(wrapper: VueWrapper, name: string): Promise<void> {
+            await wrapper
+                .find(
+                    `.service-card .summary-tools button[aria-label="${name}"]`,
+                )
+                .trigger("click");
+            await flushPromises();
+        }
+
+        function linkDialog(): Element {
+            return [...document.querySelectorAll(".p-dialog")].pop()!;
+        }
+
+        function linkButton(label: string): HTMLButtonElement {
+            return [...linkDialog().querySelectorAll("button")].find(
+                (button) => button.textContent?.trim() === label,
+            ) as HTMLButtonElement;
+        }
+
+        async function typeInto(id: string, text: string): Promise<void> {
+            const input = document.getElementById(id) as HTMLInputElement;
+            input.value = text;
+            input.dispatchEvent(new Event("input"));
+            await flushPromises();
+        }
+
+        it("makes the selected text bold or italic, and saves it as HTML", async () => {
+            const { wrapper } = await mountTab(
+                makeService({ summary: { en: ["Accounts and bills"] } }),
+            );
+
+            await select(wrapper, 0, 8);
+            await tool(wrapper, "Bold");
+            expect(summaryField(wrapper).value).toBe(
+                "<b>Accounts</b> and bills",
+            );
+            expect([
+                summaryField(wrapper).selectionStart,
+                summaryField(wrapper).selectionEnd,
+            ]).toEqual([3, 11]);
+
+            await select(wrapper, 20, 25);
+            await tool(wrapper, "Italic");
+            expect(summaryField(wrapper).value).toBe(
+                "<b>Accounts</b> and <i>bills</i>",
+            );
+
+            vi.mocked(updateService).mockResolvedValue(makeService());
+            await saveButton(wrapper).trigger("click");
+            await flushPromises();
+
+            expect(updateService).toHaveBeenCalledWith("service-1", {
+                summary: { en: ["<b>Accounts</b> and <i>bills</i>"] },
+            });
+        });
+
+        it("takes bold away from text that already has it", async () => {
+            const { wrapper } = await mountTab(
+                makeService({ summary: { en: ["<p><b>Accounts</b></p>"] } }),
+            );
+            expect(summaryField(wrapper).value).toBe("<b>Accounts</b>");
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+
+            await select(wrapper, 3, 11);
+            await tool(wrapper, "Bold");
+
+            expect(summaryField(wrapper).value).toBe("Accounts");
+        });
+
+        it("adds a link to the selected text", async () => {
+            const { wrapper } = await mountTab(
+                makeService({ summary: { en: ["See the museum."] } }),
+            );
+            await select(wrapper, 4, 14);
+            await tool(wrapper, "Link");
+
+            expect(
+                (
+                    document.getElementById(
+                        "summary-link-text",
+                    ) as HTMLInputElement
+                ).value,
+            ).toBe("the museum");
+            expect(linkButton("Add link").disabled).toBe(true);
+
+            await typeInto("summary-link-address", "museum.example");
+            expect(linkDialog().textContent).toContain(
+                "Use an address starting with http://, https:// or mailto:.",
+            );
+            expect(linkButton("Add link").disabled).toBe(true);
+
+            await typeInto("summary-link-address", "https://museum.example");
+            await typeInto("summary-link-text", "our museum");
+            linkButton("Add link").click();
+            await flushPromises();
+
+            expect(summaryField(wrapper).value).toBe(
+                'See <a href="https://museum.example">our museum</a>.',
+            );
+        });
+
+        it("adds a link with Enter only once it has an address", async () => {
+            const { wrapper } = await mountTab(makeService({ summary: {} }));
+            await tool(wrapper, "Link");
+            const form = document.querySelector(".link-form")!;
+
+            form.dispatchEvent(new Event("submit"));
+            await flushPromises();
+            expect(document.querySelector(".link-form")).not.toBeNull();
+
+            await typeInto(
+                "summary-link-address",
+                "mailto:archives@museum.example",
+            );
+            form.dispatchEvent(new Event("submit"));
+            await flushPromises();
+
+            expect(summaryField(wrapper).value).toBe(
+                '<a href="mailto:archives@museum.example">mailto:archives@museum.example</a>',
+            );
+        });
+
+        it("adds nothing when the link is cancelled or closed", async () => {
+            const { wrapper } = await mountTab();
+            const summary = summaryField(wrapper).value;
+
+            await tool(wrapper, "Link");
+            await typeInto("summary-link-address", "https://museum.example");
+            linkButton("Cancel").click();
+            await flushPromises();
+
+            await tool(wrapper, "Link");
+            linkDialog()
+                .querySelector<HTMLButtonElement>(".p-dialog-close-button")!
+                .click();
+            await flushPromises();
+
+            expect(summaryField(wrapper).value).toBe(summary);
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+        });
+    });
+
     describe("provider", () => {
         const SITE_PROVIDER = [
             {
@@ -1378,6 +1534,11 @@ describe("DetailsTab for a partner's service", () => {
         );
         expect(wrapper.find(".provider-note").exists()).toBe(false);
         expect(wrapper.find(".provider-box button").exists()).toBe(false);
+        expect(
+            wrapper
+                .findAll(".service-card .summary-tools button")
+                .map((button) => button.attributes("disabled")),
+        ).toEqual(["", "", ""]);
         expect(wrapper.find(".cover-note").text()).toBe(
             "Image 1 · from the partner’s manifest",
         );

@@ -11,6 +11,7 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 - Multilingual text is a IIIF language map: `{"en": ["Ledger"], "none": ["MS 42"]}` (see [decision 0007](decisions/0007-language-maps.md)).
 - Lists are paged with `limit` and `offset` and return `{count, next, previous, results}`.
 - `400` responses map field names to messages: `{"label": ["Expected a language map (an object)."]}`.
+- A `summary` may hold bold, italic and links as HTML. Saving one cleans it: see [Manifests](manifests.md#summaries-with-formatting).
 - `409` responses mean the change conflicts with the service's current state and carry a reason to show the user: `{"detail": "This image starts or ends a section. ..."}`.
 - A linked partner service is read only: any change to it, its images, sections, fields or publishing is `409`. It can be deleted ([Partner services](partner-services.md)).
 

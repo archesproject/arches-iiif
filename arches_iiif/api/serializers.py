@@ -6,6 +6,7 @@ from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from arches_iiif import providers, publishing
+from arches_iiif.summary_html import clean_summary
 from arches_iiif.models import (
     FieldDefinition,
     FieldValue,
@@ -50,6 +51,13 @@ class ModelCleanMixin:
                 error.message_dict if hasattr(error, "error_dict") else error.messages
             )
         return attrs
+
+
+class CleanSummaryMixin:
+    """Keep only the HTML IIIF summaries may have (see summary_html)."""
+
+    def validate_summary(self, value):
+        return clean_summary(value)
 
 
 class ImageServerSerializer(ModelCleanMixin, serializers.ModelSerializer):
@@ -135,7 +143,9 @@ class ServerCheckSerializer(serializers.Serializer):
     )
 
 
-class ServiceSerializer(ModelCleanMixin, serializers.ModelSerializer):
+class ServiceSerializer(
+    CleanSummaryMixin, ModelCleanMixin, serializers.ModelSerializer
+):
     image_count = serializers.IntegerField(read_only=True)
     section_count = serializers.IntegerField(read_only=True)
     cover_image_service_url = serializers.CharField(read_only=True, allow_null=True)
@@ -264,7 +274,9 @@ class PublishedVersionDetailSerializer(PublishedVersionSerializer):
         read_only_fields = fields
 
 
-class ServiceImageSerializer(ModelCleanMixin, serializers.ModelSerializer):
+class ServiceImageSerializer(
+    CleanSummaryMixin, ModelCleanMixin, serializers.ModelSerializer
+):
     position = serializers.IntegerField(
         required=False,
         min_value=1,
@@ -328,7 +340,9 @@ class ReorderSerializer(serializers.Serializer):
     image_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=True)
 
 
-class SectionSerializer(ModelCleanMixin, serializers.ModelSerializer):
+class SectionSerializer(
+    CleanSummaryMixin, ModelCleanMixin, serializers.ModelSerializer
+):
     first_position = serializers.IntegerField(read_only=True)
     last_position = serializers.IntegerField(read_only=True)
 
@@ -363,7 +377,7 @@ class SectionFieldValueEntrySerializer(serializers.Serializer):
     value = serializers.JSONField()
 
 
-class SectionTreeEntrySerializer(serializers.Serializer):
+class SectionTreeEntrySerializer(CleanSummaryMixin, serializers.Serializer):
     """One section of a replacement tree (see sections.replace_sections).
 
     Only the shape is checked here; the model checks the values when the

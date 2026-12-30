@@ -42,6 +42,16 @@ Both versions use the same canvas and range IDs. The image service ID (`ServiceI
 
 Presentation 2.1 has plain strings instead of language maps. Each map gives one string, in this order of preference: the requested language (the site's `LANGUAGE_CODE` by default), then `none`, then the first language present. Several strings are joined with `; `. The Publish tab will list what the 2.1 copy loses: other languages, `provider`, behaviors with no 2.1 hint, and imported extra properties.
 
+### Summaries with formatting
+
+IIIF lets a summary be HTML when it starts with `<` and ends with `>`; anything else is plain text. arches-iiif keeps a small part of what IIIF allows: `b`, `i`, `a` (with an `http`, `https` or `mailto` address), `br` and `p`. Saving a summary of a service, image or section cleans each string (`summary_html.py`):
+
+- Other tags go but keep their text. `strong` and `em` become `b` and `i`.
+- `script`, `style` and similar elements go with their content. Attributes go, apart from a link's address. A link to any other kind of address loses its tag.
+- HTML that doesn't start and end with a tag is wrapped in `<p>`, so viewers read it as HTML. If no tags are left, the summary is plain text again.
+
+Plain text is saved as it is. Both manifest versions carry the same HTML: Presentation 2.1 allows it in `description` too. The editors take the `<p>` wrapper off for editing and put it back when saving (`utils/summary-html.ts`). The Library shows a summary's words without the tags.
+
 ### Provider
 
 `provider` says who provides the images: a list of IIIF Agents, each with a `label` and usually a `homepage`. The Details tab sets the first agent's name and homepage and keeps anything else on it, such as an imported logo. A service without its own provider gets the site's, from the `ARCHES_IIIF_PROVIDER` setting:

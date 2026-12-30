@@ -790,6 +790,34 @@ describe("ImagesTab", () => {
             expect(wrapper.findAll(".missing-badge")).toHaveLength(2);
         });
 
+        it("formats the image summary with the B / I / a tools", async () => {
+            updateMock.mockImplementation(async (_service, _image, changes) =>
+                makeImage(1, changes),
+            );
+            const { wrapper } = await mountTab([
+                makeImage(1, { summary: { en: ["A page"] } }),
+            ]);
+            const summary = input(wrapper, "image-edit-summary")
+                .element as HTMLInputElement;
+
+            summary.setSelectionRange(2, 6);
+            await wrapper
+                .find(
+                    '.image-edit-panel .summary-tools button[aria-label="Bold"]',
+                )
+                .trigger("click");
+            await flushPromises();
+            expect(summary.value).toBe("A <b>page</b>");
+
+            await panelButton(wrapper, "Save").trigger("click");
+            await flushPromises();
+
+            expect(updateMock).toHaveBeenCalledWith("service-1", "image-1", {
+                summary: { en: ["<p>A <b>page</b></p>"] },
+            });
+            expect(summary.value).toBe("A <b>page</b>");
+        });
+
         it("names an Other field without a label, and clears a typed value", async () => {
             fetchFieldsMock.mockResolvedValue([{ ...SPECIMEN, label: {} }]);
             const { wrapper } = await mountTab([makeImage(1)]);

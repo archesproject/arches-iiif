@@ -20,6 +20,7 @@ import { useServicesChanged } from "@/arches_iiif/composables/use-services-chang
 import { useServiceList } from "@/arches_iiif/LibraryPage/composables/use-service-list.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
+import { plainSummary } from "@/arches_iiif/utils/summary-html.ts";
 
 import type {
     LibraryLayout,
@@ -61,7 +62,7 @@ const rows = computed((): ServiceRow[] =>
         title:
             textIn(service.label, current) ||
             $gettext("Untitled image service"),
-        summary: textIn(service.summary, current),
+        summary: plainSummary(textIn(service.summary, current)),
         imageCount: service.image_count,
         coverUrl: service.cover_image_service_url
             ? thumbnailUrl(service.cover_image_service_url, COVER_SIZE)

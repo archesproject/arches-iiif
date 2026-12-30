@@ -124,6 +124,19 @@ describe("bulk values", () => {
 });
 
 describe("imageChanges", () => {
+    it("edits a formatted summary without its <p>, and saves it with one", () => {
+        const image = makeImage(1, {
+            summary: { en: ["<p>A <b>page</b></p>"] },
+        });
+        const draft = draftFromImage(image, undefined, [], "en");
+
+        expect(draft.summary).toBe("A <b>page</b>");
+        expect(imageChanges(image, draft, "en")).toEqual({});
+        expect(
+            imageChanges(image, { ...draft, summary: "A <i>page</i>" }, "en"),
+        ).toEqual({ summary: { en: ["<p>A <i>page</i></p>"] } });
+    });
+
     it("is empty when nothing changed, ignoring spaces", () => {
         expect(
             imageChanges(makeImage(1), draftOf({ label: " Page 1 " }), "en"),
