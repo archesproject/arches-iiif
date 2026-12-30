@@ -10,6 +10,8 @@ const props = defineProps<{
     railLabel: string;
     // Says what hiding the panel is for.
     hideTitle: string;
+    // Puts a dot on the rail: the image in the panel is missing metadata.
+    railMarked: boolean;
 }>();
 
 const isHidden = defineModel<boolean>("hidden", { required: true });
@@ -31,6 +33,11 @@ const { $gettext } = useGettext();
             aria-hidden="true"
         />
         <span class="rail-label">{{ props.railLabel }}</span>
+        <span
+            v-if="props.railMarked"
+            class="rail-mark"
+            :title="$gettext('Missing metadata')"
+        />
     </button>
     <aside
         v-else
@@ -98,6 +105,13 @@ const { $gettext } = useGettext();
     color: var(--p-text-muted-color);
     font: inherit;
     cursor: pointer;
+}
+
+.panel-rail .rail-mark {
+    inline-size: 0.8rem;
+    block-size: 0.8rem;
+    border-radius: 50%;
+    background: var(--iiif-missing-dot);
 }
 
 .panel-rail .rail-label {

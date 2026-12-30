@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
-import { defineComponent, h, ref } from "vue";
+import { defineComponent, h, reactive, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ConfirmDialog from "openvue/confirmdialog";
 import Dialog from "openvue/dialog";
@@ -10,6 +10,7 @@ import Toast from "openvue/toast";
 
 import ImagesTab from "@/arches_iiif/ServicePage/ImagesTab/ImagesTab.vue";
 import AddImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/AddImagesDialog.vue";
+import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
     ApiError,
@@ -63,7 +64,11 @@ const hostService = ref<Service | null>(null);
 // confirm dialog and toasts the app provides.
 const Host = defineComponent({
     setup() {
-        provideService({ service: hostService, reload: reloadService });
+        provideService({
+            service: hostService,
+            reload: reloadService,
+            filters: reactive(noFilters()),
+        });
         return () => [
             h(ImagesTab, { serviceId: "service-1" }),
             h(ConfirmDialog),

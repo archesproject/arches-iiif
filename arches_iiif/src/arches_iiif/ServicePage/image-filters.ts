@@ -1,7 +1,7 @@
 import type {
     ImageFilters,
     MetadataField,
-} from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+} from "@/arches_iiif/ServicePage/types.ts";
 import type { Section, ServiceImage } from "@/arches_iiif/types.ts";
 
 // Label and summary in every language, and the file name, in lower case.
@@ -13,6 +13,20 @@ function searchableText(image: ServiceImage): string {
     ]
         .join("\n")
         .toLowerCase();
+}
+
+// The filters a service starts with: none.
+export function noFilters(): ImageFilters {
+    return { search: "", missingKey: null, sectionId: null, onlyIds: null };
+}
+
+export function isFiltering(filters: ImageFilters): boolean {
+    return (
+        filters.search.trim() !== "" ||
+        filters.missingKey !== null ||
+        filters.sectionId !== null ||
+        filters.onlyIds !== null
+    );
 }
 
 export function filterImages(
@@ -46,11 +60,17 @@ export function countMissing(
     return images.filter((image) => field.isMissing(image)).length;
 }
 
+// True when the image has every field it should have.
+export function isComplete(
+    image: ServiceImage,
+    fields: MetadataField[],
+): boolean {
+    return fields.every((field) => !field.isMissing(image));
+}
+
 export function countComplete(
     images: ServiceImage[],
     fields: MetadataField[],
 ): number {
-    return images.filter((image) =>
-        fields.every((field) => !field.isMissing(image)),
-    ).length;
+    return images.filter((image) => isComplete(image, fields)).length;
 }

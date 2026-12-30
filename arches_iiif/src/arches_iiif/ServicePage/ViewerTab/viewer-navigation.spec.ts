@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    stepIndex,
+    anchorIndex,
+    stepPosition,
     stripWindow,
 } from "@/arches_iiif/ServicePage/ViewerTab/viewer-navigation.ts";
 
@@ -21,18 +22,35 @@ describe("stripWindow", () => {
     });
 });
 
-describe("stepIndex", () => {
+describe("anchorIndex", () => {
+    it("finds the current image, or the next one after it", () => {
+        expect(anchorIndex([2, 5, 9], 5)).toBe(1);
+        expect(anchorIndex([2, 5, 9], 6)).toBe(2);
+    });
+
+    it("falls back to the last image past the end", () => {
+        expect(anchorIndex([2, 5, 9], 12)).toBe(2);
+    });
+});
+
+describe("stepPosition", () => {
     it("steps forwards and backwards", () => {
-        expect(stepIndex(5, 2, 1)).toBe(3);
-        expect(stepIndex(5, 2, -1)).toBe(1);
+        expect(stepPosition([1, 2, 3, 4, 5], 3, 1)).toBe(4);
+        expect(stepPosition([1, 2, 3, 4, 5], 3, -1)).toBe(2);
     });
 
     it("wraps around at either end", () => {
-        expect(stepIndex(5, 4, 1)).toBe(0);
-        expect(stepIndex(5, 0, -1)).toBe(4);
+        expect(stepPosition([1, 2, 3], 3, 1)).toBe(1);
+        expect(stepPosition([1, 2, 3], 1, -1)).toBe(3);
     });
 
-    it("stays at the start of an empty list", () => {
-        expect(stepIndex(0, 0, 1)).toBe(0);
+    it("steps from an image the filter leaves out", () => {
+        expect(stepPosition([2, 5, 9], 6, 1)).toBe(9);
+        expect(stepPosition([2, 5, 9], 6, -1)).toBe(5);
+    });
+
+    it("stays put with nowhere to go", () => {
+        expect(stepPosition([], 4, 1)).toBe(4);
+        expect(stepPosition([4], 4, -1)).toBe(4);
     });
 });

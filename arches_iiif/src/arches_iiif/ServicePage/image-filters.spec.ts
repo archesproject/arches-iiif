@@ -4,10 +4,8 @@ import {
     countComplete,
     countMissing,
     filterImages,
-} from "@/arches_iiif/ServicePage/ImagesTab/image-filters.ts";
+} from "@/arches_iiif/ServicePage/image-filters.ts";
 import { makeImage, makeSection } from "@/arches_iiif/test-utils.ts";
-
-import type { MetadataField } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
 
 const DATE: MetadataField = {
     key: "date",

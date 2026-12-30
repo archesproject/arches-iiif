@@ -18,7 +18,7 @@ interface ToolUsedEvent {
 
 // Which way the image arrows went.
 interface SteppedEvent {
-    step: number;
+    step: 1 | -1;
 }
 
 interface ToolButton {

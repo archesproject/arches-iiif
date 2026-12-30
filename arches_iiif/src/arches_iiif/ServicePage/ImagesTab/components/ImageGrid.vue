@@ -11,7 +11,7 @@ import {
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
-import type { MetadataField } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+import type { MetadataField } from "@/arches_iiif/ServicePage/types.ts";
 import type { ServiceImage } from "@/arches_iiif/types.ts";
 
 const SELECTION_TOGGLED_EVENT = "selection-toggled" as const;
