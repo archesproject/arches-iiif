@@ -145,6 +145,7 @@ tests/                               Python tests
 docs/
 ├── api.md                           REST API reference
 ├── manifests.md                     how the manifest generator maps fields and IDs
+├── publishing.md                    versions, public manifest addresses, core's copy
 ├── importer.md                      importing core's manifests
 ├── PLAN.md                          phased delivery plan
 ├── decisions/                       architecture decision records

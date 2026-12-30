@@ -81,6 +81,27 @@ urlpatterns = [
         api.FieldValueView.as_view(),
         name="api_service_field_values",
     ),
+    path(
+        "api/iiif/services/<uuid:service_id>/publish",
+        api.ServicePublishView.as_view(),
+        name="api_service_publish",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/versions",
+        api.PublishedVersionListView.as_view(),
+        name="api_service_versions",
+    ),
+    # Public: the live version's manifests, which viewers load.
+    path(
+        "iiif/services/<uuid:pk>/manifest",
+        api.PublicManifestView.as_view(version=3),
+        name="iiif_manifest",
+    ),
+    path(
+        "iiif/services/<uuid:pk>/manifest/v2",
+        api.PublicManifestView.as_view(version=2),
+        name="iiif_manifest_v2",
+    ),
 ]
 
 handler400 = "arches.app.views.main.custom_400"

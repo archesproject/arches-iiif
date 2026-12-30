@@ -57,6 +57,13 @@ Phase 4 is five PRs:
 - 4d: the Details tab's Service card: title, summary, rights, required statement, how viewers show it (separate images, pages of a book or one strip), reading direction, image server and the image it opens at, with the cover shown (set from the Viewer) and the provider shown (setting it comes later). Edits are a draft that the header's Save saves; leaving with unsaved changes asks first (Leave without saving, Stay, Save and go), and so does the browser. A panel shows the service's part of the manifest as it is edited. The tab also lists the Other fields and links to the Sections tab.
 - 4e: editing Other fields on the Details tab: the service's own label and value rows, and adding, renaming and deleting the fields every image and every section share, with each field's filled count and a link to the images missing a value. The changes join the Save draft; × marks a field "Deleted on Save" (with Undo), and deleting a field that has values asks first.
 
+Phase 5, publishing, is four PRs:
+
+- 5a: publishing in the backend. `POST services/<id>/publish` freezes both manifests as the next numbered version; the live (latest) version is served to anyone at `/iiif/services/<id>/manifest` and `…/manifest/v2`, and its 2.1 manifest is written to core's `iiif_manifests` with its hash, so core's viewer and annotations keep working and a re-import doesn't see a change. Deleting a published service removes core's copy. See [Publishing](publishing.md).
+- 5b: the Publish tab: status (not published, up to date or changes waiting), Publish, the manifest address for each IIIF version with Copy, what the 2.1 copy loses, and the versions list. Access, linked resources, text search, package export, the change feed and opening in a IIIF viewer are shown disabled.
+- 5c: checks and the changes since the live version, in the backend and on the tab. Problems stop publishing; warnings don't. Each image's `info.json` is fetched in parallel with a short timeout, and images that don't answer are a warning.
+- 5d: viewing an older version, and restoring it, which publishes its manifests again as a new version; the tabs' edits are untouched.
+
 Each screen is split into small components per the style guide. Screens match the boards' layout, sizes and palette; each PR that builds one shows screenshots beside the boards it follows. The design boards are a visual specification, not code to port; [docs/design](design/README.md) maps boards to components.
 
 ## Later (not yet planned in detail)

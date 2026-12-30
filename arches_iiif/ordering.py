@@ -123,4 +123,9 @@ def delete_service(service):
                 "the service can't be deleted."
             )
         )
+    # Publishing wrote core's copy, so it goes with the service. A service
+    # imported from core but never published leaves core's row alone.
+    core_copy = service.core_manifest if service.published_versions.exists() else None
     service.delete()
+    if core_copy is not None:
+        core_copy.delete()

@@ -53,8 +53,24 @@ export interface Service extends DescriptiveFields {
     // Top-level sections only.
     section_count: number;
     cover_image_service_url: string | null;
+    // The live version, the latest published; null until the first publish.
+    published_version: number | null;
+    published_at: string | null;
+    // Where viewers load the live version. They work once it is published.
+    manifest_url: string;
+    manifest_v2_url: string;
     created_at: string;
     updated_at: string;
+}
+
+// A numbered, frozen copy of a service's manifests. The newest is live.
+export interface PublishedVersion {
+    id: string;
+    number: number;
+    note: string;
+    // The publisher's name, or null if they are no longer a user.
+    published_by: string | null;
+    published_at: string;
 }
 
 export interface ServiceBrief {
@@ -77,6 +93,10 @@ export type ServiceChanges = Partial<
         | "id"
         | "image_count"
         | "cover_image_service_url"
+        | "published_version"
+        | "published_at"
+        | "manifest_url"
+        | "manifest_v2_url"
         | "created_at"
         | "updated_at"
     >

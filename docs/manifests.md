@@ -5,7 +5,7 @@
 - `build_v3(service, base_url)` returns a [Presentation 3](https://iiif.io/api/presentation/3.0/) manifest. This is the version we edit in.
 - `build_v2(service, base_url, language=None)` returns a [Presentation 2.1](https://iiif.io/api/presentation/2.1/) copy, for older viewers and for core's `iiif_manifests` table ([ADR 0003](decisions/0003-presentation-3-first.md), [ADR 0004](decisions/0004-coexist-with-core.md)).
 
-Both return plain dicts and write nothing. Publish (Phase 5) decides where they go and which `base_url` is the service's public root. A manifest takes three queries, however many images it has.
+Both return plain dicts and write nothing. [Publishing](publishing.md) stores them as a version, with `base_url` set to the service's public root, `/iiif/services/<id>`. A manifest takes three queries, however many images it has.
 
 ## IDs
 
