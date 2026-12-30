@@ -101,6 +101,16 @@ urlpatterns = [
         api.PublishedVersionListView.as_view(),
         name="api_service_versions",
     ),
+    path(
+        "api/iiif/services/<uuid:service_id>/versions/<int:number>",
+        api.PublishedVersionDetailView.as_view(),
+        name="api_service_version",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/versions/<int:number>/restore",
+        api.RestoreVersionView.as_view(),
+        name="api_service_version_restore",
+    ),
     # Public: the live version's manifests, which viewers load.
     path(
         "iiif/services/<uuid:pk>/manifest",

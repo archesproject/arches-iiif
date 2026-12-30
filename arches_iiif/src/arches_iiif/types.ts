@@ -68,9 +68,19 @@ export interface PublishedVersion {
     id: string;
     number: number;
     note: string;
+    // The version it published again, if it was a restore.
+    restored_from: number | null;
     // The publisher's name, or null if they are no longer a user.
     published_by: string | null;
     published_at: string;
+}
+
+// One version with its manifests, and what restoring it would change for
+// viewers: null for the live version.
+export interface PublishedVersionDetail extends PublishedVersion {
+    manifest_v3: Record<string, unknown>;
+    manifest_v2: Record<string, unknown>;
+    changes_from_live: PublishChange[] | null;
 }
 
 export type CheckLevel = "problem" | "warning" | "passed";

@@ -12,6 +12,8 @@ import LinkedResourcesCard from "@/arches_iiif/ServicePage/PublishTab/components
 import ManifestAddressCard from "@/arches_iiif/ServicePage/PublishTab/components/ManifestAddressCard.vue";
 import PackageExportCard from "@/arches_iiif/ServicePage/PublishTab/components/PackageExportCard.vue";
 import PublishStatusCard from "@/arches_iiif/ServicePage/PublishTab/components/PublishStatusCard.vue";
+import RestoreVersionDialog from "@/arches_iiif/ServicePage/PublishTab/components/RestoreVersionDialog.vue";
+import VersionDialog from "@/arches_iiif/ServicePage/PublishTab/components/VersionDialog.vue";
 import VersionsPanel from "@/arches_iiif/ServicePage/PublishTab/components/VersionsPanel.vue";
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
 
@@ -20,6 +22,7 @@ import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { usePublishing } from "@/arches_iiif/ServicePage/PublishTab/composables/use-publishing.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 
+import type { VersionEvent } from "@/arches_iiif/ServicePage/PublishTab/components/VersionsPanel.vue";
 import type { CheckFix } from "@/arches_iiif/ServicePage/PublishTab/composables/use-publish-wording.ts";
 import type { Service } from "@/arches_iiif/types.ts";
 
@@ -48,10 +51,15 @@ const {
     isPublishing,
     recheck,
     publish,
+    restore,
 } = usePublishing(toRef(props, "serviceId"));
 
 const isPanelHidden = ref(false);
 const publishedMessage = ref("");
+const viewedNumber = ref<number | null>(null);
+const isViewOpen = ref(false);
+const restoreNumber = ref<number | null>(null);
+const isRestoreOpen = ref(false);
 
 // The service page shows a tab only once its service has loaded.
 const service = computed((): Service => loadedService.value as Service);
@@ -87,6 +95,31 @@ async function publishNow(): Promise<void> {
             { number: version.number },
         );
         // The header shows the new version.
+        reload();
+    }
+}
+
+function openVersion(event: VersionEvent): void {
+    viewedNumber.value = event.number;
+    isViewOpen.value = true;
+}
+
+function askRestore(event: VersionEvent): void {
+    restoreNumber.value = event.number;
+    isRestoreOpen.value = true;
+}
+
+async function restoreNow(): Promise<void> {
+    const number = restoreNumber.value as number;
+    publishedMessage.value = "";
+    const version = await restore(number);
+    if (version) {
+        publishedMessage.value = interpolate(
+            $gettext(
+                "Restored version %{old} as version %{number}. Viewers and linked resources now see it.",
+            ),
+            { old: number, number: version.number },
+        );
         reload();
     }
 }
@@ -165,9 +198,27 @@ function openFix(fix: CheckFix): void {
                 <VersionsPanel
                     :versions="versions"
                     :is-loading="isLoading"
+                    :is-publishing="isPublishing"
+                    @view-requested="openVersion"
+                    @restore-requested="askRestore"
                 />
             </div>
         </SidePanel>
+        <VersionDialog
+            v-if="viewedNumber !== null"
+            v-model:visible="isViewOpen"
+            :service-id="props.serviceId"
+            :number="viewedNumber"
+            :is-publishing="isPublishing"
+            @restore-requested="askRestore"
+        />
+        <RestoreVersionDialog
+            v-if="restoreNumber !== null && liveVersion !== null"
+            v-model:visible="isRestoreOpen"
+            :number="restoreNumber"
+            :next-number="liveVersion + 1"
+            @confirmed="restoreNow"
+        />
     </div>
 </template>
 

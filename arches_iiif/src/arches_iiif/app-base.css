@@ -99,6 +99,7 @@
 .p-dialog,
 .p-dialog .p-inputtext,
 .p-dialog .p-select-label,
+.p-dialog .p-togglebutton,
 .p-toast,
 .p-tooltip-text {
     font-size: 1.3rem;

@@ -5,6 +5,7 @@ import {
     fetchChecks,
     fetchVersions,
     publishService,
+    restoreVersion,
 } from "@/arches_iiif/api.ts";
 
 import type { Ref } from "vue";
@@ -33,6 +34,9 @@ export interface Publishing {
     // Publishes the service as its next version. Resolves to the new
     // version, or null if publishing failed (see error).
     publish: () => Promise<PublishedVersion | null>;
+    // Publishes version `number`'s manifests again, as the next version.
+    // Resolves like publish.
+    restore: (number: number) => Promise<PublishedVersion | null>;
 }
 
 interface Loader<Result> {
@@ -132,11 +136,14 @@ export function usePublishing(serviceId: Ref<string>): Publishing {
         checkRuns.value += 1;
     }
 
-    async function publish(): Promise<PublishedVersion | null> {
+    // Publishes, and adds the new version to the list.
+    async function publishWith(
+        send: (id: string) => Promise<PublishedVersion>,
+    ): Promise<PublishedVersion | null> {
         isPublishing.value = true;
         error.value = null;
         try {
-            const version = await publishService(serviceId.value);
+            const version = await send(serviceId.value);
             versions.value = [version, ...versions.value];
             void loadChanges(serviceId.value);
             return version;
@@ -146,6 +153,14 @@ export function usePublishing(serviceId: Ref<string>): Publishing {
         } finally {
             isPublishing.value = false;
         }
+    }
+
+    function publish(): Promise<PublishedVersion | null> {
+        return publishWith((id) => publishService(id));
+    }
+
+    function restore(number: number): Promise<PublishedVersion | null> {
+        return publishWith((id) => restoreVersion(id, number));
     }
 
     return {
@@ -160,5 +175,6 @@ export function usePublishing(serviceId: Ref<string>): Publishing {
         isPublishing,
         recheck,
         publish,
+        restore,
     };
 }

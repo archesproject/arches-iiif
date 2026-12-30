@@ -412,6 +412,9 @@ class PublishedVersion(models.Model):
     manifest_v3 = models.JSONField()
     manifest_v2 = models.JSONField()
     note = models.TextField(blank=True)
+    # The version whose manifests this one publishes again, if it was a
+    # restore.
+    restored_from = models.PositiveIntegerField(null=True, blank=True)
     published_by = models.ForeignKey(
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )

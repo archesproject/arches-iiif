@@ -12,11 +12,13 @@ import {
     fetchFieldValues,
     fetchFields,
     fetchSections,
+    fetchVersion,
     fetchVersions,
     indentSection,
     outdentSection,
     publishService,
     renameField,
+    restoreVersion,
     replaceSections,
     setFieldValue,
     updateSection,
@@ -222,6 +224,18 @@ describe("arches-iiif API client", () => {
             call: () => fetchVersions("s1"),
             url: "arches_iiif:api_service_versions/s1",
             method: "GET",
+        },
+        {
+            name: "fetchVersion",
+            call: () => fetchVersion("s1", 2),
+            url: "arches_iiif:api_service_version/s1/2",
+            method: "GET",
+        },
+        {
+            name: "restoreVersion",
+            call: () => restoreVersion("s1", 2),
+            url: "arches_iiif:api_service_version_restore/s1/2",
+            method: "POST",
         },
     ])("$name calls $method $url", async ({ call, url, method }) => {
         fetchMock.mockResolvedValue(jsonResponse(200, {}));

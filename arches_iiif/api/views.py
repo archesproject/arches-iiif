@@ -22,6 +22,7 @@ from arches_iiif.api.serializers import (
     FieldValueSerializer,
     ImageServerSerializer,
     ImageUploadSerializer,
+    PublishedVersionDetailSerializer,
     PublishedVersionSerializer,
     PublishSerializer,
     ReorderSerializer,
@@ -489,6 +490,52 @@ class PublishedVersionListView(ServiceChildMixin, generics.ListAPIView):
             PublishedVersion.objects.filter(service=self.get_service())
             .select_related("published_by")
             .order_by("-number")
+        )
+
+
+class PublishedVersionDetailView(ServiceChildMixin, APIView):
+    """One version, with its manifests, and what restoring it would change.
+
+    changes_from_live is null for the live version itself.
+    """
+
+    def get(self, request, service_id, number):
+        service = self.get_service()
+        version = get_object_or_404(
+            PublishedVersion.objects.select_related("published_by"),
+            service=service,
+            number=number,
+        )
+        live = publishing.live_version(service.pk)
+        data = PublishedVersionDetailSerializer(version).data
+        data["changes_from_live"] = (
+            None
+            if version.pk == live.pk
+            else checks.compare(live.manifest_v3, version.manifest_v3)
+        )
+        return Response(data)
+
+
+class RestoreVersionView(ServiceChildMixin, APIView):
+    """Publish an older version's manifests again, as the next version."""
+
+    def post(self, request, service_id, number):
+        serializer = PublishSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        service = self.get_service()
+        try:
+            version = publishing.restore(
+                service,
+                number,
+                request.user,
+                note=serializer.validated_data["note"],
+            )
+        except PublishedVersion.DoesNotExist:
+            raise Http404
+        except publishing.NotPublishable as error:
+            raise Conflict(str(error))
+        return Response(
+            PublishedVersionSerializer(version).data, status=status.HTTP_201_CREATED
         )
 
 

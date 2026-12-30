@@ -199,8 +199,11 @@ def added_removed_changed(before, after, prefix):
 
 def changes(service, base_url, live):
     """What publishing now would change, since the live version."""
-    current = build_v3(service, base_url)
-    previous = live.manifest_v3
+    return compare(live.manifest_v3, build_v3(service, base_url))
+
+
+def compare(previous, current):
+    """What changes from one Presentation 3 manifest to another."""
     found = []
 
     keys = (current.keys() | previous.keys()) - NOT_SERVICE_PROPERTIES

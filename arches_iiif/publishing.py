@@ -93,6 +93,34 @@ def publish(service, user, base_url, note=""):
     return version
 
 
+@transaction.atomic
+def restore(service, number, user, note=""):
+    """Publish version `number`'s manifests again, as the next version.
+
+    The service's tables aren't touched: edits made since stay, and show as
+    changes waiting to be published.
+    """
+    service = ordering.lock_service(service.pk)
+    versions = service.published_versions
+    old = versions.get(number=number)
+    last = versions.aggregate(number=Max("number"))["number"]
+    if old.number == last:
+        raise NotPublishable(
+            str(_("Version %(number)s is already live.") % {"number": number})
+        )
+    version = PublishedVersion.objects.create(
+        service=service,
+        number=last + 1,
+        manifest_v3=old.manifest_v3,
+        manifest_v2=old.manifest_v2,
+        note=note,
+        restored_from=old.number,
+        published_by=user if user.is_authenticated else None,
+    )
+    write_core_copy(service, old.manifest_v2)
+    return version
+
+
 def live_version(service_id):
     return (
         PublishedVersion.objects.filter(service_id=service_id)

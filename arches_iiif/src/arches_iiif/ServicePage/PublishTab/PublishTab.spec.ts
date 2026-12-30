@@ -12,9 +12,13 @@ import {
     fetchServiceImages,
     fetchServiceNeighbours,
     fetchServices,
+    fetchVersion,
     fetchVersions,
     publishService,
+    restoreVersion,
 } from "@/arches_iiif/api.ts";
+import RestoreVersionDialog from "@/arches_iiif/ServicePage/PublishTab/components/RestoreVersionDialog.vue";
+import VersionDialog from "@/arches_iiif/ServicePage/PublishTab/components/VersionDialog.vue";
 import {
     RouterViewHost,
     makeImages,
@@ -28,6 +32,7 @@ import type { VueWrapper } from "@vue/test-utils";
 import type {
     PublishCheck,
     PublishedVersion,
+    PublishedVersionDetail,
     Service,
 } from "@/arches_iiif/types.ts";
 
@@ -40,6 +45,8 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchChecks: vi.fn(),
     fetchChanges: vi.fn(),
     publishService: vi.fn(),
+    fetchVersion: vi.fn(),
+    restoreVersion: vi.fn(),
     // For the Images tab, where a check's fix goes.
     fetchServiceImages: vi.fn(),
     fetchFields: vi.fn(),
@@ -60,6 +67,7 @@ function makeVersion(
         id: `version-${number}`,
         number,
         note: "",
+        restored_from: null,
         published_by: "Ada Admin",
         published_at: new Date(2026, 11, 30, 9, 30).toISOString(),
         ...overrides,
@@ -238,8 +246,13 @@ describe("PublishTab", () => {
         expect(
             rows[1]
                 .findAll("button")
-                .every((button) => button.attributes("disabled") !== undefined),
-        ).toBe(true);
+                .map((button) => button.attributes("aria-label")),
+        ).toEqual(["View Version 2", "Restore Version 2"]);
+        expect(
+            rows[1]
+                .findAll("button")
+                .some((button) => button.attributes("disabled") !== undefined),
+        ).toBe(false);
         expect(publishButton(wrapper).text()).toBe("Publish version 4");
     });
 
@@ -638,5 +651,242 @@ describe("PublishTab changes", () => {
         );
         expect(statusParts(wrapper)[0]).toBe("Published");
         expect(publishButton(wrapper).attributes("disabled")).toBeUndefined();
+    });
+});
+
+describe("PublishTab versions", () => {
+    function makeDetail(
+        number: number,
+        overrides: Partial<PublishedVersionDetail> = {},
+    ): PublishedVersionDetail {
+        return {
+            ...makeVersion(number),
+            manifest_v3: { id: "v3-manifest", label: { en: ["Ledger"] } },
+            manifest_v2: { "@id": "v2-manifest" },
+            changes_from_live: [
+                { code: "service_changed", properties: ["label"] },
+                { code: "images_removed", count: 2 },
+            ],
+            ...overrides,
+        };
+    }
+
+    // The newest dialog: one that is closing stays until its transition ends.
+    function dialog(): Element {
+        return [...document.body.querySelectorAll(".p-dialog")].at(-1)!;
+    }
+
+    function dialogText(): string {
+        return (dialog()?.textContent ?? "").replace(/\s+/g, " ").trim();
+    }
+
+    function dialogButton(label: string): HTMLButtonElement {
+        return [...dialog().querySelectorAll("button")].find(
+            (button) => button.textContent?.trim() === label,
+        )! as HTMLButtonElement;
+    }
+
+    function rowButton(wrapper: VueWrapper, row: number, label: string) {
+        return wrapper
+            .findAll(".versions-panel .version")
+            [row].findAll("button")
+            .find((button) => button.text() === label)!;
+    }
+
+    async function mountWithVersions() {
+        vi.mocked(fetchVersions).mockResolvedValue([
+            makeVersion(2),
+            makeVersion(1, { note: "First go" }),
+        ]);
+        vi.mocked(fetchChanges).mockResolvedValue({
+            live_version: 2,
+            changes: [],
+        });
+        return mountTab(makeService({ published_version: 2 }));
+    }
+
+    it("shows an older version and what restoring it would change", async () => {
+        vi.mocked(fetchVersion).mockResolvedValue(
+            makeDetail(1, { note: "First go" }),
+        );
+        const { wrapper } = await mountWithVersions();
+
+        await rowButton(wrapper, 1, "View").trigger("click");
+        await flushPromises();
+
+        expect(vi.mocked(fetchVersion)).toHaveBeenCalledWith("service-1", 1);
+        expect(dialogText()).toContain("Version 1");
+        expect(dialogText()).toContain("Today, 9:30 AM · Ada Admin");
+        expect(dialogText()).toContain("First go");
+        expect(dialogText()).toContain(
+            "Restoring it would make these changes for viewers:",
+        );
+        expect(
+            [...dialog().querySelectorAll(".compared li")].map(
+                (item) => item.textContent,
+            ),
+        ).toEqual(["Service changed: title", "2 images removed"]);
+        expect(dialog().querySelector("pre")!.textContent).toContain(
+            '"id": "v3-manifest"',
+        );
+
+        dialogButton("Version 2").click();
+        await flushPromises();
+        expect(dialog().querySelector("pre")!.textContent).toContain(
+            '"@id": "v2-manifest"',
+        );
+    });
+
+    it("says the live version is what viewers see", async () => {
+        vi.mocked(fetchVersion).mockResolvedValue(
+            makeDetail(2, { changes_from_live: null, restored_from: 1 }),
+        );
+        const { wrapper } = await mountWithVersions();
+
+        await rowButton(wrapper, 0, "View").trigger("click");
+        await flushPromises();
+
+        expect(dialogText()).toContain("Restores version 1");
+        expect(dialogText()).toContain(
+            "This is the live version: viewers see it now.",
+        );
+        expect(dialogButton("Restore Version 2")).toBeUndefined();
+        dialogButton("Close").click();
+        await flushPromises();
+        expect(wrapper.findComponent(VersionDialog).props("visible")).toBe(
+            false,
+        );
+    });
+
+    it("says when an older version is the same as the live one", async () => {
+        vi.mocked(fetchVersion).mockResolvedValue(
+            makeDetail(1, { changes_from_live: [], restored_from: null }),
+        );
+        const { wrapper } = await mountWithVersions();
+
+        await rowButton(wrapper, 1, "View").trigger("click");
+        await flushPromises();
+
+        expect(dialogText()).toContain(
+            "The same as the live version. Restoring it would change nothing viewers see.",
+        );
+    });
+
+    it("shows a placeholder while the version loads", async () => {
+        vi.mocked(fetchVersion).mockReturnValue(new Promise(() => {}));
+        const { wrapper } = await mountWithVersions();
+
+        await rowButton(wrapper, 1, "View").trigger("click");
+
+        expect(dialog().querySelector(".p-skeleton")).not.toBeNull();
+        expect(dialogButton("Restore Version 1")).toBeUndefined();
+    });
+
+    it("ignores a version that arrives after another was asked for", async () => {
+        let answerFirst: (detail: PublishedVersionDetail) => void = () => {};
+        vi.mocked(fetchVersion)
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    answerFirst = resolve;
+                }),
+            )
+            .mockResolvedValueOnce(makeDetail(2, { changes_from_live: null }));
+        const { wrapper } = await mountWithVersions();
+
+        await rowButton(wrapper, 1, "View").trigger("click");
+        dialog()
+            .querySelector<HTMLButtonElement>(".p-dialog-close-button")!
+            .click();
+        await flushPromises();
+        await rowButton(wrapper, 0, "View").trigger("click");
+        await flushPromises();
+        answerFirst(makeDetail(1));
+        await flushPromises();
+
+        expect(dialogText()).toContain(
+            "This is the live version: viewers see it now.",
+        );
+    });
+
+    it("says when a version couldn't be loaded", async () => {
+        vi.mocked(fetchVersion).mockRejectedValue(new Error("Offline"));
+        const { wrapper } = await mountWithVersions();
+
+        await rowButton(wrapper, 1, "View").trigger("click");
+        await flushPromises();
+
+        expect(dialogText()).toContain("Offline");
+    });
+
+    it("restores a version after asking, and shows it as the live one", async () => {
+        const { wrapper } = await mountWithVersions();
+        vi.mocked(restoreVersion).mockResolvedValue(
+            makeVersion(3, { restored_from: 1 }),
+        );
+        vi.mocked(fetchService).mockResolvedValue(
+            makeService({ published_version: 3 }),
+        );
+
+        await rowButton(wrapper, 1, "Restore").trigger("click");
+        await flushPromises();
+
+        expect(dialogText()).toContain("Restore version 1?");
+        expect(dialogText()).toContain(
+            "Version 1’s manifests are published again, as version 3. Viewers and linked resources see it at once, and version 2 stays in the list.",
+        );
+        dialogButton("Publish it as version 3").click();
+        await flushPromises();
+
+        expect(vi.mocked(restoreVersion)).toHaveBeenCalledWith("service-1", 1);
+        expect(text(wrapper, ".published-message")).toBe(
+            "Restored version 1 as version 3. Viewers and linked resources now see it.",
+        );
+        expect(versionRows(wrapper)[0]).toBe(
+            "Version 3 · live | Today, 9:30 AM · Ada Admin | Restores version 1",
+        );
+        expect(text(wrapper, ".service-header .status")).toBe("Version 3 live");
+        expect(vi.mocked(fetchChanges)).toHaveBeenCalledTimes(2);
+    });
+
+    it("restores from the version's own dialog", async () => {
+        vi.mocked(fetchVersion).mockResolvedValue(makeDetail(1));
+        const { wrapper } = await mountWithVersions();
+
+        await rowButton(wrapper, 1, "View").trigger("click");
+        await flushPromises();
+        dialogButton("Restore Version 1").click();
+        await flushPromises();
+
+        expect(dialogText()).toContain("Restore version 1?");
+        dialog()
+            .querySelector<HTMLButtonElement>(".p-dialog-close-button")!
+            .click();
+        await flushPromises();
+        expect(vi.mocked(restoreVersion)).not.toHaveBeenCalled();
+        expect(
+            wrapper.findComponent(RestoreVersionDialog).props("visible"),
+        ).toBe(false);
+    });
+
+    it("says why restoring failed", async () => {
+        const { wrapper } = await mountWithVersions();
+        vi.mocked(restoreVersion).mockRejectedValue(
+            new ApiError(409, "Version 1 is already live."),
+        );
+
+        await rowButton(wrapper, 1, "Restore").trigger("click");
+        await flushPromises();
+        dialogButton("Cancel").click();
+        await flushPromises();
+        expect(vi.mocked(restoreVersion)).not.toHaveBeenCalled();
+        await rowButton(wrapper, 1, "Restore").trigger("click");
+        await flushPromises();
+        dialogButton("Publish it as version 3").click();
+        await flushPromises();
+
+        expect(text(wrapper, ".publish-body .p-message")).toContain(
+            "Version 1 is already live.",
+        );
+        expect(wrapper.find(".published-message").exists()).toBe(false);
     });
 });

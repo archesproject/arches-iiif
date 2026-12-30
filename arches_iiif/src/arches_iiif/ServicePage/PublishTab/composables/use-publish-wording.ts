@@ -1,7 +1,13 @@
 import { useGettext } from "vue3-gettext";
 
+import { formatShortDate, formatTime } from "@/arches_iiif/utils/dates.ts";
+
 import type { ImageFilters } from "@/arches_iiif/ServicePage/types.ts";
-import type { PublishChange, PublishCheck } from "@/arches_iiif/types.ts";
+import type {
+    PublishChange,
+    PublishCheck,
+    PublishedVersion,
+} from "@/arches_iiif/types.ts";
 
 // Where a check's fix button goes: a tab, and for the Images tab the images
 // to show.
@@ -15,11 +21,17 @@ export interface PublishWording {
     checkText: (check: PublishCheck) => string;
     checkFix: (check: PublishCheck) => CheckFix | null;
     changeText: (change: PublishChange) => string;
+    // "Version 3"
+    versionTitle: (version: PublishedVersion) => string;
+    // When it was published, and who by.
+    versionDetail: (version: PublishedVersion) => string;
+    // "Restores version 1", or "" if it wasn't a restore.
+    versionOrigin: (version: PublishedVersion) => string;
 }
 
 // Words the checks and changes the API sends as codes (arches_iiif/checks.py).
 export function usePublishWording(): PublishWording {
-    const { $gettext, $ngettext, interpolate } = useGettext();
+    const { $gettext, $ngettext, interpolate, current } = useGettext();
 
     function counted(singular: string, plural: string, count: number): string {
         return interpolate($ngettext(singular, plural, count), { count });
@@ -204,5 +216,42 @@ export function usePublishWording(): PublishWording {
         }
     }
 
-    return { checkText, checkFix, changeText };
+    function versionTitle(version: PublishedVersion): string {
+        return interpolate($gettext("Version %{number}"), {
+            number: version.number,
+        });
+    }
+
+    function versionDetail(version: PublishedVersion): string {
+        const when = interpolate($gettext("%{date}, %{time}"), {
+            date: formatShortDate(version.published_at, current, {
+                today: $gettext("Today"),
+                yesterday: $gettext("Yesterday"),
+            }),
+            time: formatTime(version.published_at, current),
+        });
+        return version.published_by
+            ? interpolate($gettext("%{when} · %{name}"), {
+                  when,
+                  name: version.published_by,
+              })
+            : when;
+    }
+
+    function versionOrigin(version: PublishedVersion): string {
+        return version.restored_from === null
+            ? ""
+            : interpolate($gettext("Restores version %{number}"), {
+                  number: version.restored_from,
+              });
+    }
+
+    return {
+        checkText,
+        checkFix,
+        changeText,
+        versionTitle,
+        versionDetail,
+        versionOrigin,
+    };
 }
