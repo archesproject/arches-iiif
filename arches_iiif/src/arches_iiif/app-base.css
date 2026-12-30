@@ -81,6 +81,7 @@
 .iiif-app
     :is(
         .p-inputtext,
+        .p-textarea,
         .p-select,
         .p-select-label,
         .p-button,

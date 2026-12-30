@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -12,15 +13,35 @@ import ServiceTabs from "@/arches_iiif/ServicePage/components/ServiceTabs.vue";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 
+const SAVE_REQUESTED_EVENT = "save-requested" as const;
+
 const props = defineProps<{
     serviceId: string;
     title: string;
     imageCount: number;
     sectionCount: number;
+    // Save saves the open tab's changes to the service: the Details tab's.
+    // The other tabs save as they go.
+    hasEdits: boolean;
+    canSave: boolean;
+    isSaving: boolean;
+}>();
+
+const emit = defineEmits<{
+    (event: typeof SAVE_REQUESTED_EVENT): void;
 }>();
 
 const { $gettext } = useGettext();
 const laterFeatures = useLaterFeatures();
+
+const saveTitle = computed((): string => {
+    if (!props.hasEdits) {
+        return $gettext(
+            "The Images, Viewer and Sections tabs save each change as you make it.",
+        );
+    }
+    return props.canSave ? "" : $gettext("No changes to save.");
+});
 </script>
 
 <template>
@@ -76,13 +97,15 @@ const laterFeatures = useLaterFeatures();
                     :disabled="true"
                 />
             </LaterFeature>
-            <LaterFeature :message="laterFeatures.saving">
+            <span :title="saveTitle">
                 <Button
                     size="small"
                     :label="$gettext('Save')"
-                    :disabled="true"
+                    :loading="props.isSaving"
+                    :disabled="!props.canSave || props.isSaving"
+                    @click="emit(SAVE_REQUESTED_EVENT)"
                 />
-            </LaterFeature>
+            </span>
         </div>
     </header>
 </template>

@@ -1,0 +1,134 @@
+// The Details tab's service fields as text, while they are edited, and the
+// changes they make to the service when saved.
+
+import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
+
+import type {
+    LanguageMap,
+    RequiredStatement,
+    Service,
+    ServiceChanges,
+    ViewingDirection,
+} from "@/arches_iiif/types.ts";
+
+// How viewers lay out the images: IIIF behaviors on a manifest.
+export type Layout = "individuals" | "paged" | "continuous";
+
+const LAYOUTS: Layout[] = ["individuals", "paged", "continuous"];
+
+export interface ServiceDraft {
+    title: string;
+    summary: string;
+    rights: string;
+    statementLabel: string;
+    statementValue: string;
+    layout: Layout;
+    direction: ViewingDirection;
+    imageServer: string | null;
+    // The image the service opens at; null for the first image.
+    startImage: string | null;
+}
+
+// The layout a service's behaviors give: separate images unless it is
+// paged or continuous.
+export function layoutOf(behavior: string[]): Layout {
+    return (
+        LAYOUTS.find(
+            (layout) => layout !== "individuals" && behavior.includes(layout),
+        ) ?? "individuals"
+    );
+}
+
+// The behaviors with the layout changed and any others kept. Separate
+// images is the default, so it isn't written.
+export function behaviorWith(behavior: string[], layout: Layout): string[] {
+    const others = behavior.filter(
+        (value) => !LAYOUTS.includes(value as Layout),
+    );
+    return layout === "individuals" ? others : [...others, layout];
+}
+
+export function draftOf(service: Service, language: string): ServiceDraft {
+    const statement = service.required_statement;
+    return {
+        title: textIn(service.label, language),
+        summary: textIn(service.summary, language),
+        rights: service.rights,
+        statementLabel: statement ? textIn(statement.label, language) : "",
+        statementValue: statement ? textIn(statement.value, language) : "",
+        layout: layoutOf(service.behavior),
+        direction: service.viewing_direction,
+        imageServer: service.image_server,
+        startImage: service.start_image,
+    };
+}
+
+function statementFrom(
+    draft: ServiceDraft,
+    current: RequiredStatement | null,
+    language: string,
+): RequiredStatement | null {
+    if (!draft.statementLabel.trim() && !draft.statementValue.trim()) {
+        return null;
+    }
+    const empty: LanguageMap = {};
+    return {
+        label: withShownText(
+            current?.label ?? empty,
+            language,
+            draft.statementLabel,
+        ),
+        value: withShownText(
+            current?.value ?? empty,
+            language,
+            draft.statementValue,
+        ),
+    };
+}
+
+// What saving the draft would change: only the fields edited, so a field
+// in another language, or one this tab doesn't show, is left alone.
+export function changesFrom(
+    draft: ServiceDraft,
+    service: Service,
+    language: string,
+): ServiceChanges {
+    const before = draftOf(service, language);
+    const changes: ServiceChanges = {};
+    if (draft.title.trim() !== before.title) {
+        changes.label = withShownText(service.label, language, draft.title);
+    }
+    if (draft.summary.trim() !== before.summary) {
+        changes.summary = withShownText(
+            service.summary,
+            language,
+            draft.summary,
+        );
+    }
+    if (draft.rights !== before.rights) {
+        changes.rights = draft.rights;
+    }
+    if (
+        draft.statementLabel.trim() !== before.statementLabel ||
+        draft.statementValue.trim() !== before.statementValue
+    ) {
+        changes.required_statement = statementFrom(
+            draft,
+            service.required_statement,
+            language,
+        );
+    }
+    if (draft.layout !== before.layout) {
+        changes.behavior = behaviorWith(service.behavior, draft.layout);
+    }
+    if (draft.direction !== before.direction) {
+        changes.viewing_direction = draft.direction;
+    }
+    if (draft.imageServer !== before.imageServer) {
+        changes.image_server = draft.imageServer;
+    }
+    if (draft.startImage !== before.startImage) {
+        changes.start_image = draft.startImage;
+    }
+    return changes;
+}

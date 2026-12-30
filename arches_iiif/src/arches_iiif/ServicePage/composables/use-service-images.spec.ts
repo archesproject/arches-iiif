@@ -153,6 +153,30 @@ describe("useServiceImages", () => {
         expect(fieldValues.value.has("part")).toBe(false);
     });
 
+    it("keeps the service's own fields and values apart", async () => {
+        fetchFieldsMock.mockResolvedValue([
+            makeField("specimen", "image"),
+            makeField("collector", "service"),
+        ]);
+        fetchValuesMock.mockResolvedValue(
+            pageOf([
+                makeValue("specimen", "image-1"),
+                makeValue("collector", null),
+            ]),
+        );
+
+        const { serviceFields, serviceFieldValues, fieldValues } = load();
+        await flushPromises();
+
+        expect(serviceFields.value.map((field) => field.id)).toEqual([
+            "collector",
+        ]);
+        expect([...serviceFieldValues.value]).toEqual([
+            ["collector", { en: ["x"] }],
+        ]);
+        expect([...fieldValues.value.keys()]).toEqual(["image-1"]);
+    });
+
     it("reports a failed load, and loads again on request", async () => {
         fetchSectionsMock.mockRejectedValueOnce(new Error("offline"));
         const { error, reload, images } = load();

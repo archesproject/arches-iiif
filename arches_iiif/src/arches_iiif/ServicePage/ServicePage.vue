@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch, watchEffect } from "vue";
+import { computed, reactive, ref, shallowRef, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
@@ -15,6 +15,7 @@ import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
+import type { ServiceEdits } from "@/arches_iiif/ServicePage/service-context.ts";
 import type { Service } from "@/arches_iiif/types.ts";
 
 const HTTP_NOT_FOUND = 404;
@@ -32,8 +33,9 @@ const error = ref<string | null>(null);
 const reloads = ref(0);
 
 const filters = reactive(noFilters());
+const edits = shallowRef<ServiceEdits | null>(null);
 
-provideService({ service, reload, applyService, filters });
+provideService({ service, reload, applyService, filters, edits });
 
 const title = computed((): string =>
     service.value
@@ -110,6 +112,10 @@ function applyService(changed: Service): void {
             :title="title"
             :image-count="service.image_count"
             :section-count="service.section_count"
+            :can-save="edits?.hasChanges.value ?? false"
+            :is-saving="edits?.isSaving.value ?? false"
+            :has-edits="edits !== null"
+            @save-requested="edits?.save()"
         />
         <div
             v-else

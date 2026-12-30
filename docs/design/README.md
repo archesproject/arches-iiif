@@ -58,7 +58,7 @@ The Images and Viewer tabs change with the number of images in a service.
 | Svc1Sections, Svc3Sections, Svc20Sections, Svc200Sections, Svc200SectionsDelete | 4 | `SectionsTab`, `SectionRow`, `SectionEditor`, `OutlineToolbar`, `DeleteSectionDialog`, `useSectionEditing`, `section-tree.ts` |
 | Svc200Sections (open section) | 4 | `SectionImages`, `SectionFields`, `useSectionFields` |
 | Svc200SectionsFields | 4 | `CreateFromFieldsDialog`, `section-grouping.ts`, Undo in `useSectionEditing` |
-| Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceFields`, `OtherFields` |
+| Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceCard`, `OtherFieldsCard`, `SectionsLinkCard`, `ManifestPanel`, `LeaveDialog`, `service-draft.ts`, `manifest-preview.ts` (4d); editing in `OtherFieldsCard` (4e) |
 | Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishChecks`, `VersionList` |
 | SrvLocal, SrvRemote, SrvAdd, First* | 6 | `ImageServersPage`, `ServerForm`, `FirstRunPanel` |
 | Remote*, MainImport | 6 | `SourceTab`, `ImportPartnerDialog` |
@@ -84,5 +84,11 @@ An open section shows its images with four either side. Picking one moves the se
 *Create from labels* makes one section per run of images whose labels, up to the first comma, are the same; an image without a label joins the run before it. It is offered from 13 images, when the labels make at least two runs and fewer runs than images. *Create from fields…* builds up to three levels from the label or the images' Other fields: each run of the same value becomes a section, inside the section of the level above, and images with an empty value are left out. Both replace every section, through `PUT services/<id>/sections`. The last change to the outline (add, indent, outdent, delete, create) can be undone: Undo puts back the sections from before it, with their ids, range ids and Other fields. A change to a section's own fields forgets it, since putting the tree back would lose that change.
 
 A new section starts as "New section" in the Arches language. *+ Add section* covers the images after the last top-level section; *+ Section after* starts on the image after the selected one and runs up to three images, stopping before the next section and inside the parent; *+ Smaller section inside* covers up to the first three of its images.
+
+## Details
+
+The Details tab edits the service's own fields as a draft (`service-draft.ts`), in the language shown, like the other editors. The header's Save, which every tab shows, saves the draft in one PATCH of only the fields edited; the Images, Viewer and Sections tabs save as they go, so on them Save stays disabled and says so. The tab hands Save its changes through the service context (`edits`). Leaving with unsaved changes, by a tab, the service stepper or a link, opens `LeaveDialog`; leaving Arches or closing the browser tab gets the browser's own question. The side panel shows the manifest's service-level properties as `build_v3()` writes them, with the draft applied (`manifest-preview.ts`), so an edit shows there before it is saved.
+
+"How viewers show it" maps to the manifest's `behavior`: *Separate images* (`individuals`, the default, so not written), *Pages of a book* (`paged`) or *One continuous strip* (`continuous`); other behaviors are kept. The cover is set with *Use as cover image* in the Viewer, so the card only shows it.
 
 OpenSeadragon draws with its canvas drawer, not its default WebGL one. WebGL can't use tiles from another origin unless the image server sends CORS headers, and many don't: a partner's server, or a local Cantaloupe whose `info.json` names its own address rather than the address Arches proxies it at. With WebGL those images stay blank; the canvas drawer shows them either way.

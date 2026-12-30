@@ -3,16 +3,20 @@ import { useGettext } from "vue3-gettext";
 
 // The panel on the right of a tab. It can be hidden to a narrow rail, to
 // give the images more room.
-const props = defineProps<{
-    // Names the panel for screen readers.
-    label: string;
-    // Written down the rail while the panel is hidden.
-    railLabel: string;
-    // Says what hiding the panel is for.
-    hideTitle: string;
-    // Puts a dot on the rail: the image in the panel is missing metadata.
-    railMarked: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        // Names the panel for screen readers.
+        label: string;
+        // Written down the rail while the panel is hidden.
+        railLabel: string;
+        // Says what hiding the panel is for, and showing it again.
+        hideTitle: string;
+        showTitle?: string;
+        // Puts a dot on the rail: the image in the panel is missing metadata.
+        railMarked: boolean;
+    }>(),
+    { showTitle: "" },
+);
 
 const isHidden = defineModel<boolean>("hidden", { required: true });
 
@@ -24,8 +28,8 @@ const { $gettext } = useGettext();
         v-if="isHidden"
         class="panel-rail"
         type="button"
-        :title="$gettext('Show the image panel')"
-        :aria-label="$gettext('Show the image panel')"
+        :title="props.showTitle || $gettext('Show the image panel')"
+        :aria-label="props.showTitle || $gettext('Show the image panel')"
         @click="isHidden = false"
     >
         <i

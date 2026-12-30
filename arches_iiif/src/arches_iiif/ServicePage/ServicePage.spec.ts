@@ -108,13 +108,7 @@ describe("ServicePage", () => {
         const { wrapper } = await mountService();
 
         const later = wrapper.findAll(".service-tabs .tab.disabled");
-        expect(later.map((tab) => tab.text())).toEqual(["Details", "Publish"]);
-        const reasons = wrapper
-            .findAll(".service-tabs .visually-hidden")
-            .map((reason) => reason.text());
-        expect(reasons).toContain(
-            "The Details tab is coming in a later release.",
-        );
+        expect(later.map((tab) => tab.text())).toEqual(["Publish"]);
         expect(wrapper.find(".service-tabs a.tab:nth-of-type(3)").text()).toBe(
             "Sections3",
         );
@@ -128,6 +122,13 @@ describe("ServicePage", () => {
                 (button) => button.attributes("disabled") !== undefined,
             ),
         ).toBe(true);
+        expect(
+            wrapper
+                .find(".service-header .actions span[title]")
+                .attributes("title"),
+        ).toBe(
+            "The Images, Viewer and Sections tabs save each change as you make it.",
+        );
         expect(wrapper.find(".service-header .status").text()).toBe("Draft");
     });
 
@@ -158,6 +159,7 @@ describe("ServicePage", () => {
             "Images2",
             "Viewer",
             "Sections",
+            "Details",
         ]);
         expect(wrapper.find(".service-tabs .tab.active").text()).toBe("Viewer");
         await tabs()[0].trigger("click");

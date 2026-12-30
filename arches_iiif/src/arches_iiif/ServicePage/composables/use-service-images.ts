@@ -32,6 +32,9 @@ export interface ServiceImages {
     // section's values by field id.
     sectionFields: Ref<FieldDefinition[]>;
     sectionFieldValues: Ref<Map<string, Map<string, LanguageMap>>>;
+    // The service's own Other fields, and its value for each by field id.
+    serviceFields: Ref<FieldDefinition[]>;
+    serviceFieldValues: Ref<Map<string, LanguageMap>>;
     isLoading: Ref<boolean>;
     error: Ref<string | null>;
     reload: () => void;
@@ -98,6 +101,8 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
     const sections = ref<Section[]>([]);
     const sectionFields = ref<FieldDefinition[]>([]);
     const sectionFieldValues = ref<ValuesByTarget>(new Map());
+    const serviceFields = ref<FieldDefinition[]>([]);
+    const serviceFieldValues = ref(new Map<string, LanguageMap>());
     const isLoading = ref(true);
     const error = ref<string | null>(null);
     const reloads = ref(0);
@@ -125,15 +130,19 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
             );
             const valuesByImage: ValuesByTarget = new Map();
             const valuesBySection: ValuesByTarget = new Map();
+            const valuesOfService = new Map<string, LanguageMap>();
             for (const value of values) {
+                if (!value.image && !value.section) {
+                    valuesOfService.set(value.definition, value.value);
+                    continue;
+                }
                 const [byTarget, targetId] = value.image
                     ? [valuesByImage, value.image]
                     : [valuesBySection, value.section];
-                if (targetId) {
-                    const targetValues = byTarget.get(targetId) ?? new Map();
-                    targetValues.set(value.definition, value.value);
-                    byTarget.set(targetId, targetValues);
-                }
+                const targetValues =
+                    byTarget.get(targetId as string) ?? new Map();
+                targetValues.set(value.definition, value.value);
+                byTarget.set(targetId as string, targetValues);
             }
             images.value = loadedImages;
             imageFields.value = fieldsForImages;
@@ -143,6 +152,10 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
                 (field) => field.level === "section",
             );
             sectionFieldValues.value = valuesBySection;
+            serviceFields.value = fields.filter(
+                (field) => field.level === "service",
+            );
+            serviceFieldValues.value = valuesOfService;
         } catch (caught) {
             if (request === latestRequest) {
                 error.value =
@@ -205,6 +218,8 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
         sections,
         sectionFields,
         sectionFieldValues,
+        serviceFields,
+        serviceFieldValues,
         isLoading,
         error,
         reload,

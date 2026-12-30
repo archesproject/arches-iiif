@@ -3,6 +3,7 @@ import arches from "arches";
 import LibraryPage from "@/arches_iiif/LibraryPage/LibraryPage.vue";
 import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
 import ServicePage from "@/arches_iiif/ServicePage/ServicePage.vue";
+import DetailsTab from "@/arches_iiif/ServicePage/DetailsTab/DetailsTab.vue";
 import ImagesTab from "@/arches_iiif/ServicePage/ImagesTab/ImagesTab.vue";
 import SectionsTab from "@/arches_iiif/ServicePage/SectionsTab/SectionsTab.vue";
 import ViewerTab from "@/arches_iiif/ServicePage/ViewerTab/ViewerTab.vue";
@@ -46,6 +47,12 @@ export const routes = [
                 path: "sections",
                 name: routeNames.serviceSections,
                 component: SectionsTab,
+                props: true,
+            },
+            {
+                path: "details",
+                name: routeNames.serviceDetails,
+                component: DetailsTab,
                 props: true,
             },
         ],
