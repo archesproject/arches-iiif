@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { EMPTY_DRAFT } from "@/arches_iiif/ServicePage/ImagesTab/image-drafts.ts";
+import { EMPTY_DRAFT } from "@/arches_iiif/ServicePage/image-drafts.ts";
 import {
     applyBulkEdit,
     saveImageDraft,
-} from "@/arches_iiif/ServicePage/ImagesTab/image-edits.ts";
+} from "@/arches_iiif/ServicePage/image-edits.ts";
 import {
     ApiError,
     setFieldValue,
@@ -12,7 +12,7 @@ import {
 } from "@/arches_iiif/api.ts";
 import { makeImage } from "@/arches_iiif/test-utils.ts";
 
-import type { ImageDraft } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+import type { ImageDraft } from "@/arches_iiif/ServicePage/types.ts";
 import type { FieldDefinition, LanguageMap } from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({

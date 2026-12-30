@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
+import { infoUrl, thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 
 describe("thumbnailUrl", () => {
     it("asks for the whole image fitted in a square", () => {
@@ -25,6 +25,14 @@ describe("thumbnailUrl", () => {
             thumbnailUrl("http://localhost:8182/iiif/2/c.jpg", 300, 2000),
         ).toBe(
             "http://localhost:8182/iiif/2/c.jpg/full/!300,300/0/default.jpg",
+        );
+    });
+});
+
+describe("infoUrl", () => {
+    it("points at the image's info.json", () => {
+        expect(infoUrl("https://images.example.org/iiif/2/a.jpg/")).toBe(
+            "https://images.example.org/iiif/2/a.jpg/info.json",
         );
     });
 });

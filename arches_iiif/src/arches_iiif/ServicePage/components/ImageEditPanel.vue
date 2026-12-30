@@ -6,15 +6,15 @@ import Button from "openvue/button";
 import { useToast } from "openvue/usetoast";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-import ImageFieldsForm from "@/arches_iiif/ServicePage/ImagesTab/components/ImageFieldsForm.vue";
+import ImageFieldsForm from "@/arches_iiif/ServicePage/components/ImageFieldsForm.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import {
     draftFromImage,
     isSameDraft,
     isValidDate,
-} from "@/arches_iiif/ServicePage/ImagesTab/image-drafts.ts";
-import { saveImageDraft } from "@/arches_iiif/ServicePage/ImagesTab/image-edits.ts";
+} from "@/arches_iiif/ServicePage/image-drafts.ts";
+import { saveImageDraft } from "@/arches_iiif/ServicePage/image-edits.ts";
 import {
     languageName,
     shownLanguage,
@@ -24,7 +24,7 @@ import {
 import type {
     ImageDraft,
     OtherField,
-} from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+} from "@/arches_iiif/ServicePage/types.ts";
 import type { LanguageMap, ServiceImage } from "@/arches_iiif/types.ts";
 
 const IMAGE_SAVED_EVENT = "image-saved" as const;

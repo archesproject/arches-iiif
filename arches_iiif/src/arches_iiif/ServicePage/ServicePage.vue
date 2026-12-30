@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from "vue";
+import { computed, ref, watch, watchEffect } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Message from "openvue/message";
@@ -9,6 +10,7 @@ import ServiceHeader from "@/arches_iiif/ServicePage/components/ServiceHeader.vu
 
 import { ApiError, fetchService } from "@/arches_iiif/api.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
+import { opensOnViewer } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
@@ -21,6 +23,8 @@ const props = defineProps<{
 }>();
 
 const { $gettext, current } = useGettext();
+const route = useRoute();
+const router = useRouter();
 
 const service = ref<Service | null>(null);
 const error = ref<string | null>(null);
@@ -59,6 +63,22 @@ watchEffect(async () => {
                 : caught instanceof Error
                   ? caught.message
                   : String(caught);
+    }
+});
+
+// A link to the service itself opens the tab that suits its size.
+watch([service, () => route.name], ([loaded, routeName]) => {
+    if (
+        loaded &&
+        loaded.id === props.serviceId &&
+        routeName === routeNames.service
+    ) {
+        void router.replace({
+            name: opensOnViewer(loaded.image_count)
+                ? routeNames.serviceViewer
+                : routeNames.serviceImages,
+            params: { serviceId: loaded.id },
+        });
     }
 });
 

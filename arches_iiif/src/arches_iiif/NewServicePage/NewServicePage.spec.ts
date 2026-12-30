@@ -68,7 +68,7 @@ describe("NewServicePage", () => {
             image_server: "local-b",
         });
         expect(router.currentRoute.value.fullPath).toBe(
-            "/plugins/arches-iiif/services/new-id/images",
+            "/plugins/arches-iiif/services/new-id",
         );
     });
 

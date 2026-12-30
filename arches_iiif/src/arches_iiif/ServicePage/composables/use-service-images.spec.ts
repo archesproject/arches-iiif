@@ -2,7 +2,7 @@ import { flushPromises } from "@vue/test-utils";
 import { effectScope, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useServiceImages } from "@/arches_iiif/ServicePage/ImagesTab/composables/use-service-images.ts";
+import { useServiceImages } from "@/arches_iiif/ServicePage/composables/use-service-images.ts";
 import {
     fetchFieldValues,
     fetchFields,

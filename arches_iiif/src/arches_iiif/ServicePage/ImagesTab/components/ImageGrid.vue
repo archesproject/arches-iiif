@@ -16,6 +16,7 @@ import type { ServiceImage } from "@/arches_iiif/types.ts";
 
 const SELECTION_TOGGLED_EVENT = "selection-toggled" as const;
 const IMAGE_OPENED_EVENT = "image-opened" as const;
+const IMAGE_VIEWED_EVENT = "image-viewed" as const;
 const IMAGE_DROPPED_EVENT = "image-dropped" as const;
 const ADD_REQUESTED_EVENT = "add-requested" as const;
 
@@ -47,6 +48,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     (event: typeof SELECTION_TOGGLED_EVENT, payload: ImageEvent): void;
     (event: typeof IMAGE_OPENED_EVENT, payload: ImageEvent): void;
+    (event: typeof IMAGE_VIEWED_EVENT, payload: ImageEvent): void;
     (event: typeof IMAGE_DROPPED_EVENT, payload: ImageDroppedEvent): void;
     (event: typeof ADD_REQUESTED_EVENT, payload: AddRequestedEvent): void;
 }>();
@@ -157,6 +159,7 @@ function endDrag(): void {
                     emit(SELECTION_TOGGLED_EVENT, { imageId: image.id })
                 "
                 @opened="emit(IMAGE_OPENED_EVENT, { imageId: image.id })"
+                @viewed="emit(IMAGE_VIEWED_EVENT, { imageId: image.id })"
             />
         </li>
         <li

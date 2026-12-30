@@ -21,13 +21,12 @@ describe("routes", () => {
                 params: { serviceId: "abc" },
             }).href,
         ).toBe("/plugins/arches-iiif/services/abc/images");
-    });
-
-    it("opens a service on its Images tab", async () => {
-        const router = makeRouter();
-
-        await router.push("/plugins/arches-iiif/services/abc");
-
-        expect(router.currentRoute.value.name).toBe("service-images");
+        expect(
+            router.resolve({
+                name: "service-viewer",
+                params: { serviceId: "abc" },
+                query: { image: "3" },
+            }).href,
+        ).toBe("/plugins/arches-iiif/services/abc/viewer?image=3");
     });
 });

@@ -15,7 +15,7 @@ import UploadList from "@/arches_iiif/ServicePage/ImagesTab/components/UploadLis
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useRightsOptions } from "@/arches_iiif/composables/use-rights-options.ts";
-import { isValidDate } from "@/arches_iiif/ServicePage/ImagesTab/image-drafts.ts";
+import { isValidDate } from "@/arches_iiif/ServicePage/image-drafts.ts";
 import { uploadFiles } from "@/arches_iiif/ServicePage/ImagesTab/image-uploads.ts";
 
 import type { RightsOption } from "@/arches_iiif/composables/use-rights-options.ts";

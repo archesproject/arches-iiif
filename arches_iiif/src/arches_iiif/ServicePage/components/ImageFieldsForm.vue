@@ -6,7 +6,7 @@ import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-import PanelField from "@/arches_iiif/ServicePage/ImagesTab/components/PanelField.vue";
+import PanelField from "@/arches_iiif/ServicePage/components/PanelField.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useRightsOptions } from "@/arches_iiif/composables/use-rights-options.ts";
@@ -14,12 +14,12 @@ import { languageName } from "@/arches_iiif/utils/language-map.ts";
 import {
     isValidDate,
     navDateFromText,
-} from "@/arches_iiif/ServicePage/ImagesTab/image-drafts.ts";
+} from "@/arches_iiif/ServicePage/image-drafts.ts";
 
 import type {
     ImageDraft,
     OtherField,
-} from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+} from "@/arches_iiif/ServicePage/types.ts";
 
 const TEXT_FIELDS = ["label", "summary", "date"] as const;
 // IIIF's key for text in no particular language.

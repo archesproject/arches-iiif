@@ -8,4 +8,5 @@ export const routeNames = {
     // Opens a service on its default tab.
     service: "service",
     serviceImages: "service-images",
+    serviceViewer: "service-viewer",
 } as const;

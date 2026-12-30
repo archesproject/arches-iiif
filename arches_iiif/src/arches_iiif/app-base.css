@@ -19,6 +19,15 @@
     --iiif-overlay-badge-color: #ffffff;
     --iiif-overlay-light-background: rgba(255, 255, 255, 0.85);
     --iiif-control-height: 3.4rem;
+    /* The Viewer tab: a dark stage in both themes, darker in dark mode. */
+    --iiif-viewer-background: #1e293b;
+    --iiif-viewer-text: #cbd5e1;
+    --iiif-viewer-divider: rgba(255, 255, 255, 0.12);
+    --iiif-viewer-control-border: rgba(255, 255, 255, 0.25);
+    --iiif-viewer-control-hover: rgba(255, 255, 255, 0.1);
+    --iiif-viewer-caption-background: rgba(0, 0, 0, 0.45);
+    --iiif-viewer-thumbnail-background: #334155;
+    --iiif-current-image: #f75d3f;
 }
 
 .arches-dark .iiif-app {
@@ -28,6 +37,8 @@
     --iiif-live-background: #052e16;
     --iiif-live-color: #4ade80;
     --iiif-overlay-light-background: rgba(15, 23, 42, 0.85);
+    --iiif-viewer-background: #020617;
+    --iiif-viewer-thumbnail-background: #1e293b;
 }
 
 .iiif-app {

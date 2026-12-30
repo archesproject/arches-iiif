@@ -130,7 +130,7 @@ describe("ImagesTab", () => {
         it("shows the image with its file and size", async () => {
             const { wrapper } = await mountTab([makeImage(1, { label: {} })]);
 
-            expect(wrapper.find(".single-image figcaption").text()).toContain(
+            expect(wrapper.find(".single-image .caption").text()).toContain(
                 "page-1.jpg",
             );
             expect(wrapper.find(".single-image .details").text()).toBe(
@@ -141,6 +141,31 @@ describe("ImagesTab", () => {
             );
             expect(wrapper.find(".add-area strong").text()).toBe(
                 "Add more images",
+            );
+        });
+    });
+
+    describe("opening the Viewer", () => {
+        it("opens the only image from its card", async () => {
+            const { wrapper, router } = await mountTab(makeImages(1));
+
+            await wrapper.find(".single-image .card").trigger("click");
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-viewer");
+            expect(router.currentRoute.value.query).toEqual({ image: "1" });
+        });
+
+        it("opens a card's image on a double-click", async () => {
+            const { wrapper, router } = await mountTab(makeImages(3));
+
+            await wrapper
+                .findAll(".image-card .open-image")[1]
+                .trigger("dblclick");
+            await flushPromises();
+
+            expect(router.currentRoute.value.fullPath).toBe(
+                "/plugins/arches-iiif/services/service-1/viewer?image=2",
             );
         });
     });
@@ -574,7 +599,7 @@ describe("ImagesTab", () => {
         };
 
         function panelText(wrapper: VueWrapper): string {
-            return wrapper.find(".metadata-panel").text();
+            return wrapper.find(".side-panel").text();
         }
 
         function input(wrapper: VueWrapper, id: string) {
@@ -583,21 +608,21 @@ describe("ImagesTab", () => {
 
         function panelButton(wrapper: VueWrapper, label: string) {
             return wrapper
-                .findAll(".metadata-panel button")
+                .findAll(".side-panel button")
                 .find((candidate) => candidate.text() === label)!;
         }
 
         it("has no panel while there are no images", async () => {
             const { wrapper } = await mountTab([]);
 
-            expect(wrapper.find(".metadata-panel").exists()).toBe(false);
+            expect(wrapper.find(".side-panel").exists()).toBe(false);
         });
 
         it("hides to a rail and comes back", async () => {
             const { wrapper } = await mountTab(makeImages(3));
 
-            await wrapper.find(".metadata-panel .hide-panel").trigger("click");
-            expect(wrapper.find(".metadata-panel").exists()).toBe(false);
+            await wrapper.find(".side-panel .hide-panel").trigger("click");
+            expect(wrapper.find(".side-panel").exists()).toBe(false);
             expect(wrapper.find(".panel-rail").text()).toBe("Selection");
 
             await wrapper.find(".panel-rail").trigger("click");

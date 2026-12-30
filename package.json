@@ -19,7 +19,8 @@
         "vitest": "vitest --run --coverage"
     },
     "dependencies": {
-        "arches": "archesproject/arches#dev/8.2.x"
+        "arches": "archesproject/arches#dev/8.2.x",
+        "openseadragon": "^6.1.1"
     },
     "nodeModulesPaths": {
     },
