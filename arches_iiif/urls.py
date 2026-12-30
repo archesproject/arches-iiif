@@ -22,6 +22,11 @@ urlpatterns = [
         name="api_service",
     ),
     path(
+        "api/iiif/services/<uuid:pk>/neighbours",
+        api.ServiceNeighboursView.as_view(),
+        name="api_service_neighbours",
+    ),
+    path(
         "api/iiif/services/<uuid:service_id>/images",
         api.ServiceImageListCreateView.as_view(),
         name="api_service_images",

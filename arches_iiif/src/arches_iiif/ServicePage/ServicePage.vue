@@ -5,8 +5,11 @@ import { useGettext } from "vue3-gettext";
 import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 
+import ServiceHeader from "@/arches_iiif/ServicePage/components/ServiceHeader.vue";
+
 import { ApiError, fetchService } from "@/arches_iiif/api.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
+import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { Service } from "@/arches_iiif/types.ts";
@@ -17,10 +20,12 @@ const props = defineProps<{
     serviceId: string;
 }>();
 
-const { $gettext, $ngettext, interpolate, current } = useGettext();
+const { $gettext, current } = useGettext();
 
 const service = ref<Service | null>(null);
 const error = ref<string | null>(null);
+
+provideService(service);
 
 const title = computed((): string =>
     service.value
@@ -29,20 +34,21 @@ const title = computed((): string =>
         : "",
 );
 
-const imageCountText = computed((): string => {
-    const imageCount = service.value?.image_count ?? 0;
-    return interpolate(
-        $ngettext("%{count} image", "%{count} images", imageCount),
-        { count: imageCount },
-    );
-});
-
 watchEffect(async () => {
-    service.value = null;
+    // The previous service stays on screen until the next one arrives, so
+    // stepping between services doesn't flash an empty header.
+    const serviceId = props.serviceId;
     error.value = null;
     try {
-        service.value = await fetchService(props.serviceId);
+        const loaded = await fetchService(serviceId);
+        if (serviceId === props.serviceId) {
+            service.value = loaded;
+        }
     } catch (caught) {
+        if (serviceId !== props.serviceId) {
+            return;
+        }
+        service.value = null;
         error.value =
             caught instanceof ApiError && caught.status === HTTP_NOT_FOUND
                 ? $gettext(
@@ -56,63 +62,66 @@ watchEffect(async () => {
 </script>
 
 <template>
-    <main class="service-page">
-        <nav
-            class="crumbs"
-            :aria-label="$gettext('Breadcrumb')"
+    <div class="service-page">
+        <ServiceHeader
+            v-if="service"
+            :service-id="service.id"
+            :title="title"
+            :image-count="service.image_count"
+            :section-count="service.section_count"
+        />
+        <div
+            v-else
+            class="header-placeholder"
         >
             <router-link :to="{ name: routeNames.library }">
                 {{ $gettext("Image services") }}
             </router-link>
-        </nav>
-
-        <Message
-            v-if="error"
-            severity="error"
-        >
-            {{ error }}
-        </Message>
-        <Skeleton
-            v-else-if="!service"
-            width="32rem"
-            height="3.2rem"
-        />
-        <header
-            v-else
-            class="service-header"
-        >
-            <h1 class="title">{{ title }}</h1>
-            <p class="meta">{{ imageCountText }}</p>
-        </header>
-    </main>
+            <Skeleton
+                v-if="!error"
+                width="24rem"
+                height="2.2rem"
+            />
+        </div>
+        <main class="tab-content">
+            <Message
+                v-if="error"
+                severity="error"
+            >
+                {{ error }}
+            </Message>
+            <router-view v-else-if="service" />
+        </main>
+    </div>
 </template>
 
 <style scoped>
 .service-page {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 1.6rem;
-    inline-size: 100%;
-    max-inline-size: 136rem;
-    margin-inline: auto;
-    padding: 2.4rem 2.4rem 4rem;
 }
 
-.service-page .crumbs a {
+.service-page .header-placeholder {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    min-block-size: 5rem;
+    padding: 0 2.4rem;
+    border-block-end: 0.1rem solid var(--p-content-border-color);
+    background: var(--p-content-background);
+}
+
+.service-page .header-placeholder a {
     text-decoration: none;
 }
 
-.service-page .service-header {
+.service-page .tab-content {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 0.4rem;
-}
-
-.service-page .service-header .title {
-    font-size: 2.2rem;
-}
-
-.service-page .service-header .meta {
-    color: var(--p-text-muted-color);
+    gap: 1.4rem;
+    min-inline-size: 0;
+    padding: 1.8rem 2.4rem;
 }
 </style>

@@ -3,6 +3,7 @@ import arches from "arches";
 import LibraryPage from "@/arches_iiif/LibraryPage/LibraryPage.vue";
 import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
 import ServicePage from "@/arches_iiif/ServicePage/ServicePage.vue";
+import ImagesTab from "@/arches_iiif/ServicePage/ImagesTab/ImagesTab.vue";
 
 import { PLUGIN_SLUG, routeNames } from "@/arches_iiif/route-names.ts";
 
@@ -24,5 +25,14 @@ export const routes = [
         name: routeNames.service,
         component: ServicePage,
         props: true,
+        // Until the Viewer tab arrives, every service opens on Images.
+        redirect: { name: routeNames.serviceImages },
+        children: [
+            {
+                path: "images",
+                name: routeNames.serviceImages,
+                component: ImagesTab,
+            },
+        ],
     },
 ];

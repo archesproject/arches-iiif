@@ -4,7 +4,8 @@ import OpenVue from "openvue/config";
 import ConfirmationService from "openvue/confirmationservice";
 import ToastService from "openvue/toastservice";
 import Tooltip from "openvue/tooltip";
-import { createMemoryHistory, createRouter } from "vue-router";
+import { defineComponent, h } from "vue";
+import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 
 import { routes } from "@/arches_iiif/routes.ts";
 
@@ -39,11 +40,21 @@ export async function mountPage(
                 ToastService,
             ],
             directives: { tooltip: Tooltip },
+            // Run transitions, so overlays emit their show and hide events.
+            stubs: { transition: false },
         },
         attachTo: document.body,
     });
     return { wrapper, router };
 }
+
+// Renders whatever page the router is on, as the app's root does. Pages with
+// tabs need it: mounted on their own, their tab outlet would render the page
+// again.
+export const RouterViewHost = defineComponent({
+    name: "RouterViewHost",
+    render: () => h(RouterView),
+});
 
 export function makeService(overrides: Partial<Service> = {}): Service {
     return {
@@ -60,6 +71,7 @@ export function makeService(overrides: Partial<Service> = {}): Service {
         thumbnail_image: null,
         start_image: null,
         image_count: 12,
+        section_count: 0,
         cover_image_service_url: "http://localhost:8182/iiif/3/ledger-1.jpg",
         created_at: "2026-12-01T10:00:00Z",
         updated_at: "2026-12-19T10:00:00Z",

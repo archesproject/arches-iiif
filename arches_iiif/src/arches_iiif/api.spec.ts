@@ -20,6 +20,7 @@ import {
     deleteServiceImage,
     fetchImageServers,
     fetchService,
+    fetchServiceNeighbours,
     fetchServiceImages,
     fetchServices,
     reorderServiceImages,
@@ -75,6 +76,12 @@ describe("arches-iiif API client", () => {
             name: "fetchService",
             call: () => fetchService("s1"),
             url: "arches_iiif:api_service/s1",
+            method: "GET",
+        },
+        {
+            name: "fetchServiceNeighbours",
+            call: () => fetchServiceNeighbours("s1"),
+            url: "arches_iiif:api_service_neighbours/s1",
             method: "GET",
         },
         {

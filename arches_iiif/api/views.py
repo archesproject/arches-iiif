@@ -69,6 +69,10 @@ class ImageServerListView(ImageServicesAPIView, generics.ListAPIView):
     pagination_class = None
 
 
+# The library's order. Previous and next service follow it too.
+SERVICE_ORDER = ("-updated_at", "pk")
+
+
 def services_with_summary():
     first_image_url = (
         ServiceImage.objects.filter(service=OuterRef("pk"))
@@ -77,6 +81,9 @@ def services_with_summary():
     )
     return Service.objects.annotate(
         image_count=Count("images", distinct=True),
+        section_count=Count(
+            "sections", filter=Q(sections__parent__isnull=True), distinct=True
+        ),
         cover_image_service_url=Coalesce(
             "thumbnail_image__image_service_url", Subquery(first_image_url)
         ),
@@ -88,7 +95,7 @@ class ServiceListCreateView(ImageServicesAPIView, generics.ListCreateAPIView):
     pagination_class = ServicePagination
 
     def get_queryset(self):
-        services = services_with_summary().order_by("-updated_at")
+        services = services_with_summary().order_by(*SERVICE_ORDER)
         search = self.request.query_params.get("search", "").strip()
         if search:
             # Titles, summaries and image file names, in any language.
@@ -125,6 +132,44 @@ class ServiceDetailView(ImageServicesAPIView, generics.RetrieveUpdateDestroyAPIV
             ordering.delete_service(instance)
         except ordering.OrderingError as error:
             raise Conflict(str(error))
+
+
+def service_brief(service):
+    return None if service is None else {"id": service.pk, "label": service.label}
+
+
+class ServiceNeighboursView(ImageServicesAPIView, APIView):
+    """Where a service is in the library's order, and the services either side.
+
+    Previous and next wrap around, so the first service's previous is the last.
+    """
+
+    def get(self, request, pk):
+        service = get_object_or_404(Service, pk=pk)
+        same_time = Q(updated_at=service.updated_at)
+        before = Service.objects.filter(
+            Q(updated_at__gt=service.updated_at) | same_time & Q(pk__lt=service.pk)
+        )
+        after = Service.objects.filter(
+            Q(updated_at__lt=service.updated_at) | same_time & Q(pk__gt=service.pk)
+        )
+        reverse_order = ("updated_at", "-pk")
+        previous = (
+            before.order_by(*reverse_order).first()
+            or after.order_by(*reverse_order).first()
+        )
+        following = (
+            after.order_by(*SERVICE_ORDER).first()
+            or before.order_by(*SERVICE_ORDER).first()
+        )
+        return Response(
+            {
+                "position": before.count() + 1,
+                "count": Service.objects.count(),
+                "previous": service_brief(previous),
+                "next": service_brief(following),
+            }
+        )
 
 
 class ServiceChildMixin(ImageServicesAPIView):

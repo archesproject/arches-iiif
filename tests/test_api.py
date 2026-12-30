@@ -1,12 +1,15 @@
+import uuid
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from arches_iiif import ordering
-from arches_iiif.models import ImageServer, Section, ServiceImage
+from arches_iiif.models import ImageServer, Section, Service, ServiceImage
 
 from tests.test_models import add_images, make_service
 
@@ -115,6 +118,22 @@ class ServiceAPITests(APITestCase):
         )
         body = self.client.get(reverse("api_service", args=[service.pk])).json()
         self.assertEqual(body["cover_image_service_url"], second.image_service_url)
+
+    def test_counts_top_level_sections(self):
+        service = make_service()
+        first, second, third = add_images(service, 3)
+        part = Section.objects.create(
+            service=service, first_image=first, last_image=second
+        )
+        Section.objects.create(
+            service=service, parent=part, first_image=first, last_image=first
+        )
+        Section.objects.create(service=service, first_image=third, last_image=third)
+
+        body = self.client.get(reverse("api_service", args=[service.pk])).json()
+
+        self.assertEqual(body["section_count"], 2)
+        self.assertEqual(body["image_count"], 3)
 
     def test_cover_must_be_one_of_its_own_images(self):
         service = make_service()
@@ -251,4 +270,81 @@ class ServiceImageAPITests(APITestCase):
     def test_images_of_another_service_are_not_found(self):
         (foreign_image,) = add_images(make_service("Other"), 1)
         response = self.client.get(self.image_url(foreign_image))
+        self.assertEqual(response.status_code, 404)
+
+
+class ServiceNeighboursAPITests(APITestCase):
+    def neighbours(self, service):
+        response = self.client.get(reverse("api_service_neighbours", args=[service.pk]))
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def make_services_in_library_order(self, *labels):
+        services = [make_service(label) for label in labels]
+        # Most recently changed first: give the first the latest time.
+        for age, service in enumerate(services):
+            Service.objects.filter(pk=service.pk).update(
+                updated_at=timezone.now() - timedelta(minutes=age)
+            )
+        return services
+
+    def test_previous_and_next_follow_the_library_order(self):
+        newest, middle, oldest = self.make_services_in_library_order(
+            "Newest", "Middle", "Oldest"
+        )
+
+        body = self.neighbours(middle)
+
+        self.assertEqual(body["position"], 2)
+        self.assertEqual(body["count"], 3)
+        self.assertEqual(
+            body["previous"], {"id": str(newest.pk), "label": {"en": ["Newest"]}}
+        )
+        self.assertEqual(body["next"]["id"], str(oldest.pk))
+        library = self.client.get(reverse("api_services")).json()["results"]
+        self.assertEqual(
+            [service["id"] for service in library],
+            [str(newest.pk), str(middle.pk), str(oldest.pk)],
+        )
+
+    def test_wraps_around_at_either_end(self):
+        newest, middle, oldest = self.make_services_in_library_order(
+            "Newest", "Middle", "Oldest"
+        )
+
+        first = self.neighbours(newest)
+        last = self.neighbours(oldest)
+
+        self.assertEqual(first["position"], 1)
+        self.assertEqual(first["previous"]["id"], str(oldest.pk))
+        self.assertEqual(first["next"]["id"], str(middle.pk))
+        self.assertEqual(last["position"], 3)
+        self.assertEqual(last["previous"]["id"], str(middle.pk))
+        self.assertEqual(last["next"]["id"], str(newest.pk))
+
+    def test_services_changed_at_the_same_time_are_ordered_by_id(self):
+        services = [make_service(label) for label in ("A", "B", "C")]
+        Service.objects.update(updated_at=timezone.now())
+        first, second, third = sorted(services, key=lambda service: service.pk)
+
+        body = self.neighbours(second)
+
+        self.assertEqual(body["position"], 2)
+        self.assertEqual(body["previous"]["id"], str(first.pk))
+        self.assertEqual(body["next"]["id"], str(third.pk))
+
+    def test_the_only_service_has_no_neighbours(self):
+        service = make_service()
+
+        body = self.neighbours(service)
+
+        self.assertEqual(
+            body, {"position": 1, "count": 1, "previous": None, "next": None}
+        )
+
+    def test_an_unknown_service_is_not_found(self):
+        response = self.client.get(
+            reverse("api_service_neighbours", args=[uuid.uuid4()])
+        )
+
         self.assertEqual(response.status_code, 404)
