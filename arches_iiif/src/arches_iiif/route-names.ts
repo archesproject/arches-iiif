@@ -5,6 +5,8 @@ export const PLUGIN_SLUG = "arches-iiif";
 export const routeNames = {
     library: "library",
     newService: "new-service",
+    // The image servers page, on one server or the first.
+    imageServers: "image-servers",
     // Opens a service on its default tab.
     service: "service",
     serviceImages: "service-images",

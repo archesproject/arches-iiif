@@ -18,12 +18,12 @@ A user can call the API if they can view the **IIIF images** plugin (the same `v
 | Method and path | Does | Notes |
 |---|---|---|
 | `GET image-servers` | Lists image servers: the default first, then local, then partners | Not paged. Each has `status` (`online`, `offline` or `unknown`), `last_check`, `service_count` and `image_count` |
-| `POST image-servers` | Adds a server | Needs `add_imageserver`. The first local server becomes the default; making another the default moves it. A partner can't have an `upload_directory` or be the default |
+| `POST image-servers` | Adds a server | Needs `add_imageserver`. The first local server becomes the default; making another the default moves it. A partner can't have an `upload_directory` or be the default. `sample_image`, from the check, is the image it is tested with until it has its own |
 | `GET image-servers/<id>` | One server, with `services`: `[{id, label, image_count}]` | |
 | `PATCH image-servers/<id>` | Changes a server | Needs `change_imageserver` |
 | `DELETE image-servers/<id>` | Removes a server | Needs `delete_imageserver`. `409` while a service or image uses it |
 | `POST image-servers/<id>/test` | Tests a saved server and keeps the result | Returns the server. See [Image servers](image-servers.md#testing-a-server) |
-| `POST image-servers/check` | Tests a server before adding it; nothing is saved | Needs `add_imageserver`. `{kind, url, internal_url?, upload_directory?}`; `url` may be one of its images. Returns `{base_url, api_version, checks, can_add}` |
+| `POST image-servers/check` | Tests a server before adding it; nothing is saved | Needs `add_imageserver`. `{kind, url, internal_url?, upload_directory?}`; `url` may be one of its images. Returns `{base_url, sample_image, api_version, checks, can_add}`; `sample_image` is the image `url` named, or `""` |
 | `GET image-servers/setup` | What the user may do with servers, and a server found in Arches' settings | `{can_add, can_change, can_delete, suggested}`; `suggested` is `null` once added |
 | `GET services` | Lists services, most recently changed first (ties by id) | `search` matches the label or summary in any language, or an image's file name; default page 50, max 500 |
 | `POST services` | Creates a service | |

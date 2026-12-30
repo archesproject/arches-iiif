@@ -331,7 +331,7 @@ function isMissing(text: string): boolean {
 }
 
 .image-fields-form .empty {
-    border-color: var(--p-tag-warn-color);
+    border-color: var(--iiif-tag-warn-color);
 }
 
 .image-fields-form .formatting {

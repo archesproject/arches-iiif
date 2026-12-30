@@ -157,7 +157,10 @@ describe("NewServicePage", () => {
         expect(
             wrapper.find("#new-service-resource").attributes("disabled"),
         ).toBeDefined();
-        expect(wrapper.text()).toContain("Manage image servers");
+        const manage = wrapper
+            .findAll("a")
+            .find((link) => link.text() === "Manage image servers");
+        expect(manage!.attributes("href")).toBe("/plugins/arches-iiif/servers");
     });
 
     it("shows the server's message next to the field it is about", async () => {

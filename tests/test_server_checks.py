@@ -62,6 +62,9 @@ class CheckServerTests(SimpleTestCase):
             result = server_checks.check_server("partner", url)
 
         self.assertEqual(result["base_url"], "https://partner.example/iiif/3/")
+        self.assertEqual(
+            result["sample_image"], "https://partner.example/iiif/3/sheet-1"
+        )
         self.assertEqual(result["api_version"], "3")
         self.assertIn(
             {"code": "image_api", "level": "passed", "version": "3", "compliance": "1"},
@@ -73,7 +76,7 @@ class CheckServerTests(SimpleTestCase):
         with serve({base: answer(body=None)}):
             result = server_checks.check_server("partner", base)
 
-        self.assertEqual(result["base_url"], base)
+        self.assertEqual((result["base_url"], result["sample_image"]), (base, ""))
         self.assertEqual(
             codes(result),
             [("image_api_unknown", "warning"), ("reachable", "passed")],
@@ -322,6 +325,23 @@ class ImageServerAPITests(APITestCase):
         self.assertEqual(body["status"], "online")
         self.assertEqual(body["last_check"][0]["code"], "reachable")
         self.assertIsNotNone(body["last_checked_at"])
+
+    def test_a_server_without_images_is_tested_with_its_sample(self):
+        server = self.make_server(
+            kind="partner",
+            base_url="https://partner.example/iiif/3/",
+            sample_image="https://partner.example/iiif/3/sheet-1",
+        )
+
+        url = "https://partner.example/iiif/3/sheet-1/info.json"
+        with serve({url: answer(body=V3_INFO)}):
+            response = self.client.post(
+                reverse("api_image_server_test", args=[server.pk])
+            )
+
+        self.assertIn(
+            "image_api", [check["code"] for check in response.json()["last_check"]]
+        )
 
     def test_a_server_that_doesnt_answer_is_offline(self):
         server = self.make_server()

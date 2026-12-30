@@ -7,7 +7,11 @@
  * elements (p, a, h1, label) on this page; the resets put them back.
  */
 
-.iiif-app {
+/*
+ * The app's own tokens. Overlays (dialogs, popovers, menus, toasts) are
+ * attached to the body, outside .iiif-app, so they get them too.
+ */
+:is(.iiif-app, .p-dialog, .p-popover, .p-select-overlay, .p-menu, .p-toast) {
     --iiif-page-background: #f6f7f9;
     --iiif-card-border: #e2e8f0;
     --iiif-card-shadow:
@@ -37,9 +41,45 @@
     --iiif-inside-section: #f59e0b;
     --iiif-viewer-complete-mark: rgba(255, 255, 255, 0.4);
     --iiif-viewer-mark-outline: rgba(0, 0, 0, 0.35);
+    /*
+     * Tag colours, for pills and badges that aren't OpenVue Tags. OpenVue
+     * defines --p-tag-* only once a Tag is on the page, so each falls back to
+     * the palette colour the theme gives it.
+     */
+    --iiif-tag-primary-background: var(
+        --p-tag-primary-background,
+        var(--p-primary-100)
+    );
+    --iiif-tag-primary-color: var(--p-tag-primary-color, var(--p-primary-700));
+    --iiif-tag-secondary-background: var(
+        --p-tag-secondary-background,
+        var(--p-surface-100)
+    );
+    --iiif-tag-secondary-color: var(
+        --p-tag-secondary-color,
+        var(--p-surface-600)
+    );
+    --iiif-tag-warn-background: var(
+        --p-tag-warn-background,
+        var(--p-orange-100)
+    );
+    --iiif-tag-warn-color: var(--p-tag-warn-color, var(--p-orange-700));
+    --iiif-tag-danger-background: var(
+        --p-tag-danger-background,
+        var(--p-red-100)
+    );
+    --iiif-tag-danger-color: var(--p-tag-danger-color, var(--p-red-700));
 }
 
-.arches-dark .iiif-app {
+.arches-dark
+    :is(
+        .iiif-app,
+        .p-dialog,
+        .p-popover,
+        .p-select-overlay,
+        .p-menu,
+        .p-toast
+    ) {
     --iiif-page-background: #020617;
     --iiif-card-border: #1e293b;
     --iiif-subdued-title: #cbd5e1;
@@ -48,6 +88,29 @@
     --iiif-overlay-light-background: rgba(15, 23, 42, 0.85);
     --iiif-viewer-background: #020617;
     --iiif-viewer-thumbnail-background: #1e293b;
+    --iiif-tag-primary-background: var(
+        --p-tag-primary-background,
+        color-mix(in srgb, var(--p-primary-500), transparent 84%)
+    );
+    --iiif-tag-primary-color: var(--p-tag-primary-color, var(--p-primary-300));
+    --iiif-tag-secondary-background: var(
+        --p-tag-secondary-background,
+        var(--p-surface-800)
+    );
+    --iiif-tag-secondary-color: var(
+        --p-tag-secondary-color,
+        var(--p-surface-300)
+    );
+    --iiif-tag-warn-background: var(
+        --p-tag-warn-background,
+        color-mix(in srgb, var(--p-orange-500), transparent 84%)
+    );
+    --iiif-tag-warn-color: var(--p-tag-warn-color, var(--p-orange-300));
+    --iiif-tag-danger-background: var(
+        --p-tag-danger-background,
+        color-mix(in srgb, var(--p-red-500), transparent 84%)
+    );
+    --iiif-tag-danger-color: var(--p-tag-danger-color, var(--p-red-300));
 }
 
 .iiif-app {

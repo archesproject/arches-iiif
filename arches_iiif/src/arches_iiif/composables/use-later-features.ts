@@ -4,7 +4,9 @@ import { useGettext } from "vue3-gettext";
 // docs/PLAN.md says which release.
 export interface LaterFeatures {
     partnerServices: string;
-    imageServers: string;
+    partnerLogin: string;
+    scheduledChecks: string;
+    corsProxy: string;
     statusFilter: string;
     access: string;
     packageExport: string;
@@ -28,8 +30,14 @@ export function useLaterFeatures(): LaterFeatures {
         partnerServices: $gettext(
             "Adding a partner's service is coming in a later release.",
         ),
-        imageServers: $gettext(
-            "Managing image servers is coming in a later release.",
+        partnerLogin: $gettext(
+            "Signing in to a partner's server is coming in a later release.",
+        ),
+        scheduledChecks: $gettext(
+            "Checking servers on a schedule is coming in a later release. Until then, use Test connection.",
+        ),
+        corsProxy: $gettext(
+            "Routing a partner's images through Arches is coming in a later release.",
         ),
         statusFilter: $gettext(
             "Filtering by publishing status is coming in a later release.",

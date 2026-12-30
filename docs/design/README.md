@@ -9,9 +9,14 @@ Each PR that builds a screen shows screenshots of it in its description and name
 Two things about the Arches page affect every screen:
 
 - **1rem is 10px.** Arches sets `html { font-size: 0.625rem }`, so the boards' pixel sizes are written as rem divided by ten: base text 1.3rem, small text 1.2rem, page titles 2.2rem, controls 3.4rem high, borders 0.1rem. OpenVue gives default-size inputs, buttons and selects `font-size: 1rem`, so `app-base.css` sets them, and the overlays they open, to 1.3rem.
-- **Core's legacy stylesheets reach application components.** The build fences them off only from core's own components. Bootstrap and Arches classes such as `table`, `thumbnail`, `dropzone`, `page-header`, `breadcrumb`, `heading`, `card-grid` and `library-header` have global rules, and so do bare `p`, `a`, `h1` and `label`. `app-base.css` resets the element rules inside `.iiif-app`. Before naming a class, check that `arches/app/media/css` and Bootstrap don't define it.
+- **Core's legacy stylesheets reach application components.** The build fences them off only from core's own components. Bootstrap and Arches classes such as `table`, `thumbnail`, `dropzone`, `tag`, `page-header`, `breadcrumb`, `heading`, `card-grid` and `library-header` have global rules, and so do bare `p`, `a`, `h1` and `label`. `app-base.css` resets the element rules inside `.iiif-app`. Before naming a class, check that `arches/app/media/css` and Bootstrap don't define it.
 
 The palette and why it lives here are in [ADR 0006](../decisions/0006-theme.md).
+
+Two more things about OpenVue's tokens:
+
+- **Overlays sit outside `.iiif-app`.** Dialogs, popovers, menus and toasts are attached to the body, so `app-base.css` declares the app's `--iiif-*` tokens on them too.
+- **Component tokens exist only while the component is on the page.** OpenVue adds `--p-tag-*` once a `Tag` is mounted, so a pill styled with them has no colour on a page without one (the Image servers page has none). Pills and badges use `--iiif-tag-{primary,secondary,warn,danger}-{background,color}` instead, which take OpenVue's value when there is one and the same palette colour when not.
 
 ### Controls for later releases
 
@@ -23,7 +28,7 @@ Where a board shows a control that a later phase switches on (partner services, 
 IIIF images (/plugins/arches-iiif)
 ├── Library              all services; app tabs: Services · Image servers
 ├── New service
-├── Image servers        local and partner servers (admins only)
+├── Image servers        local and partner servers (read only without the server permissions)
 └── Service              header: name, previous/next service, tabs
     ├── Images           grid that adapts to the number of images
     ├── Viewer           OpenSeadragon, thumbnail strip, overview bar
@@ -60,7 +65,8 @@ The Images and Viewer tabs change with the number of images in a service.
 | Svc200SectionsFields | 4 | `CreateFromFieldsDialog`, `section-grouping.ts`, Undo in `useSectionEditing` |
 | Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceCard`, `OtherFieldsCard`, `SectionsLinkCard`, `ManifestPanel`, `LeaveDialog`, `service-draft.ts`, `manifest-preview.ts` (4d); editing in `OtherFieldsCard`, `DeleteFieldDialog`, `fields-draft.ts`, `use-field-editing.ts` (4e) |
 | Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishStatusCard`, `ManifestAddressCard`, `AccessCard`, `LinkedResourcesCard`, `PackageExportCard`, `VersionsPanel`, `use-publishing.ts`, and `PublishStatus` in the header and library (5b); `ChecksCard`, `PendingChanges`, `use-publish-wording.ts` (5c); `VersionDialog`, `RestoreVersionDialog` (5d) |
-| SrvLocal, SrvRemote, SrvAdd, First* | 6 | `ImageServersPage`, `ServerForm`, `FirstRunPanel` |
+| SrvLocal, SrvRemote, SrvAdd | 6 | `ImageServersPage`, `ServerList`, `ServerDetails`, `AddServerDialog`, `CheckList`, `use-image-servers.ts`, `use-server-wording.ts`, `server-draft.ts`, and the app bar's Image servers tab (6b) |
+| First* | 6 | `FirstRunPanel` |
 | Remote*, MainImport | 6 | `SourceTab`, `ImportPartnerDialog` |
 
 Component names are a starting point; each PR may adjust them. Pieces both the Images and Viewer tabs use (`ImageEditPanel`, `SidePanel`, `ImageHeading`, `EditingLanguage`, `useServiceImages`, `useImageDraft`, `useMetadataFields`, the image filters and the size bands) live in `ServicePage/` rather than in either tab.
@@ -104,3 +110,9 @@ The Checks card lists the checks (see [Publishing](../publishing.md#checks)); ea
 The manifest address card gives the address for IIIF Presentation 3 or 2, with Copy, and for 2 lists what the 2.1 copy can't hold. The side panel lists the versions, newest first, with when, who, any note, and which version a restore published again. Who can see it, linked resources, package export, the change feed, and opening in Mirador or Universal Viewer are shown disabled until the releases that bring them.
 
 The boards show View and Restore on each version but not what they open, so these follow the app's other dialogs. View opens `VersionDialog`: what restoring the version would change for viewers, and its manifest as published, in IIIF 3 or 2. Restore, from the list or the dialog, asks first (`RestoreVersionDialog`), saying which number it is published as and that the tabs' edits stay; afterwards the tab says which version was restored, like a publish does.
+
+## Image servers
+
+The Image servers page follows SrvLocal and SrvRemote: the servers in two groups on the left (managed by this Arches, partners), and the one picked on the right ([Image servers](../image-servers.md#the-image-servers-page)). The page tests every server when it opens, so a card shows "Checking…" until its result is in, then the app bar counts the servers online. A partner's card says Arches only reads from it, and its Login and scheduled-check fields are shown disabled until the releases that bring them.
+
+The boards give the delete capability as allowed for a local server; Arches never deletes image files (removing an image leaves its file, see [Uploading images](../uploads.md)), so the page says "Delete: Arches leaves image files in place". SrvAdd's "Route through Arches proxy" is shown disabled: Phase 6 checks CORS and warns, and the proxy comes later.

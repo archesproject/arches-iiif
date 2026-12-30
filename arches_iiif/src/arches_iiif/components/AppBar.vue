@@ -5,22 +5,41 @@ import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-
 import { fetchImageServers, fetchServices } from "@/arches_iiif/api.ts";
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 
+import type { ImageServer } from "@/arches_iiif/types.ts";
+
 const route = useRoute();
-const { $gettext } = useGettext();
-const laterFeatures = useLaterFeatures();
+const { $gettext, interpolate } = useGettext();
 const { version } = useServicesChanged();
 
 const serviceCount = ref<number | null>(null);
-const serverCount = ref<number | null>(null);
+const servers = ref<ImageServer[] | null>(null);
 
+const onServers = computed(
+    (): boolean => route.name === routeNames.imageServers,
+);
+// The services pill covers the library and every service page.
+const onServices = computed((): boolean => !onServers.value);
 const onLibrary = computed((): boolean => route.name === routeNames.library);
+
+// How many servers are online, or that none is set up.
+const serverBadge = computed((): string | null => {
+    if (servers.value === null) {
+        return null;
+    }
+    if (servers.value.length === 0) {
+        return $gettext("Not set up");
+    }
+    const online = servers.value.filter(
+        (server) => server.status === "online",
+    ).length;
+    return online > 0
+        ? interpolate($gettext("● %{count} online"), { count: online })
+        : String(servers.value.length);
+});
 const showNewButton = computed(
     (): boolean => route.name !== routeNames.newService,
 );
@@ -37,11 +56,13 @@ watchEffect(async () => {
 });
 
 watchEffect(async () => {
+    void version.value;
+    // Opening the servers page tests them, so look again when leaving it.
+    void onServers.value;
     try {
-        const servers = await fetchImageServers();
-        serverCount.value = servers.length;
+        servers.value = await fetchImageServers();
     } catch {
-        serverCount.value = null;
+        servers.value = null;
     }
 });
 </script>
@@ -53,7 +74,8 @@ watchEffect(async () => {
             :aria-label="$gettext('IIIF manager')"
         >
             <router-link
-                class="pill active"
+                class="pill"
+                :class="{ active: onServices }"
                 :to="{ name: routeNames.library }"
                 :aria-current="onLibrary ? 'page' : undefined"
             >
@@ -65,20 +87,21 @@ watchEffect(async () => {
                     {{ serviceCount }}
                 </span>
             </router-link>
-            <LaterFeature :message="laterFeatures.imageServers">
+            <router-link
+                class="pill"
+                :class="{ active: onServers }"
+                :to="{ name: routeNames.imageServers }"
+                :aria-current="onServers ? 'page' : undefined"
+            >
+                <span>{{ $gettext("Image servers") }}</span>
                 <span
-                    class="pill disabled"
-                    aria-disabled="true"
+                    v-if="serverBadge !== null"
+                    class="count"
+                    :class="{ warn: servers?.length === 0 }"
                 >
-                    <span>{{ $gettext("Image servers") }}</span>
-                    <span
-                        v-if="serverCount !== null"
-                        class="count"
-                    >
-                        {{ serverCount }}
-                    </span>
+                    {{ serverBadge }}
                 </span>
-            </LaterFeature>
+            </router-link>
         </nav>
         <Button
             v-if="showNewButton"
@@ -130,14 +153,18 @@ watchEffect(async () => {
     color: var(--p-primary-contrast-color);
 }
 
-.app-bar .pill.disabled {
-    cursor: default;
-    opacity: 0.6;
-}
-
 .app-bar .pill .count {
     font-weight: 400;
     opacity: 0.75;
+}
+
+.app-bar .pill .count.warn {
+    padding: 0 0.6rem;
+    border-radius: 10rem;
+    background: var(--iiif-tag-warn-background);
+    color: var(--iiif-tag-warn-color);
+    font-weight: 600;
+    opacity: 1;
 }
 
 .app-bar .new-service {

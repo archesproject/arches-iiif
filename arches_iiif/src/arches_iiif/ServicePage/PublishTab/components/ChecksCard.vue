@@ -189,13 +189,13 @@ const rows = computed((): CheckRow[] => {
 }
 
 .checks-card .warning .check-icon {
-    background: var(--p-tag-warn-background);
-    color: var(--p-tag-warn-color);
+    background: var(--iiif-tag-warn-background);
+    color: var(--iiif-tag-warn-color);
 }
 
 .checks-card .problem .check-icon {
-    background: var(--p-tag-danger-background);
-    color: var(--p-tag-danger-color);
+    background: var(--iiif-tag-danger-background);
+    color: var(--iiif-tag-danger-color);
 }
 
 .checks-card .check-text {

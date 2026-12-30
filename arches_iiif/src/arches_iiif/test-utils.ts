@@ -74,6 +74,7 @@ export function makeImageServer(
         api_version: "3",
         upload_directory: "",
         is_default: false,
+        sample_image: "",
         owner: "",
         contact: "",
         last_check: null,

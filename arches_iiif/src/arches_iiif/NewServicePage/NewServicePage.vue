@@ -240,11 +240,12 @@ async function save(): Promise<void> {
                         :disabled="localServers.length === 0"
                         :placeholder="$gettext('No image server is set up yet')"
                     />
-                    <LaterFeature :message="laterFeatures.imageServers">
-                        <span class="manage-servers">{{
-                            $gettext("Manage image servers")
-                        }}</span>
-                    </LaterFeature>
+                    <router-link
+                        class="manage-servers"
+                        :to="{ name: routeNames.imageServers }"
+                    >
+                        {{ $gettext("Manage image servers") }}
+                    </router-link>
                 </div>
 
                 <div class="field">

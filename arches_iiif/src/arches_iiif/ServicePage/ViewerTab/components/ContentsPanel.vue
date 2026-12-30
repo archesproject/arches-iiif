@@ -248,7 +248,7 @@ function barLabel(row: ContentsRow): string {
 .contents-panel .fill {
     display: block;
     block-size: 100%;
-    background: var(--p-tag-warn-color);
+    background: var(--iiif-tag-warn-color);
 }
 
 .contents-panel .fill.mostly {

@@ -134,10 +134,12 @@ def check_server(
     check, which matters only for partners: a local server is reached
     through Arches.
 
-    Returns {base_url, api_version, checks}: base_url is url, or the folder
-    of the image it named.
+    Returns {base_url, sample_image, api_version, checks}: base_url is url,
+    or the folder of the image it named; sample_image is that image, kept to
+    test the server with later.
     """
     base_url = url
+    found_image = ""
     probe = None
     if not sample_image:
         # Someone may have pasted one of its images.
@@ -145,6 +147,7 @@ def check_server(
         attempt = Probe(info_url(reach(image, url, internal_url)), origin)
         if attempt.json() is not None:
             probe = attempt
+            found_image = image
             base_url = image.rstrip("/").rsplit("/", 1)[0] + "/"
     else:
         probe = Probe(info_url(reach(sample_image, url, internal_url)), origin)
@@ -192,7 +195,12 @@ def check_server(
 
     order = {PROBLEM: 0, WARNING: 1, PASSED: 2}
     checks.sort(key=lambda check: order[check["level"]])
-    return {"base_url": base_url, "api_version": version, "checks": checks}
+    return {
+        "base_url": base_url,
+        "sample_image": found_image,
+        "api_version": version,
+        "checks": checks,
+    }
 
 
 def reach(image_url, base_url, internal_url):

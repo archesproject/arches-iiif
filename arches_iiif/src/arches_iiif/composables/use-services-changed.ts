@@ -3,7 +3,8 @@ import { inject, provide, ref } from "vue";
 import type { InjectionKey, Ref } from "vue";
 
 export interface ServicesChanged {
-    // Goes up by one each time a service is created or deleted.
+    // Goes up by one each time a service or image server is created,
+    // changed or removed.
     version: Ref<number>;
     notify: () => void;
 }

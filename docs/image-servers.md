@@ -25,7 +25,7 @@ A server that a service, or any image, uses can't be removed (`409`): those imag
 The IIIF Image API has no request for a whole server, only for one image's `info.json`, so a test asks for an image:
 
 1. When checking a new server, the address given may be one of its images (or that image's `info.json`), as people often copy one from a viewer. If it answers as an image, the server's base URL is the folder above it.
-2. A saved server is tested with one of its images, if it has any, reached through `internal_url` when set.
+2. A saved server is tested with one of its images, if it has any, reached through `internal_url` when set. Until it has images, it is tested with its `sample_image`: the image named when it was added, which the check returns as `sample_image`. A partner added from one of its images keeps reporting its Image API version this way.
 3. Otherwise the test can only ask the base URL whether the server answers.
 
 | Code | Level | Meaning |
@@ -44,6 +44,18 @@ Core's settings already name a Cantaloupe server: `CANTALOUPE_HTTP_ENDPOINT` (de
 
 The first local server added becomes the default.
 
+## The Image servers page
+
+The app bar's **Image servers** tab (`/plugins/arches-iiif/servers`, or `…/servers/<id>` for one server) lists the servers Arches manages and partners' servers, and shows the one picked:
+
+- **Connection**: the checks from its last test. Opening the page tests every server, so the statuses are current; **Test connection** tests the one shown again.
+- Its name and addresses, Image API version and, for a local server, its upload folder and whether it is the default; for a partner, its owner and contact. **Save** sends only what changed.
+- **What Arches can do here**: serve its images, upload to it (local servers with an upload folder) and, never, delete files: removing an image or a server leaves the files in place.
+- **Used by**: the services that use it, linked to each. **Remove** is offered only when none does.
+- **Add image server** asks which kind, checks the address (an image's address is fine) and shows the results; a server that doesn't answer can't be added. For a local server the public URL can differ from the address checked, which is then kept as `internal_url`.
+
+Those without the permissions above see the same page read only, with a note saying so. The app bar's badge says how many servers are online, or "Not set up" when there are none.
+
 ## Not yet
 
-The Image servers page (6b) and first-run setup (6c) use this API. Daily reachability checks, partner logins and routing a partner's images through Arches when it doesn't allow CORS come later ([PLAN.md](PLAN.md)).
+First-run setup (6c) uses this API too. Daily reachability checks, partner logins and routing a partner's images through Arches when it doesn't allow CORS come later ([PLAN.md](PLAN.md)).

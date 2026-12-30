@@ -101,15 +101,13 @@ watchEffect(async () => {
                     </div>
                 </template>
                 <div class="actions">
-                    <LaterFeature
+                    <Button
                         v-if="!isLoading && !localServer"
-                        :message="laterFeatures.imageServers"
-                    >
-                        <Button
-                            :label="$gettext('Set up an image server')"
-                            :disabled="true"
-                        />
-                    </LaterFeature>
+                        as="router-link"
+                        class="set-up"
+                        :label="$gettext('Set up an image server')"
+                        :to="{ name: routeNames.imageServers }"
+                    />
                     <Button
                         as="router-link"
                         class="create"

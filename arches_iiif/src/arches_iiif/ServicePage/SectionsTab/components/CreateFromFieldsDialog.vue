@@ -327,7 +327,7 @@ function create(): void {
 }
 
 .fields-form .level-count .warning {
-    color: var(--p-tag-warn-color);
+    color: var(--iiif-tag-warn-color);
 }
 
 .fields-form .preview {
