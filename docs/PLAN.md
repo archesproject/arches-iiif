@@ -81,7 +81,7 @@ Daily checks, updating a linked service automatically, routing a partner's image
 Phase 7 switches on what the editing screens show disabled. It is six PRs:
 
 - 7a: Preview manifest: an endpoint that builds both manifests from what is saved, without publishing, and the header's button, which shows them in IIIF 3 or 2.
-- 7b: setting the provider (Details' Change): who provides the images, by name and homepage.
+- 7b: setting the provider (Details' Change): who provides the images, by name and homepage. A service without its own gets the site's, from the `ARCHES_IIIF_PROVIDER` setting.
 - 7c: bold, italic and links in summaries: the B / I / a tools format the selected text; the summary is stored as the HTML IIIF allows (`b`, `i`, `a`, `br`, `p`), cleaned on the server when saved.
 - 7d: editing in more languages: "+ Language" and the language tags on the Details card and image panels pick one editing language for the service page (starting as the Arches menu's), which every editor then edits; values in other languages are kept.
 - 7e: adding images from a IIIF manifest (Add images › From a IIIF manifest): check it, pick its canvases (all ticked), and add them at the end or after the selected image, with their labels, rights and metadata. The images stay on the partner's server, which is added as a partner server; the manifest's own title and sections aren't imported.

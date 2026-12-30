@@ -88,6 +88,12 @@ Design decisions are recorded in [docs/decisions](docs/decisions). The screens b
 
     Canvas and image service IDs are kept, so existing annotations keep working. After importing, edit those services here rather than in core's old page. See [docs/importer.md](docs/importer.md).
 
+9. Optionally, name who provides your images in the project's settings. Manifests of services that don't name their own provider use it:
+
+    ```python
+    ARCHES_IIIF_PROVIDER = {"name": "Example Museum", "homepage": "https://museum.example.org"}
+    ```
+
 The REST API the screens use is described in [docs/api.md](docs/api.md).
 
 ## Developing

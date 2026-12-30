@@ -15,7 +15,6 @@ export interface LaterFeatures {
     openInViewer: string;
     resourceLinks: string;
     upload: string;
-    provider: string;
     contentState: string;
     viewLinks: string;
     languages: string;
@@ -78,9 +77,6 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         summaryFormatting: $gettext(
             "Bold, italic and links in summaries are coming in a later release.",
-        ),
-        provider: $gettext(
-            "Setting the provider is coming in a later release.",
         ),
     };
 }

@@ -56,6 +56,7 @@ describe("draftOf", () => {
             direction: "right-to-left",
             imageServer: "server-1",
             startImage: "image-3",
+            provider: null,
         });
     });
 
@@ -140,5 +141,27 @@ describe("changesFrom", () => {
                 "en",
             ),
         ).toEqual({ required_statement: null });
+    });
+
+    it("sets and clears the provider", () => {
+        const provider = [{ type: "Agent", label: { none: ["Archives"] } }];
+        const service = makeService();
+        const draft = draftOf(service, "en");
+
+        expect(changesFrom({ ...draft, provider }, service, "en")).toEqual({
+            provider,
+        });
+
+        const withProvider = makeService({ provider });
+        expect(
+            changesFrom(draftOf(withProvider, "en"), withProvider, "en"),
+        ).toEqual({});
+        expect(
+            changesFrom(
+                { ...draftOf(withProvider, "en"), provider: null },
+                withProvider,
+                "en",
+            ),
+        ).toEqual({ provider: null });
     });
 });

@@ -102,6 +102,12 @@ The Details tab edits the service's own fields as a draft (`service-draft.ts`), 
 
 The Other fields card has three columns: the service's own fields (label and value, written as the manifest's `metadata`), the fields on every image and the fields on every section. Rows are a draft too (`fields-draft.ts`, `use-field-editing.ts`), so Save covers the Service card and the fields together. Save sends the service's PATCH first, then one request per field change: deletes, then renames and values, then new fields. Each step updates the page as it succeeds; if one fails Save stops there, keeps what was saved and names the field that wasn't. × on a field with values opens `DeleteFieldDialog` ("Its values on N images go too"); a field without values is marked at once. A marked row shows "Deleted on Save" with Undo. An image field that some images leave empty links to the Images tab, filtered to the images missing it.
 
+**Change** beside the provider (7b) opens `ProviderDialog`: a name and a homepage, which join the draft like the card's other fields. Differences from the board:
+
+- A service without its own provider shows the site's, noted "Site default, from this site's settings. Change it here for this service." The board says "Arches system settings"; the default is the `ARCHES_IIIF_PROVIDER` Django setting ([Manifests](../manifests.md#provider)).
+- The dialog's **Use the site default** (or **Remove the provider** when the site has none) clears the service's own provider.
+- Only the first agent's name and homepage are edited; a logo or other agents in an imported provider are kept but not shown.
+
 OpenSeadragon draws with its canvas drawer, not its default WebGL one. WebGL can't use tiles from another origin unless the image server sends CORS headers, and many don't: a partner's server, or a local Cantaloupe whose `info.json` names its own address rather than the address Arches proxies it at. With WebGL those images stay blank; the canvas drawer shows them either way.
 
 ## Publish

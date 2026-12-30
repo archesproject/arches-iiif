@@ -92,8 +92,10 @@ export function manifestPreview(
     if (service.viewing_direction !== LEFT_TO_RIGHT) {
         manifest.viewingDirection = service.viewing_direction;
     }
-    if (service.provider) {
-        manifest.provider = service.provider;
+    // The service's own provider, else the site's, as build_v3() writes it.
+    const provider = service.provider ?? service.site_provider;
+    if (provider) {
+        manifest.provider = provider;
     }
     const cover =
         images.find((image) => image.id === service.thumbnail_image) ??

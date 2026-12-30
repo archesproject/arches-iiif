@@ -367,7 +367,7 @@ function openSections(): void {
                 :image-servers="imageServers"
                 :images="images"
                 :cover-image-id="service.thumbnail_image"
-                :provider="service.provider"
+                :site-provider="service.site_provider"
                 :errors="errors"
                 :read-only="isReadOnly"
                 :partner-server-id="partnerServerId"

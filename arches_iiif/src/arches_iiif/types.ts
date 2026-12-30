@@ -142,9 +142,16 @@ interface DescriptiveFields {
     behavior: string[];
 }
 
+// A IIIF Agent: who provides the images. Kept as given, so an imported
+// logo or seeAlso stays.
+export type ProviderAgent = Record<string, unknown>;
+
 export interface Service extends DescriptiveFields {
     id: string;
-    provider: Record<string, unknown>[] | null;
+    provider: ProviderAgent[] | null;
+    // What a service without its own provider gets: the site's default
+    // (ARCHES_IIIF_PROVIDER), or null.
+    site_provider: ProviderAgent[] | null;
     viewing_direction: ViewingDirection;
     image_server: string | null;
     thumbnail_image: string | null;
@@ -329,6 +336,7 @@ export type ServiceChanges = Partial<
         | "published_at"
         | "manifest_url"
         | "manifest_v2_url"
+        | "site_provider"
         | "created_at"
         | "updated_at"
     >
