@@ -112,7 +112,9 @@ The Checks card lists the checks (see [Publishing](../publishing.md#checks)); ea
 
 The manifest address card gives the address for IIIF Presentation 3 or 2, with Copy, and for 2 lists what the 2.1 copy can't hold. The side panel lists the versions, newest first, with when, who, any note, and which version a restore published again. Who can see it, linked resources, package export, the change feed, and opening in Mirador or Universal Viewer are shown disabled until the releases that bring them.
 
-The boards show View and Restore on each version but not what they open, so these follow the app's other dialogs. View opens `VersionDialog`: what restoring the version would change for viewers, and its manifest as published, in IIIF 3 or 2. Restore, from the list or the dialog, asks first (`RestoreVersionDialog`), saying which number it is published as and that the tabs' edits stay; afterwards the tab says which version was restored, like a publish does.
+The boards show View and Restore on each version but not what they open, so these follow the app's other dialogs. View opens `VersionDialog`: what restoring the version would change for viewers, and its manifest as published, in IIIF 3 or 2 (`ManifestJson`). Restore, from the list or the dialog, asks first (`RestoreVersionDialog`), saying which number it is published as and that the tabs' edits stay; afterwards the tab says which version was restored, like a publish does.
+
+The header's **Preview manifest**, on every tab of a service made here, opens `PreviewManifestDialog` (7a). The boards show the button but not what it opens, so it follows `VersionDialog`: the manifests publishing now would make, from what is saved, in IIIF 3 or 2 (the same `ManifestJson`). It says the preview isn't published, and warns when the Details tab has changes not saved yet, which aren't in it.
 
 ## Image servers
 

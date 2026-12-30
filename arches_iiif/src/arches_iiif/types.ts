@@ -264,9 +264,14 @@ export interface PublishedVersion {
 
 // One version with its manifests, and what restoring it would change for
 // viewers: null for the live version.
-export interface PublishedVersionDetail extends PublishedVersion {
+// A service's manifests in IIIF Presentation 3 and 2.1.
+export interface ManifestPreview {
     manifest_v3: Record<string, unknown>;
     manifest_v2: Record<string, unknown>;
+}
+
+export interface PublishedVersionDetail
+    extends PublishedVersion, ManifestPreview {
     changes_from_live: PublishChange[] | null;
 }
 

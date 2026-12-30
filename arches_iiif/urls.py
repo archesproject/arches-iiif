@@ -137,6 +137,11 @@ urlpatterns = [
         name="api_service_changes",
     ),
     path(
+        "api/iiif/services/<uuid:service_id>/preview",
+        api.ServicePreviewView.as_view(),
+        name="api_service_preview",
+    ),
+    path(
         "api/iiif/services/<uuid:service_id>/versions",
         api.PublishedVersionListView.as_view(),
         name="api_service_versions",

@@ -5,16 +5,15 @@ import { useGettext } from "vue3-gettext";
 import Button from "openvue/button";
 import Tag from "openvue/tag";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
 import ServiceStepper from "@/arches_iiif/ServicePage/components/ServiceStepper.vue";
 import ServiceSwitcher from "@/arches_iiif/ServicePage/components/ServiceSwitcher.vue";
 import ServiceTabs from "@/arches_iiif/ServicePage/components/ServiceTabs.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 
 const SAVE_REQUESTED_EVENT = "save-requested" as const;
+const PREVIEW_REQUESTED_EVENT = "preview-requested" as const;
 
 const props = defineProps<{
     serviceId: string;
@@ -35,10 +34,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     (event: typeof SAVE_REQUESTED_EVENT): void;
+    (event: typeof PREVIEW_REQUESTED_EVENT): void;
 }>();
 
 const { $gettext } = useGettext();
-const laterFeatures = useLaterFeatures();
 
 const saveTitle = computed((): string => {
     if (!props.hasEdits) {
@@ -127,14 +126,12 @@ const saveTitle = computed((): string => {
             v-else
             class="actions"
         >
-            <LaterFeature :message="laterFeatures.manifestPreview">
-                <Button
-                    size="small"
-                    variant="outlined"
-                    :label="$gettext('Preview manifest')"
-                    :disabled="true"
-                />
-            </LaterFeature>
+            <Button
+                size="small"
+                variant="outlined"
+                :label="$gettext('Preview manifest')"
+                @click="emit(PREVIEW_REQUESTED_EVENT)"
+            />
             <span :title="saveTitle">
                 <Button
                     size="small"

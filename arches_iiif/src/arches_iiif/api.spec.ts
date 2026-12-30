@@ -12,6 +12,7 @@ import {
     fetchFieldValues,
     fetchFields,
     fetchSections,
+    fetchManifestPreview,
     fetchVersion,
     fetchVersions,
     indentSection,
@@ -234,6 +235,12 @@ describe("arches-iiif API client", () => {
             name: "fetchChanges",
             call: () => fetchChanges("s1"),
             url: "arches_iiif:api_service_changes/s1",
+            method: "GET",
+        },
+        {
+            name: "fetchManifestPreview",
+            call: () => fetchManifestPreview("s1"),
+            url: "arches_iiif:api_service_preview/s1",
             method: "GET",
         },
         {
