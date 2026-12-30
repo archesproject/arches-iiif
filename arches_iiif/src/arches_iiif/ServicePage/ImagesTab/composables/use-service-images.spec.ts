@@ -99,7 +99,7 @@ describe("useServiceImages", () => {
         expect(fetchImagesMock).toHaveBeenCalledTimes(1);
     });
 
-    it("keeps image fields and which images have them", async () => {
+    it("keeps image fields and each image's values", async () => {
         fetchFieldsMock.mockResolvedValue([
             makeField("specimen", "image"),
             makeField("donor", "service"),
@@ -113,17 +113,17 @@ describe("useServiceImages", () => {
         );
         fetchSectionsMock.mockResolvedValue([makeSection("part", 1, 1)]);
 
-        const { imageFields, filledFields, sections } = load();
+        const { imageFields, fieldValues, sections } = load();
         await flushPromises();
 
         expect(imageFields.value.map((field) => field.id)).toEqual([
             "specimen",
         ]);
-        expect([...filledFields.value.get("image-1")!]).toEqual([
-            "specimen",
-            "light",
+        expect([...fieldValues.value.get("image-1")!]).toEqual([
+            ["specimen", { en: ["x"] }],
+            ["light", { en: ["x"] }],
         ]);
-        expect(filledFields.value.size).toBe(1);
+        expect(fieldValues.value.size).toBe(1);
         expect(sections.value).toHaveLength(1);
     });
 
@@ -205,5 +205,36 @@ describe("useServiceImages", () => {
                 ["image-2", 3],
             ],
         );
+    });
+
+    it("shows a saved image in place", async () => {
+        fetchImagesMock.mockResolvedValue(pageOf([makeImage(1), makeImage(2)]));
+        const { images, applyImage } = load();
+        await flushPromises();
+
+        applyImage(makeImage(2, { label: { en: ["Back"] } }));
+
+        expect(images.value.map((image) => image.label)).toEqual([
+            makeImage(1).label,
+            { en: ["Back"] },
+        ]);
+    });
+
+    it("sets and removes a saved field value", async () => {
+        fetchValuesMock.mockResolvedValue(
+            pageOf([makeValue("specimen", "image-1")]),
+        );
+        const { fieldValues, applyFieldValue } = load();
+        await flushPromises();
+        const before = fieldValues.value;
+
+        applyFieldValue("image-2", "light", { en: ["Daylight"] });
+        applyFieldValue("image-1", "specimen", {});
+
+        expect(fieldValues.value).not.toBe(before);
+        expect(fieldValues.value.get("image-2")?.get("light")).toEqual({
+            en: ["Daylight"],
+        });
+        expect(fieldValues.value.get("image-1")?.has("specimen")).toBe(false);
     });
 });

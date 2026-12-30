@@ -7,6 +7,9 @@ import Skeleton from "openvue/skeleton";
 import { useConfirm } from "openvue/useconfirm";
 import { useToast } from "openvue/usetoast";
 
+import BulkEditPanel from "@/arches_iiif/ServicePage/ImagesTab/components/BulkEditPanel.vue";
+import FieldCoverage from "@/arches_iiif/ServicePage/ImagesTab/components/FieldCoverage.vue";
+import ImageEditPanel from "@/arches_iiif/ServicePage/ImagesTab/components/ImageEditPanel.vue";
 import ImageGrid from "@/arches_iiif/ServicePage/ImagesTab/components/ImageGrid.vue";
 import ImagePager from "@/arches_iiif/ServicePage/ImagesTab/components/ImagePager.vue";
 import ImagesToolbar from "@/arches_iiif/ServicePage/ImagesTab/components/ImagesToolbar.vue";
@@ -37,7 +40,9 @@ import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type {
+    CoverageRow,
     MissingChip,
+    OtherField,
     SectionOption,
 } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
 import type { Section } from "@/arches_iiif/types.ts";
@@ -58,14 +63,16 @@ const { reload: reloadService } = useService();
 const {
     images,
     imageFields,
-    filledFields,
+    fieldValues,
     sections,
     isLoading,
     error,
     reload,
     showOrder,
+    applyImage,
+    applyFieldValue,
 } = useServiceImages(toRef(props, "serviceId"));
-const fields = useMetadataFields(imageFields, filledFields);
+const fields = useMetadataFields(imageFields, fieldValues);
 
 const search = ref("");
 const missingKey = ref<string | null>(null);
@@ -74,6 +81,7 @@ const selectedIds = ref(new Set<string>());
 const page = ref(0);
 const isMoving = ref(false);
 const moveDialogVisible = ref(false);
+const isPanelHidden = ref(false);
 
 const band = computed(() => sizeBand(images.value.length));
 const layout = computed(() => BAND_LAYOUTS[band.value]);
@@ -127,6 +135,41 @@ const missingChips = computed((): MissingChip[] =>
 
 const completeCount = computed((): number =>
     countComplete(images.value, fields.value),
+);
+
+const coverageRows = computed((): CoverageRow[] =>
+    fields.value.map((field) => ({
+        key: field.key,
+        label: field.label,
+        filledCount: images.value.length - countMissing(images.value, field),
+    })),
+);
+
+const coverageIntro = computed((): string =>
+    band.value === "few"
+        ? $gettext(
+              "Select an image to edit it; select several to edit them together.",
+          )
+        : $gettext("Every number is a link to the images missing that field."),
+);
+
+// In page order, so bulk edit goes through them as the grid shows them.
+const selectedImages = computed(() =>
+    images.value.filter((image) => selectedIds.value.has(image.id)),
+);
+
+// The image the side panel edits: the only image, or the one selected.
+const editedImage = computed(() => {
+    const candidates =
+        band.value === "one" ? images.value : selectedImages.value;
+    return candidates.length === 1 ? candidates[0] : null;
+});
+
+const otherFields = computed((): OtherField[] =>
+    imageFields.value.map((field) => ({
+        id: field.id,
+        label: textIn(field.label, current) || $gettext("Untitled field"),
+    })),
 );
 
 const sectionOptions = computed((): SectionOption[] =>
@@ -332,106 +375,244 @@ async function remove(imageIds: string[]): Promise<void> {
 </script>
 
 <template>
-    <section
-        class="images-tab"
-        :aria-label="$gettext('Images')"
-    >
-        <Message
-            v-if="error"
-            severity="error"
+    <div class="images-tab">
+        <section
+            class="images-main"
+            :aria-label="$gettext('Images')"
         >
-            {{ error }}
-        </Message>
-        <Skeleton
-            v-else-if="isLoading && images.length === 0"
-            height="20rem"
-        />
-        <template v-else>
-            <ImagesToolbar
-                v-if="layout.hasToolbar"
-                v-model:search="search"
-                v-model:missing-key="missingKey"
-                v-model:section-id="sectionId"
-                :total="images.length"
-                :complete-count="completeCount"
-                :missing-chips="missingChips"
-                :section-options="sectionOptions"
-            />
-            <SingleImage
-                v-if="band === 'one'"
-                :name="
-                    firstImage
-                        ? textIn(firstImage.label, current) ||
-                          firstImage.file_name
-                        : null
-                "
-                :details="firstImageDetails"
-                :thumbnail-url="
-                    firstImage
-                        ? thumbnailUrl(
-                              firstImage.image_service_url,
-                              layout.thumbnailSize,
-                          )
-                        : null
-                "
+            <Message
+                v-if="error"
+                severity="error"
+            >
+                {{ error }}
+            </Message>
+            <Skeleton
+                v-else-if="isLoading && images.length === 0"
+                height="20rem"
             />
             <template v-else>
-                <ResultsBar
-                    :shown-count="shownImages.length"
+                <ImagesToolbar
+                    v-if="layout.hasToolbar"
+                    v-model:search="search"
+                    v-model:missing-key="missingKey"
+                    v-model:section-id="sectionId"
                     :total="images.length"
-                    :selected-count="selectedIds.size"
-                    :filter-label="filterLabel"
-                    :hint="hint"
-                    @filter-cleared="clearFilter"
-                    @move-requested="moveDialogVisible = true"
-                    @remove-requested="requestRemove"
+                    :complete-count="completeCount"
+                    :missing-chips="missingChips"
+                    :section-options="sectionOptions"
                 />
-                <p
-                    v-if="shownImages.length === 0"
-                    class="no-match"
-                >
-                    {{ $gettext("No images match.") }}
-                </p>
-                <ImageGrid
-                    v-else
-                    :images="pageImages"
-                    :fields="fields"
-                    :selected-ids="selectedIds"
-                    :card-min-width="layout.cardMinWidth"
-                    :aspect-ratio="layout.aspectRatio"
-                    :thumbnail-size="layout.thumbnailSize"
-                    :can-drag="canDrag"
-                    :show-add-tile="band !== 'many' && !isFiltered"
-                    @selection-toggled="toggleSelected($event.imageId)"
-                    @image-opened="selectOnly($event.imageId)"
-                    @image-dropped="
-                        dropImage($event.draggedId, $event.targetId)
+                <SingleImage
+                    v-if="band === 'one'"
+                    :name="
+                        firstImage
+                            ? textIn(firstImage.label, current) ||
+                              firstImage.file_name
+                            : null
+                    "
+                    :details="firstImageDetails"
+                    :thumbnail-url="
+                        firstImage
+                            ? thumbnailUrl(
+                                  firstImage.image_service_url,
+                                  layout.thumbnailSize,
+                              )
+                            : null
                     "
                 />
-                <ImagePager
-                    v-if="pageCount > 1"
-                    v-model:page="page"
-                    :page-count="pageCount"
-                    :shown-count="shownImages.length"
-                />
-                <MoveImagesDialog
-                    v-model:visible="moveDialogVisible"
-                    :count="selectedIds.size"
-                    :last-position="
-                        lastMovePosition(images.length, selectedIds.size)
-                    "
-                    @moved="moveSelected($event.position)"
-                />
+                <template v-else>
+                    <ResultsBar
+                        :shown-count="shownImages.length"
+                        :total="images.length"
+                        :selected-count="selectedIds.size"
+                        :filter-label="filterLabel"
+                        :hint="hint"
+                        @filter-cleared="clearFilter"
+                        @move-requested="moveDialogVisible = true"
+                        @remove-requested="requestRemove"
+                    />
+                    <p
+                        v-if="shownImages.length === 0"
+                        class="no-match"
+                    >
+                        {{ $gettext("No images match.") }}
+                    </p>
+                    <ImageGrid
+                        v-else
+                        :images="pageImages"
+                        :fields="fields"
+                        :selected-ids="selectedIds"
+                        :card-min-width="layout.cardMinWidth"
+                        :aspect-ratio="layout.aspectRatio"
+                        :thumbnail-size="layout.thumbnailSize"
+                        :can-drag="canDrag"
+                        :show-add-tile="band !== 'many' && !isFiltered"
+                        @selection-toggled="toggleSelected($event.imageId)"
+                        @image-opened="selectOnly($event.imageId)"
+                        @image-dropped="
+                            dropImage($event.draggedId, $event.targetId)
+                        "
+                    />
+                    <ImagePager
+                        v-if="pageCount > 1"
+                        v-model:page="page"
+                        :page-count="pageCount"
+                        :shown-count="shownImages.length"
+                    />
+                    <MoveImagesDialog
+                        v-model:visible="moveDialogVisible"
+                        :count="selectedIds.size"
+                        :last-position="
+                            lastMovePosition(images.length, selectedIds.size)
+                        "
+                        @moved="moveSelected($event.position)"
+                    />
+                </template>
             </template>
-        </template>
-    </section>
+        </section>
+        <button
+            v-if="!error && images.length > 0 && isPanelHidden"
+            class="panel-rail"
+            type="button"
+            :title="$gettext('Show the image panel')"
+            :aria-label="$gettext('Show the image panel')"
+            @click="isPanelHidden = false"
+        >
+            <i
+                class="pi pi-angle-double-left"
+                aria-hidden="true"
+            />
+            <span class="rail-label">{{ $gettext("Selection") }}</span>
+        </button>
+        <aside
+            v-else-if="!error && images.length > 0"
+            class="metadata-panel"
+            :aria-label="$gettext('Image metadata')"
+        >
+            <button
+                class="hide-panel"
+                type="button"
+                :title="
+                    $gettext('Hide this panel, to give the images more room')
+                "
+                :aria-label="$gettext('Hide this panel')"
+                @click="isPanelHidden = true"
+            >
+                <i
+                    class="pi pi-angle-double-right"
+                    aria-hidden="true"
+                />
+            </button>
+            <ImageEditPanel
+                v-if="editedImage"
+                :key="editedImage.id"
+                :service-id="props.serviceId"
+                :image="editedImage"
+                :total="images.length"
+                :other-fields="otherFields"
+                :values="fieldValues.get(editedImage.id)"
+                @image-saved="applyImage($event.image)"
+                @field-value-saved="
+                    applyFieldValue(
+                        $event.imageId,
+                        $event.fieldId,
+                        $event.value,
+                    )
+                "
+            />
+            <BulkEditPanel
+                v-else-if="selectedImages.length > 1"
+                :service-id="props.serviceId"
+                :images="selectedImages"
+                :other-fields="otherFields"
+                :field-values="fieldValues"
+                @image-saved="applyImage($event.image)"
+                @field-value-saved="
+                    applyFieldValue(
+                        $event.imageId,
+                        $event.fieldId,
+                        $event.value,
+                    )
+                "
+            />
+            <FieldCoverage
+                v-else
+                :rows="coverageRows"
+                :total="images.length"
+                :intro="coverageIntro"
+                @missing-shown="missingKey = $event.key"
+            />
+        </aside>
+    </div>
 </template>
 
 <style scoped>
 .images-tab {
     display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    min-block-size: 0;
+}
+
+.images-tab .images-main {
+    display: flex;
+    flex: 999 1 56rem;
     flex-direction: column;
     gap: 1.4rem;
+    min-inline-size: 0;
+    padding: 1.8rem 2.4rem;
+}
+
+.images-tab .metadata-panel {
+    position: relative;
+    display: flex;
+    flex: 1 1 30rem;
+    flex-direction: column;
+    gap: 1.2rem;
+    max-inline-size: 33rem;
+    padding: 3.8rem 2rem 1.8rem;
+    border-inline-start: 0.1rem solid var(--p-content-border-color);
+    background: var(--p-content-background);
+}
+
+/* In the corner, where the boards put it, above the panel's content. */
+.images-tab .hide-panel {
+    position: absolute;
+    inset-block-start: 0.8rem;
+    inset-inline-end: 0.8rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2.6rem;
+    block-size: 2.6rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.2rem;
+    background: transparent;
+    color: var(--p-text-muted-color);
+    cursor: pointer;
+}
+
+.images-tab .panel-rail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.2rem;
+    inline-size: 3.6rem;
+    padding: 1.4rem 0;
+    border: 0;
+    border-inline-start: 0.1rem solid var(--p-content-border-color);
+    background: var(--p-content-background);
+    color: var(--p-text-muted-color);
+    font: inherit;
+    cursor: pointer;
+}
+
+.images-tab .panel-rail .rail-label {
+    color: var(--iiif-subdued-title);
+    font-size: 1.2rem;
+    font-weight: 600;
+    writing-mode: vertical-rl;
 }
 
 .images-tab .no-match {
