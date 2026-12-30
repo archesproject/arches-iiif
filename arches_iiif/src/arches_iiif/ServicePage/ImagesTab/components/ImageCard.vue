@@ -3,6 +3,7 @@ import { useGettext } from "vue3-gettext";
 
 const SELECTION_TOGGLED_EVENT = "selection-toggled" as const;
 const OPENED_EVENT = "opened" as const;
+const VIEWED_EVENT = "viewed" as const;
 
 const props = defineProps<{
     name: string;
@@ -19,6 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     (event: typeof SELECTION_TOGGLED_EVENT): void;
     (event: typeof OPENED_EVENT): void;
+    (event: typeof VIEWED_EVENT): void;
 }>();
 
 const { $gettext, interpolate } = useGettext();
@@ -49,7 +51,9 @@ const { $gettext, interpolate } = useGettext();
         <button
             class="open-image"
             type="button"
+            :title="$gettext('Double-click to open it in the Viewer')"
             @click="emit(OPENED_EVENT)"
+            @dblclick="emit(VIEWED_EVENT)"
         >
             <span
                 class="picture"

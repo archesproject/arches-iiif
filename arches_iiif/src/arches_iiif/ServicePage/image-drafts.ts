@@ -3,7 +3,7 @@ import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
 import type {
     FieldValueChange,
     ImageDraft,
-} from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+} from "@/arches_iiif/ServicePage/types.ts";
 import type {
     LanguageMap,
     ServiceImage,

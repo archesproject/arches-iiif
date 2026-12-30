@@ -15,3 +15,8 @@ export function thumbnailUrl(
     const fitted = longestSide > 0 ? Math.min(size, longestSide) : size;
     return `${base}/full/!${fitted},${fitted}/${QUALITY_AND_FORMAT}`;
 }
+
+// The image's description (info.json), which deep-zoom viewers start from.
+export function infoUrl(imageServiceUrl: string): string {
+    return `${imageServiceUrl.replace(/\/+$/, "")}/info.json`;
+}

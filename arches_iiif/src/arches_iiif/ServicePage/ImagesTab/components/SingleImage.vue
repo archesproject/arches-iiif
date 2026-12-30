@@ -10,6 +10,7 @@ import {
 } from "@/arches_iiif/ServicePage/ImagesTab/image-uploads.ts";
 
 const ADD_REQUESTED_EVENT = "add-requested" as const;
+const IMAGE_VIEWED_EVENT = "image-viewed" as const;
 
 // Files dropped on the add area; none when Browse files was clicked.
 interface AddRequestedEvent {
@@ -27,6 +28,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     (event: typeof ADD_REQUESTED_EVENT, payload: AddRequestedEvent): void;
+    (event: typeof IMAGE_VIEWED_EVENT): void;
 }>();
 
 const { $gettext } = useGettext();
@@ -52,9 +54,12 @@ function drop(event: DragEvent): void {
 
 <template>
     <div class="single-image">
-        <figure
+        <button
             v-if="props.name !== null"
             class="card"
+            type="button"
+            :title="$gettext('Open it in the Viewer')"
+            @click="emit(IMAGE_VIEWED_EVENT)"
         >
             <span class="picture">
                 <img
@@ -63,11 +68,11 @@ function drop(event: DragEvent): void {
                     alt=""
                 />
             </span>
-            <figcaption>
+            <span class="caption">
                 <strong>{{ props.name }}</strong>
                 <span class="details">{{ props.details }}</span>
-            </figcaption>
-        </figure>
+            </span>
+        </button>
         <div
             class="add-area"
             :class="{ 'drop-target': isDropTarget }"
@@ -108,12 +113,18 @@ function drop(event: DragEvent): void {
 }
 
 .single-image .card {
+    display: flex;
+    flex-direction: column;
     inline-size: 30rem;
-    margin: 0;
+    padding: 0;
     overflow: hidden;
     border: 0.1rem solid var(--iiif-card-border);
     border-radius: 0.4rem;
     background: var(--p-content-background);
+    color: var(--p-text-color);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
 }
 
 .single-image .picture {
@@ -131,7 +142,7 @@ function drop(event: DragEvent): void {
     object-fit: contain;
 }
 
-.single-image figcaption {
+.single-image .caption {
     display: flex;
     flex-direction: column;
     gap: 0.3rem;

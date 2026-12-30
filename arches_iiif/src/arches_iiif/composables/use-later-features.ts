@@ -8,12 +8,12 @@ export interface LaterFeatures {
     publishing: string;
     resourceLinks: string;
     upload: string;
-    viewerTab: string;
     sectionsTab: string;
     detailsTab: string;
     manifestPreview: string;
     saving: string;
     contentState: string;
+    viewLinks: string;
     languages: string;
     otherSources: string;
     sectionPlacement: string;
@@ -36,7 +36,6 @@ export function useLaterFeatures(): LaterFeatures {
             "Linking image services to resources is coming in a later release.",
         ),
         upload: $gettext("Uploading images is coming soon."),
-        viewerTab: $gettext("The Viewer tab is coming in a later release."),
         sectionsTab: $gettext("The Sections tab is coming in a later release."),
         detailsTab: $gettext("The Details tab is coming in a later release."),
         manifestPreview: $gettext(
@@ -44,6 +43,9 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         contentState: $gettext(
             "Opening images in another IIIF viewer comes with publishing, in a later release.",
+        ),
+        viewLinks: $gettext(
+            "Copying a link to what is on screen comes with publishing, in a later release.",
         ),
         otherSources: $gettext(
             "Adding images from a IIIF manifest or from image URLs is coming in a later release.",

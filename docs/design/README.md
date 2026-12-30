@@ -51,11 +51,18 @@ The Images and Viewer tabs change with the number of images in a service.
 | Main, NewService | 2 | `LibraryPage`, `ServiceCard`, `NewServicePage` |
 | Svc1Images, Svc3Images, Svc20Images, Svc200Images | 2 | `ServicePage`, `ServiceHeader`, `ImagesTab`, `ImageGrid`, `ImageCard`, `FieldCoverage`, `ImageEditPanel`, `BulkEditPanel`, `ImageFieldsForm` |
 | Svc200Add, Svc200Added | 2 | `AddImagesDialog`, `UploadList`, `ImagesTab` (the "Just added" banner and filter) |
-| Svc1Viewer … Svc200ViewerSpread | 3 | `ViewerTab`, `OpenSeadragonViewer`, `ThumbnailStrip`, `OverviewBar`, `ImageEditPanel` |
+| Svc1Viewer, Svc3Viewer | 3 | `ViewerTab`, `ViewerToolbar`, `OpenSeadragonViewer`, `ThumbnailStrip`, `ImageEditPanel`, `SidePanel` |
+| Svc20Viewer … Svc200ViewerSpread | 3 | `OverviewBar`, a fix-as-you-go panel and the Contents panel (planned) |
 | Svc1Sections … Svc200SectionsFields | 4 | `SectionsTab`, `SectionTree`, `SectionRow`, `SectionToolbar`, `DeleteSectionDialog`, `CreateFromFieldsDialog` |
 | Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceFields`, `OtherFields` |
 | Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishChecks`, `VersionList` |
 | SrvLocal, SrvRemote, SrvAdd, First* | 6 | `ImageServersPage`, `ServerForm`, `FirstRunPanel` |
 | Remote*, MainImport | 6 | `SourceTab`, `ImportPartnerDialog` |
 
-Component names are a starting point; each PR may adjust them.
+Component names are a starting point; each PR may adjust them. Pieces both the Images and Viewer tabs use (`ImageEditPanel`, `SidePanel`, `useServiceImages`, the size bands) live in `ServicePage/` rather than in either tab.
+
+## The Viewer
+
+The Viewer tab wraps [OpenSeadragon](https://openseadragon.github.io/) for the image on screen only. Its built-in controls and reference strip are off: the toolbar, the thumbnail strip and (for large services) the overview bar are our own components, styled like the rest of the app and driven by the image list the tab already has.
+
+OpenSeadragon draws with its canvas drawer, not its default WebGL one. WebGL can't use tiles from another origin unless the image server sends CORS headers, and many don't: a partner's server, or a local Cantaloupe whose `info.json` names its own address rather than the address Arches proxies it at. With WebGL those images stay blank; the canvas drawer shows them either way.

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     BAND_LAYOUTS,
     sizeBand,
-} from "@/arches_iiif/ServicePage/ImagesTab/size-bands.ts";
+} from "@/arches_iiif/ServicePage/size-bands.ts";
 
 describe("sizeBand", () => {
     it.each([

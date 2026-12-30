@@ -3,7 +3,7 @@ import {
     NO_RESPONSE,
     uploadServiceImage,
 } from "@/arches_iiif/api.ts";
-import { navDateFromText } from "@/arches_iiif/ServicePage/ImagesTab/image-drafts.ts";
+import { navDateFromText } from "@/arches_iiif/ServicePage/image-drafts.ts";
 
 import type {
     AddImagesRequest,

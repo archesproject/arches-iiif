@@ -1,7 +1,4 @@
-import type {
-    BandLayout,
-    SizeBand,
-} from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+import type { BandLayout, SizeBand } from "@/arches_iiif/ServicePage/types.ts";
 
 const FEW_IMAGES_MAX = 12;
 const SOME_IMAGES_MAX = 60;
@@ -53,4 +50,10 @@ export function sizeBand(imageCount: number): SizeBand {
         return "few";
     }
     return imageCount <= SOME_IMAGES_MAX ? "some" : "many";
+}
+
+// Services of 1–12 images open on the Viewer tab. Empty services and larger
+// ones open on Images, where images are added, searched and filtered.
+export function opensOnViewer(imageCount: number): boolean {
+    return imageCount >= 1 && imageCount <= FEW_IMAGES_MAX;
 }

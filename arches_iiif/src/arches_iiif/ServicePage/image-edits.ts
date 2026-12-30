@@ -4,9 +4,9 @@ import {
     fieldValueChanges,
     imageChanges,
     withBulkValues,
-} from "@/arches_iiif/ServicePage/ImagesTab/image-drafts.ts";
+} from "@/arches_iiif/ServicePage/image-drafts.ts";
 
-import type { ImageDraft } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+import type { ImageDraft } from "@/arches_iiif/ServicePage/types.ts";
 import type { LanguageMap, ServiceImage } from "@/arches_iiif/types.ts";
 
 // Told about each change as the server saves it, so the page can show it

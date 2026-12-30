@@ -75,9 +75,9 @@ beforeEach(() => {
 });
 
 describe("ServicePage", () => {
-    it("opens on the Images tab, with the title and counts in the header", async () => {
+    it("opens a larger service on the Images tab, with the title and counts in the header", async () => {
         fetchServiceMock.mockResolvedValue(
-            makeService({ image_count: 1, section_count: 2 }),
+            makeService({ image_count: 13, section_count: 2 }),
         );
 
         const { wrapper, router } = await mountService();
@@ -86,7 +86,7 @@ describe("ServicePage", () => {
         expect(wrapper.find("h1").text()).toBe("Ledger");
         expect(fetchServiceMock).toHaveBeenCalledWith("service-1");
         const images = wrapper.find(".service-tabs .tab.active");
-        expect(images.text()).toBe("Images1");
+        expect(images.text()).toBe("Images13");
         expect(images.attributes("aria-current")).toBe("page");
         expect(images.attributes("href")).toBe(
             "/plugins/arches-iiif/services/service-1/images",
@@ -107,7 +107,6 @@ describe("ServicePage", () => {
 
         const later = wrapper.findAll(".service-tabs .tab.disabled");
         expect(later.map((tab) => tab.text())).toEqual([
-            "Viewer",
             "Sections3",
             "Details",
             "Publish",
@@ -116,7 +115,7 @@ describe("ServicePage", () => {
             .findAll(".service-tabs .visually-hidden")
             .map((reason) => reason.text());
         expect(reasons).toContain(
-            "The Viewer tab is coming in a later release.",
+            "The Sections tab is coming in a later release.",
         );
         const buttons = wrapper.findAll(".service-header .actions button");
         expect(buttons.map((button) => button.text())).toEqual([
@@ -129,6 +128,37 @@ describe("ServicePage", () => {
             ),
         ).toBe(true);
         expect(wrapper.find(".service-header .status").text()).toBe("Draft");
+    });
+
+    it.each([
+        [1, "service-viewer"],
+        [12, "service-viewer"],
+        [0, "service-images"],
+        [13, "service-images"],
+    ])(
+        "opens a service of %i images on its opening tab",
+        async (imageCount, routeName) => {
+            fetchServiceMock.mockResolvedValue(
+                makeService({ image_count: imageCount }),
+            );
+
+            const { router } = await mountService();
+
+            expect(router.currentRoute.value.name).toBe(routeName);
+        },
+    );
+
+    it("goes to the Viewer and back through the tabs", async () => {
+        fetchServiceMock.mockResolvedValue(makeService({ image_count: 2 }));
+        const { wrapper, router } = await mountService();
+        const tabs = () => wrapper.findAll(".service-tabs a.tab");
+
+        expect(tabs().map((tab) => tab.text())).toEqual(["Images2", "Viewer"]);
+        expect(wrapper.find(".service-tabs .tab.active").text()).toBe("Viewer");
+        await tabs()[0].trigger("click");
+        await flushPromises();
+
+        expect(router.currentRoute.value.name).toBe("service-images");
     });
 
     it("loads the service again when a tab removes images", async () => {

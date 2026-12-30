@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, toRef, watch } from "vue";
+import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Message from "openvue/message";
@@ -10,17 +11,20 @@ import { useToast } from "openvue/usetoast";
 import AddImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/AddImagesDialog.vue";
 import BulkEditPanel from "@/arches_iiif/ServicePage/ImagesTab/components/BulkEditPanel.vue";
 import FieldCoverage from "@/arches_iiif/ServicePage/ImagesTab/components/FieldCoverage.vue";
-import ImageEditPanel from "@/arches_iiif/ServicePage/ImagesTab/components/ImageEditPanel.vue";
+import ImageEditPanel from "@/arches_iiif/ServicePage/components/ImageEditPanel.vue";
 import ImageGrid from "@/arches_iiif/ServicePage/ImagesTab/components/ImageGrid.vue";
 import ImagePager from "@/arches_iiif/ServicePage/ImagesTab/components/ImagePager.vue";
 import ImagesToolbar from "@/arches_iiif/ServicePage/ImagesTab/components/ImagesToolbar.vue";
 import MoveImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/MoveImagesDialog.vue";
 import ResultsBar from "@/arches_iiif/ServicePage/ImagesTab/components/ResultsBar.vue";
 import SingleImage from "@/arches_iiif/ServicePage/ImagesTab/components/SingleImage.vue";
+import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
 
 import { reorderServiceImages } from "@/arches_iiif/api.ts";
+import { routeNames } from "@/arches_iiif/route-names.ts";
 import { useMetadataFields } from "@/arches_iiif/ServicePage/ImagesTab/composables/use-metadata-fields.ts";
-import { useServiceImages } from "@/arches_iiif/ServicePage/ImagesTab/composables/use-service-images.ts";
+import { useOtherFields } from "@/arches_iiif/ServicePage/composables/use-other-fields.ts";
+import { useServiceImages } from "@/arches_iiif/ServicePage/composables/use-service-images.ts";
 import {
     countComplete,
     countMissing,
@@ -35,7 +39,7 @@ import { removeImages } from "@/arches_iiif/ServicePage/ImagesTab/image-removal.
 import {
     BAND_LAYOUTS,
     sizeBand,
-} from "@/arches_iiif/ServicePage/ImagesTab/size-bands.ts";
+} from "@/arches_iiif/ServicePage/size-bands.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
@@ -44,7 +48,6 @@ import type {
     AddedEvent,
     CoverageRow,
     MissingChip,
-    OtherField,
     SectionOption,
 } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
 import type { Section } from "@/arches_iiif/types.ts";
@@ -61,6 +64,7 @@ const props = defineProps<{
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 const confirm = useConfirm();
 const toast = useToast();
+const router = useRouter();
 const { service, reload: reloadService } = useService();
 const {
     images,
@@ -75,6 +79,7 @@ const {
     applyFieldValue,
 } = useServiceImages(toRef(props, "serviceId"));
 const fields = useMetadataFields(imageFields, fieldValues);
+const otherFields = useOtherFields(imageFields);
 
 const search = ref("");
 const missingKey = ref<string | null>(null);
@@ -205,13 +210,6 @@ const editedImage = computed(() => {
         band.value === "one" ? images.value : selectedImages.value;
     return candidates.length === 1 ? candidates[0] : null;
 });
-
-const otherFields = computed((): OtherField[] =>
-    imageFields.value.map((field) => ({
-        id: field.id,
-        label: textIn(field.label, current) || $gettext("Untitled field"),
-    })),
-);
 
 const sectionOptions = computed((): SectionOption[] =>
     sections.value.map((section) => ({
@@ -344,6 +342,15 @@ function clearFilter(): void {
     sectionId.value = null;
     justAddedIds.value = null;
     lastAdded.value = null;
+}
+
+function view(imageId: string): void {
+    const image = images.value.find((candidate) => candidate.id === imageId);
+    void router.push({
+        name: routeNames.serviceViewer,
+        params: { serviceId: props.serviceId },
+        query: image ? { image: String(image.position) } : {},
+    });
 }
 
 function requestAdd(files: File[]): void {
@@ -509,6 +516,7 @@ async function remove(imageIds: string[]): Promise<void> {
                     :details="firstImageDetails"
                     :thumbnail-url="firstThumbnailUrl"
                     @add-requested="requestAdd($event.files)"
+                    @image-viewed="firstImage && view(firstImage.id)"
                 />
                 <template v-else>
                     <ResultsBar
@@ -540,6 +548,7 @@ async function remove(imageIds: string[]): Promise<void> {
                         :show-add-tile="band !== 'many' && !isFiltered"
                         @selection-toggled="toggleSelected($event.imageId)"
                         @image-opened="selectOnly($event.imageId)"
+                        @image-viewed="view($event.imageId)"
                         @image-dropped="
                             dropImage($event.draggedId, $event.targetId)
                         "
@@ -573,39 +582,15 @@ async function remove(imageIds: string[]): Promise<void> {
                 @added="showAdded"
             />
         </section>
-        <button
-            v-if="!error && images.length > 0 && isPanelHidden"
-            class="panel-rail"
-            type="button"
-            :title="$gettext('Show the image panel')"
-            :aria-label="$gettext('Show the image panel')"
-            @click="isPanelHidden = false"
+        <SidePanel
+            v-if="!error && images.length > 0"
+            v-model:hidden="isPanelHidden"
+            :label="$gettext('Image metadata')"
+            :rail-label="$gettext('Selection')"
+            :hide-title="
+                $gettext('Hide this panel, to give the images more room')
+            "
         >
-            <i
-                class="pi pi-angle-double-left"
-                aria-hidden="true"
-            />
-            <span class="rail-label">{{ $gettext("Selection") }}</span>
-        </button>
-        <aside
-            v-else-if="!error && images.length > 0"
-            class="metadata-panel"
-            :aria-label="$gettext('Image metadata')"
-        >
-            <button
-                class="hide-panel"
-                type="button"
-                :title="
-                    $gettext('Hide this panel, to give the images more room')
-                "
-                :aria-label="$gettext('Hide this panel')"
-                @click="isPanelHidden = true"
-            >
-                <i
-                    class="pi pi-angle-double-right"
-                    aria-hidden="true"
-                />
-            </button>
             <ImageEditPanel
                 v-if="editedImage"
                 :key="editedImage.id"
@@ -645,7 +630,7 @@ async function remove(imageIds: string[]): Promise<void> {
                 :intro="coverageIntro"
                 @missing-shown="missingKey = $event.key"
             />
-        </aside>
+        </SidePanel>
     </div>
 </template>
 
@@ -664,59 +649,6 @@ async function remove(imageIds: string[]): Promise<void> {
     gap: 1.4rem;
     min-inline-size: 0;
     padding: 1.8rem 2.4rem;
-}
-
-.images-tab .metadata-panel {
-    position: relative;
-    display: flex;
-    flex: 1 1 30rem;
-    flex-direction: column;
-    gap: 1.2rem;
-    max-inline-size: 33rem;
-    padding: 3.8rem 2rem 1.8rem;
-    border-inline-start: 0.1rem solid var(--p-content-border-color);
-    background: var(--p-content-background);
-}
-
-/* In the corner, where the boards put it, above the panel's content. */
-.images-tab .hide-panel {
-    position: absolute;
-    inset-block-start: 0.8rem;
-    inset-inline-end: 0.8rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 2.6rem;
-    block-size: 2.6rem;
-    padding: 0;
-    border: 0;
-    border-radius: 0.2rem;
-    background: transparent;
-    color: var(--p-text-muted-color);
-    cursor: pointer;
-}
-
-.images-tab .panel-rail {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-    align-items: center;
-    gap: 1.2rem;
-    inline-size: 3.6rem;
-    padding: 1.4rem 0;
-    border: 0;
-    border-inline-start: 0.1rem solid var(--p-content-border-color);
-    background: var(--p-content-background);
-    color: var(--p-text-muted-color);
-    font: inherit;
-    cursor: pointer;
-}
-
-.images-tab .panel-rail .rail-label {
-    color: var(--iiif-subdued-title);
-    font-size: 1.2rem;
-    font-weight: 600;
-    writing-mode: vertical-rl;
 }
 
 .images-tab .added-banner {

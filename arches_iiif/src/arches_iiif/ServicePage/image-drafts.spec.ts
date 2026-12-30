@@ -11,10 +11,10 @@ import {
     isValidDate,
     navDateFromText,
     withBulkValues,
-} from "@/arches_iiif/ServicePage/ImagesTab/image-drafts.ts";
+} from "@/arches_iiif/ServicePage/image-drafts.ts";
 import { makeImage } from "@/arches_iiif/test-utils.ts";
 
-import type { ImageDraft } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+import type { ImageDraft } from "@/arches_iiif/ServicePage/types.ts";
 import type { FieldDefinition, LanguageMap } from "@/arches_iiif/types.ts";
 
 const CC_BY = "http://creativecommons.org/licenses/by/4.0/";

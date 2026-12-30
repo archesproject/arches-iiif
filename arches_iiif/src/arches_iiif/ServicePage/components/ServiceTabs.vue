@@ -7,6 +7,12 @@ import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 
+interface LiveTab {
+    routeName: string;
+    label: string;
+    count: number | null;
+}
+
 interface LaterTab {
     id: string;
     label: string;
@@ -23,14 +29,21 @@ const props = defineProps<{
 const { $gettext } = useGettext();
 const laterFeatures = useLaterFeatures();
 
-// The tabs later releases switch on, in the boards' order after Images.
-const laterTabs = computed((): LaterTab[] => [
+const liveTabs = computed((): LiveTab[] => [
     {
-        id: "viewer",
+        routeName: routeNames.serviceImages,
+        label: $gettext("Images"),
+        count: props.imageCount,
+    },
+    {
+        routeName: routeNames.serviceViewer,
         label: $gettext("Viewer"),
         count: null,
-        message: laterFeatures.viewerTab,
     },
+]);
+
+// The tabs later releases switch on, in the boards' order after Viewer.
+const laterTabs = computed((): LaterTab[] => [
     {
         id: "sections",
         label: $gettext("Sections"),
@@ -58,10 +71,12 @@ const laterTabs = computed((): LaterTab[] => [
         :aria-label="$gettext('Service sections')"
     >
         <router-link
+            v-for="tab in liveTabs"
             v-slot="{ href, navigate, isActive }"
+            :key="tab.routeName"
             custom
             :to="{
-                name: routeNames.serviceImages,
+                name: tab.routeName,
                 params: { serviceId: props.serviceId },
             }"
         >
@@ -72,8 +87,13 @@ const laterTabs = computed((): LaterTab[] => [
                 :aria-current="isActive ? 'page' : undefined"
                 @click="navigate"
             >
-                <span>{{ $gettext("Images") }}</span>
-                <span class="count">{{ props.imageCount }}</span>
+                <span>{{ tab.label }}</span>
+                <span
+                    v-if="tab.count !== null"
+                    class="count"
+                >
+                    {{ tab.count }}
+                </span>
             </a>
         </router-link>
         <LaterFeature

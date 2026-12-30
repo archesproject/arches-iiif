@@ -43,3 +43,30 @@ window.matchMedia ??= (query: string) =>
         removeEventListener: () => {},
         dispatchEvent: () => false,
     }) as MediaQueryList;
+
+// OpenSeadragon draws on a canvas, which jsdom lacks. Tests get a stand-in
+// viewer that records what it was asked to do; its handlers can be called to
+// play OpenSeadragon's events.
+vi.mock('openseadragon', () => ({
+    default: vi.fn(() => {
+        let rotation = 0;
+        const handlers: Record<string, () => void> = {};
+        return {
+            handlers,
+            open: vi.fn(),
+            destroy: vi.fn(),
+            addHandler: vi.fn((name: string, handler: () => void) => {
+                handlers[name] = handler;
+            }),
+            viewport: {
+                zoomBy: vi.fn(),
+                applyConstraints: vi.fn(),
+                goHome: vi.fn(),
+                getRotation: () => rotation,
+                setRotation: vi.fn((degrees: number) => {
+                    rotation = degrees;
+                }),
+            },
+        };
+    }),
+}));

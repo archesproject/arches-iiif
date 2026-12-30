@@ -348,7 +348,7 @@ describe("LibraryPage", () => {
             await flushPromises();
 
             expect(router.currentRoute.value.fullPath).toBe(
-                "/plugins/arches-iiif/services/service-1/images",
+                "/plugins/arches-iiif/services/service-1",
             );
         });
 
