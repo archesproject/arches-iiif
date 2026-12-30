@@ -80,9 +80,9 @@ const Host = defineComponent({
     },
 });
 
-async function mountTab(images: ServiceImage[]) {
+async function mountTab(images: ServiceImage[], path?: string) {
     fetchImagesMock.mockResolvedValue(pageOf(images));
-    const mounted = await mountPage(Host);
+    const mounted = await mountPage(Host, { path });
     await flushPromises();
     return mounted;
 }
@@ -956,6 +956,16 @@ describe("ImagesTab", () => {
                 hasSections: false,
                 initialFiles: [],
             });
+        });
+
+        it("opens from a link, such as the Sections tab's + Add images", async () => {
+            const { wrapper, router } = await mountTab(
+                makeImages(1),
+                "/plugins/arches-iiif/services/service-1/images?add=1&keep=yes",
+            );
+
+            expect(dialogOf(wrapper).props("visible")).toBe(true);
+            expect(router.currentRoute.value.query).toEqual({ keep: "yes" });
         });
 
         it("goes after the last selected image", async () => {

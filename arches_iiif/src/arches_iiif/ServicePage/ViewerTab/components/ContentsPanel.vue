@@ -4,7 +4,7 @@ import { useGettext } from "vue3-gettext";
 
 import { coverageLevel } from "@/arches_iiif/ServicePage/coverage-level.ts";
 import { isComplete } from "@/arches_iiif/ServicePage/image-filters.ts";
-import { sectionOutline } from "@/arches_iiif/ServicePage/ViewerTab/section-outline.ts";
+import { sectionOutline } from "@/arches_iiif/ServicePage/section-outline.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { CoverageLevel } from "@/arches_iiif/ServicePage/coverage-level.ts";

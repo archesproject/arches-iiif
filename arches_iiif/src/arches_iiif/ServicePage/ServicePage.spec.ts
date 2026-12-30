@@ -108,16 +108,15 @@ describe("ServicePage", () => {
         const { wrapper } = await mountService();
 
         const later = wrapper.findAll(".service-tabs .tab.disabled");
-        expect(later.map((tab) => tab.text())).toEqual([
-            "Sections3",
-            "Details",
-            "Publish",
-        ]);
+        expect(later.map((tab) => tab.text())).toEqual(["Details", "Publish"]);
         const reasons = wrapper
             .findAll(".service-tabs .visually-hidden")
             .map((reason) => reason.text());
         expect(reasons).toContain(
-            "The Sections tab is coming in a later release.",
+            "The Details tab is coming in a later release.",
+        );
+        expect(wrapper.find(".service-tabs a.tab:nth-of-type(3)").text()).toBe(
+            "Sections3",
         );
         const buttons = wrapper.findAll(".service-header .actions button");
         expect(buttons.map((button) => button.text())).toEqual([
@@ -155,7 +154,11 @@ describe("ServicePage", () => {
         const { wrapper, router } = await mountService();
         const tabs = () => wrapper.findAll(".service-tabs a.tab");
 
-        expect(tabs().map((tab) => tab.text())).toEqual(["Images2", "Viewer"]);
+        expect(tabs().map((tab) => tab.text())).toEqual([
+            "Images2",
+            "Viewer",
+            "Sections",
+        ]);
         expect(wrapper.find(".service-tabs .tab.active").text()).toBe("Viewer");
         await tabs()[0].trigger("click");
         await flushPromises();

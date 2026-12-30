@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sectionOutline } from "@/arches_iiif/ServicePage/ViewerTab/section-outline.ts";
+import { sectionOutline } from "@/arches_iiif/ServicePage/section-outline.ts";
 import { makeSection } from "@/arches_iiif/test-utils.ts";
 
 describe("sectionOutline", () => {
@@ -22,6 +22,18 @@ describe("sectionOutline", () => {
                 ["index", 1],
             ],
         );
+    });
+
+    it("puts the longer of two that start together first", () => {
+        const outline = sectionOutline([
+            makeSection("part", 1, 10),
+            makeSection("whole", 1, 40),
+        ]);
+
+        expect(outline.map((entry) => entry.section.id)).toEqual([
+            "whole",
+            "part",
+        ]);
     });
 
     it("is empty without sections", () => {
