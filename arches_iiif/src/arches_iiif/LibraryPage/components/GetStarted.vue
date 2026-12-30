@@ -13,6 +13,12 @@ import { routeNames } from "@/arches_iiif/route-names.ts";
 
 import type { ImageServer } from "@/arches_iiif/types.ts";
 
+const PARTNER_REQUESTED_EVENT = "partner-requested" as const;
+
+const emit = defineEmits<{
+    (event: typeof PARTNER_REQUESTED_EVENT): void;
+}>();
+
 const { $gettext, interpolate } = useGettext();
 const laterFeatures = useLaterFeatures();
 const { localServers, isLoaded, canAdd } = useServerSetup();
@@ -149,16 +155,17 @@ const readyText = computed((): string =>
                     }}
                 </p>
                 <div class="status">
-                    <Tag :value="$gettext('No image server needed')" />
+                    <span class="live">{{ $gettext("Works now") }}</span>
+                    <span class="muted">{{
+                        $gettext("No image server needed.")
+                    }}</span>
                 </div>
                 <div class="actions">
-                    <LaterFeature :message="laterFeatures.partnerServices">
-                        <Button
-                            variant="outlined"
-                            :label="$gettext('Add a partner\'s service')"
-                            :disabled="true"
-                        />
-                    </LaterFeature>
+                    <Button
+                        variant="outlined"
+                        :label="$gettext('Add a partner\'s service')"
+                        @click="emit(PARTNER_REQUESTED_EVENT)"
+                    />
                 </div>
             </div>
         </div>

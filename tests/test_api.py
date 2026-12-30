@@ -102,6 +102,24 @@ class ServiceAPITests(APITestCase):
         )
         self.assertEqual(body["count"], 2)
 
+    def test_list_can_be_limited_to_services_from_here_or_from_partners(self):
+        hosted = make_service("Ledger")
+        linked = make_service("Partner's ledger")
+        linked.source_url = "https://museum.example/manifest"
+        linked.is_linked = True
+        linked.save()
+        copied = make_service("Partner's plates")
+        copied.source_url = "https://museum.example/plates"
+        copied.save()
+
+        def ids(source):
+            body = self.client.get(reverse("api_services"), {"source": source}).json()
+            return sorted(service["id"] for service in body["results"])
+
+        self.assertEqual(ids("hosted"), [str(hosted.pk)])
+        self.assertEqual(ids("remote"), sorted([str(linked.pk), str(copied.pk)]))
+        self.assertEqual(len(ids("")), 3)
+
     def test_counts_images_and_uses_the_first_as_cover(self):
         service = make_service()
         first, second = add_images(service, 2)

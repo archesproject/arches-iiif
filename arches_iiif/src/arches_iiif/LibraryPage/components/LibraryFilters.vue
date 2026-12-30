@@ -14,6 +14,7 @@ import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 
 import type { LibraryLayout } from "@/arches_iiif/LibraryPage/types.ts";
+import type { ServiceSource } from "@/arches_iiif/types.ts";
 
 const STATUS_SELECT_ID = "library-status";
 const SOURCE_SELECT_ID = "library-source";
@@ -22,6 +23,8 @@ const ANY = "any";
 
 const search = defineModel<string>("search", { required: true });
 const layout = defineModel<LibraryLayout>("layout", { required: true });
+// null: any source.
+const source = defineModel<ServiceSource | null>("source", { required: true });
 
 const { $gettext } = useGettext();
 const laterFeatures = useLaterFeatures();
@@ -36,6 +39,14 @@ const statusOptions = computed(() => [
     { label: $gettext("Draft"), value: "draft" },
     { label: $gettext("Published"), value: "published" },
 ]);
+
+// The select can't show null as chosen, so "All" is ANY here.
+const sourceChoice = computed({
+    get: (): string => source.value ?? ANY,
+    set: (value: string) => {
+        source.value = value === ANY ? null : (value as ServiceSource);
+    },
+});
 
 const sourceOptions = computed(() => [
     { label: $gettext("All"), value: ANY },
@@ -72,19 +83,16 @@ const sourceOptions = computed(() => [
             </span>
         </LaterFeature>
 
-        <LaterFeature :message="laterFeatures.partnerServices">
-            <span class="filter">
-                <label :for="SOURCE_SELECT_ID">{{ $gettext("Source") }}</label>
-                <Select
-                    option-label="label"
-                    option-value="value"
-                    :input-id="SOURCE_SELECT_ID"
-                    :model-value="ANY"
-                    :options="sourceOptions"
-                    :disabled="true"
-                />
-            </span>
-        </LaterFeature>
+        <span class="filter">
+            <label :for="SOURCE_SELECT_ID">{{ $gettext("Source") }}</label>
+            <Select
+                v-model="sourceChoice"
+                option-label="label"
+                option-value="value"
+                :input-id="SOURCE_SELECT_ID"
+                :options="sourceOptions"
+            />
+        </span>
 
         <LaterFeature :message="laterFeatures.resourceLinks">
             <span class="unlinked">

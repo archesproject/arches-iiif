@@ -37,6 +37,7 @@ import type {
     Section,
     SectionChanges,
     SectionTreeEntry,
+    ServiceSource,
     SourceCheckResult,
 } from "@/arches_iiif/types.ts";
 
@@ -273,11 +274,16 @@ export function copyServiceSource(serviceId: string): Promise<Service> {
     );
 }
 
+// source: only services made here, or only partners'; all if omitted.
 export function fetchServices(
     page: PageRequest = {},
     search: string = "",
+    source: ServiceSource | null = null,
 ): Promise<Page<Service>> {
-    const query = pageQuery(page, search ? { search } : {});
+    const query = pageQuery(page, {
+        search: search || undefined,
+        source: source ?? undefined,
+    });
     return request(generateArchesURL(URL_NAMES.services, {}, query));
 }
 

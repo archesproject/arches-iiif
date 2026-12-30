@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Column from "openvue/column";
@@ -26,6 +27,12 @@ const emit = defineEmits<{
 
 const { $gettext, current } = useGettext();
 const laterFeatures = useLaterFeatures();
+
+const sourceNames = computed((): Record<ServiceRow["source"], string> => ({
+    hosted: $gettext("Hosted here"),
+    linked: $gettext("Linked to a partner"),
+    copy: $gettext("Partner copy"),
+}));
 
 function updatedText(isoDate: string): string {
     return formatShortDate(isoDate, current, {
@@ -98,8 +105,10 @@ function updatedText(isoDate: string): string {
                 header-class="source-column"
                 :header="$gettext('Source')"
             >
-                <template #body>
-                    <span>{{ $gettext("Hosted here") }}</span>
+                <template #body="{ data }">
+                    <span>{{
+                        sourceNames[data.source as ServiceRow["source"]]
+                    }}</span>
                 </template>
             </Column>
             <Column

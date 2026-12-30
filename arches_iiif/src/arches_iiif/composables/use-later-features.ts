@@ -3,7 +3,6 @@ import { useGettext } from "vue3-gettext";
 // Why a control is disabled, for controls a later release switches on.
 // docs/PLAN.md says which release.
 export interface LaterFeatures {
-    partnerServices: string;
     partnerLogin: string;
     scheduledChecks: string;
     corsProxy: string;
@@ -28,9 +27,6 @@ export interface LaterFeatures {
 export function useLaterFeatures(): LaterFeatures {
     const { $gettext } = useGettext();
     return {
-        partnerServices: $gettext(
-            "Adding a partner's service is coming in a later release.",
-        ),
         partnerLogin: $gettext(
             "Signing in to a partner's server is coming in a later release.",
         ),

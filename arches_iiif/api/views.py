@@ -314,6 +314,11 @@ class ServiceListCreateView(ImageServicesAPIView, generics.ListCreateAPIView):
                 | Q(summary_text__icontains=search)
                 | Exists(matching_image)
             )
+        source = self.request.query_params.get("source", "")
+        if source == "hosted":
+            services = services.filter(source_url="")
+        elif source == "remote":
+            services = services.exclude(source_url="")
         return services
 
     def perform_create(self, serializer):
@@ -741,7 +746,9 @@ class PartnerCheckView(ImageServicesAPIView, APIView):
         serializer = PartnerCheckSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            found = partners.preview(serializer.validated_data["url"])
+            found = partners.preview(
+                serializer.validated_data["url"], origin=site_origin(request)
+            )
         except partners.SourceError as error:
             raise ValidationError({"url": [str(error)]})
         return Response(found)

@@ -10,6 +10,8 @@ import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.t
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { formatShortDate } from "@/arches_iiif/utils/dates.ts";
 
+import type { ServiceRow } from "@/arches_iiif/LibraryPage/types.ts";
+
 const DELETE_REQUESTED_EVENT = "delete-requested" as const;
 
 const props = defineProps<{
@@ -20,6 +22,7 @@ const props = defineProps<{
     coverUrl: string | null;
     updatedAt: string;
     publishedVersion: number | null;
+    source: ServiceRow["source"];
 }>();
 
 const emit = defineEmits<{
@@ -36,8 +39,15 @@ const imageCountText = computed((): string =>
     ),
 );
 
+const sourceNames = computed((): Record<ServiceRow["source"], string> => ({
+    hosted: $gettext("Hosted"),
+    linked: $gettext("Linked"),
+    copy: $gettext("Partner copy"),
+}));
+
 const sourceText = computed((): string =>
-    interpolate($gettext("Hosted · %{date}"), {
+    interpolate($gettext("%{source} · %{date}"), {
+        source: sourceNames.value[props.source],
         date: formatShortDate(props.updatedAt, current, {
             today: $gettext("Today"),
             yesterday: $gettext("Yesterday"),

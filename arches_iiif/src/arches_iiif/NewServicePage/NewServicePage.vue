@@ -13,6 +13,7 @@ import Tabs from "openvue/tabs";
 import Textarea from "openvue/textarea";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
 
 import { ApiError, createService } from "@/arches_iiif/api.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
@@ -38,6 +39,8 @@ const title = ref("");
 const summary = ref("");
 const imageServerId = ref<string | null>(null);
 const isSaving = ref(false);
+const tab = ref<string>(UPLOAD_TAB);
+const isAddingPartner = ref(false);
 const titleMissing = ref(false);
 const fieldErrors = ref<Record<string, string[]>>({});
 const formError = ref<string | null>(null);
@@ -131,22 +134,41 @@ async function save(): Promise<void> {
         </div>
 
         <Tabs
+            v-model:value="tab"
             class="source-tabs"
-            :value="UPLOAD_TAB"
         >
             <TabList>
                 <Tab :value="UPLOAD_TAB">{{ $gettext("Upload images") }}</Tab>
-                <Tab
-                    v-tooltip.bottom="laterFeatures.partnerServices"
-                    :value="IMPORT_TAB"
-                    :disabled="true"
-                >
+                <Tab :value="IMPORT_TAB">
                     {{ $gettext("Import a manifest by URL") }}
                 </Tab>
             </TabList>
         </Tabs>
 
-        <div class="columns">
+        <section
+            v-if="tab === IMPORT_TAB"
+            class="partner-option"
+            :aria-label="$gettext('Import a manifest by URL')"
+        >
+            <strong class="partner-option-title">{{
+                $gettext("Add a partner’s IIIF service")
+            }}</strong>
+            <span class="partner-option-text">{{
+                $gettext(
+                    "Paste the address of another organization’s IIIF manifest, or a IIIF link copied from a viewer. Link to it, read only, or make an editable copy. Its images stay on their image server, so you don’t need one of your own.",
+                )
+            }}</span>
+            <Button
+                variant="outlined"
+                :label="$gettext('Add a partner’s service')"
+                @click="isAddingPartner = true"
+            />
+        </section>
+
+        <div
+            v-else
+            class="columns"
+        >
             <section
                 class="images"
                 :aria-label="$gettext('Images')"
@@ -171,6 +193,25 @@ async function save(): Promise<void> {
                         />
                     </LaterFeature>
                 </div>
+                <aside
+                    v-if="needsServer"
+                    class="partner-option"
+                >
+                    <strong class="partner-option-title">{{
+                        $gettext("Linking a partner’s manifest instead?")
+                    }}</strong>
+                    <span class="partner-option-text">{{
+                        $gettext(
+                            "That doesn’t need an image server: the partner’s manifest already points at their own.",
+                        )
+                    }}</span>
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        :label="$gettext('Add a partner’s service')"
+                        @click="isAddingPartner = true"
+                    />
+                </aside>
             </section>
 
             <form
@@ -346,6 +387,8 @@ async function save(): Promise<void> {
                 </div>
             </form>
         </div>
+
+        <PartnerServiceDialog v-model:visible="isAddingPartner" />
     </main>
 </template>
 
@@ -522,6 +565,26 @@ async function save(): Promise<void> {
 
 .new-service-page .details .needs-server :deep(a.p-button) {
     text-decoration: none;
+}
+
+.new-service-page .partner-option {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.8rem;
+    padding: 1.6rem 1.8rem;
+    border: 0.1rem solid var(--iiif-card-border);
+    border-radius: 0.4rem;
+    background: var(--p-content-background);
+}
+
+.new-service-page .partner-option .partner-option-title {
+    font-size: 1.4rem;
+}
+
+.new-service-page .partner-option .partner-option-text {
+    color: var(--p-text-muted-color);
+    font-size: 1.3rem;
 }
 
 .new-service-page .images .drop-area.waiting {

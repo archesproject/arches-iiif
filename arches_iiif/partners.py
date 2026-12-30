@@ -18,7 +18,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from arches_iiif import fetching
+from arches_iiif import fetching, server_checks
 from arches_iiif.importer import (
     ManifestReader,
     as_list,
@@ -245,14 +245,46 @@ class Rollback(Exception):
     pass
 
 
-def preview(text):
+def partner_server_answer(sample_image, origin):
+    """Whether a partner's image server answers for one of its images, and
+    whether it lets browsers on this site (origin) load them. Viewers here
+    need both. (None, None) for a server Arches manages."""
+    probe = server_checks.Probe(server_checks.info_url(sample_image), origin, True)
+    if not probe.answered:
+        return False, None
+    if not origin:
+        return True, None
+    allowed = server_checks.cors_check(probe, origin)["code"] == "cors_allowed"
+    return True, allowed
+
+
+def describe_server(entry, origin):
+    kind = entry["server"].kind
+    answers, cors_allowed = None, None
+    if kind == ImageServer.Kind.PARTNER:
+        answers, cors_allowed = partner_server_answer(entry["sample_image"], origin)
+    return {
+        "base_url": entry["base_url"],
+        "api_version": entry["api_version"],
+        "image_count": entry["image_count"],
+        "server_id": None if entry["added"] else entry["server"].pk,
+        "kind": kind,
+        "answers": answers,
+        "cors_allowed": cors_allowed,
+    }
+
+
+def preview(text, origin=None):
     """What adding the pasted manifest would give, without adding it.
 
     The manifest is read into a service and the transaction rolled back, so
-    the counts and warnings are exactly what adding would give.
+    the counts and warnings are exactly what adding would give. Each partner
+    server is asked for one image, with this site's origin for the CORS
+    check.
     """
     url, manifest = fetch(text)
     result = {}
+    servers = []
     try:
         with transaction.atomic():
             service = Service(is_linked=True)
@@ -263,6 +295,7 @@ def preview(text):
                 "presentation_version": version,
                 "label": service.label,
                 "summary": service.summary,
+                "provider": owner_of(manifest),
                 "required_statement": service.required_statement,
                 "rights": service.rights,
                 "image_count": report.images,
@@ -276,21 +309,13 @@ def preview(text):
                     }
                     for image in images[:PREVIEW_IMAGES]
                 ],
-                "servers": [
-                    {
-                        "base_url": entry["base_url"],
-                        "api_version": entry["api_version"],
-                        "image_count": entry["image_count"],
-                        "server_id": None if entry["added"] else entry["server"].pk,
-                        "kind": entry["server"].kind,
-                    }
-                    for entry in servers
-                ],
                 "warnings": report.warnings,
             }
             raise Rollback
     except Rollback:
         pass
+    # After the rollback: no transaction waits on the partners' servers.
+    result["servers"] = [describe_server(entry, origin) for entry in servers]
     result["existing"] = [
         {"id": existing.pk, "label": existing.label, "is_linked": existing.is_linked}
         for existing in Service.objects.filter(source_url=url).order_by("created_at")

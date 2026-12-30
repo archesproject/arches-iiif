@@ -386,6 +386,23 @@ describe("arches-iiif API client", () => {
         expect(fetchMock.mock.calls[0][1].method).toBe("GET");
     });
 
+    it("asks for services from one source", async () => {
+        fetchMock.mockResolvedValue(
+            jsonResponse(200, {
+                count: 0,
+                next: null,
+                previous: null,
+                results: [],
+            }),
+        );
+
+        await fetchServices({}, "", "remote");
+
+        expect(fetchMock.mock.calls[0][0]).toBe(
+            "arches_iiif:api_services?source=remote",
+        );
+    });
+
     it("sends JSON and the CSRF token on changes", async () => {
         fetchMock.mockResolvedValue(jsonResponse(200, { id: "s1" }));
 

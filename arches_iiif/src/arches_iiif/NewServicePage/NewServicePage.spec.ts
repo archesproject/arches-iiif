@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Select from "openvue/select";
 
 import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
+import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
 import {
     ApiError,
     createService,
@@ -148,7 +149,6 @@ describe("NewServicePage", () => {
             "Import a manifest by URL",
         ]);
         expect(tabs[0].attributes("aria-selected")).toBe("true");
-        expect(tabs[1].attributes("disabled")).toBeDefined();
         const chooseFiles = wrapper
             .findAll("button")
             .find((button) => button.text() === "Choose files");
@@ -160,6 +160,27 @@ describe("NewServicePage", () => {
             .findAll("a")
             .find((link) => link.text() === "Manage image servers");
         expect(manage!.attributes("href")).toBe("/plugins/arches-iiif/servers");
+    });
+
+    it("offers a partner's manifest on the import tab", async () => {
+        const { wrapper } = await mountForm();
+        expect(wrapper.find(".partner-option").exists()).toBe(false);
+
+        await wrapper.findAll("[role='tab']")[1].trigger("click");
+        await flushPromises();
+
+        expect(wrapper.find("form").exists()).toBe(false);
+        const option = wrapper.find(".partner-option");
+        expect(option.find("strong").text()).toBe(
+            "Add a partner’s IIIF service",
+        );
+        await option.find("button").trigger("click");
+        await flushPromises();
+        const dialog = wrapper.findComponent(PartnerServiceDialog);
+        expect(dialog.props("visible")).toBe(true);
+        dialog.vm.$emit("update:visible", false);
+        await flushPromises();
+        expect(dialog.props("visible")).toBe(false);
     });
 
     it("shows the server's message next to the field it is about", async () => {
@@ -225,6 +246,16 @@ describe("NewServicePage", () => {
             );
             expect(wrapper.findComponent(Select).exists()).toBe(false);
             expect(wrapper.find(".drop-area").classes()).toContain("waiting");
+            // A partner's manifest needs no server.
+            const partner = wrapper.find(".images .partner-option");
+            expect(partner.find("strong").text()).toBe(
+                "Linking a partner’s manifest instead?",
+            );
+            await partner.find("button").trigger("click");
+            await flushPromises();
+            expect(
+                document.body.querySelector(".partner-service-dialog"),
+            ).not.toBeNull();
             expect(wrapper.find(".drop-area").text()).toContain(
                 "Available once an image server is set up.",
             );

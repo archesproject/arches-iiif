@@ -9,14 +9,13 @@ import Skeleton from "openvue/skeleton";
 import { useConfirm } from "openvue/useconfirm";
 import { useToast } from "openvue/usetoast";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
 import GetStarted from "@/arches_iiif/LibraryPage/components/GetStarted.vue";
 import LibraryFilters from "@/arches_iiif/LibraryPage/components/LibraryFilters.vue";
 import ServiceCard from "@/arches_iiif/LibraryPage/components/ServiceCard.vue";
 import ServiceTable from "@/arches_iiif/LibraryPage/components/ServiceTable.vue";
 
 import { deleteService } from "@/arches_iiif/api.ts";
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
 import { useServiceList } from "@/arches_iiif/LibraryPage/composables/use-service-list.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
@@ -26,6 +25,7 @@ import type {
     LibraryLayout,
     ServiceRow,
 } from "@/arches_iiif/LibraryPage/types.ts";
+import type { Service, ServiceSource } from "@/arches_iiif/types.ts";
 
 const PAGE_SIZE = 24;
 const SEARCH_DELAY_MS = 300;
@@ -37,12 +37,13 @@ const TOAST_LIFE_MS = 6000;
 const { $gettext, interpolate, current } = useGettext();
 const confirm = useConfirm();
 const toast = useToast();
-const laterFeatures = useLaterFeatures();
 const servicesChanged = useServicesChanged();
 
 const searchText = ref("");
 const search = ref("");
+const source = ref<ServiceSource | null>(null);
 const page = ref(0);
+const isAddingPartner = ref(false);
 const layout = ref<LibraryLayout>(
     localStorage.getItem(LAYOUT_STORAGE_KEY) === "list" ? "list" : "gallery",
 );
@@ -51,6 +52,7 @@ const { services, count, isLoading, error, reload } = useServiceList(
     search,
     page,
     PAGE_SIZE,
+    source,
 );
 
 const rows = computed((): ServiceRow[] =>
@@ -66,16 +68,19 @@ const rows = computed((): ServiceRow[] =>
             : null,
         updatedAt: service.updated_at,
         publishedVersion: service.published_version,
+        source: sourceOf(service),
     })),
 );
 
-const isSearching = computed((): boolean => search.value.trim() !== "");
+const isFiltering = computed(
+    (): boolean => search.value.trim() !== "" || source.value !== null,
+);
 const isFirstVisit = computed(
     (): boolean =>
         !isLoading.value &&
         !error.value &&
         count.value === 0 &&
-        !isSearching.value,
+        !isFiltering.value,
 );
 
 const rangeText = computed((): string => {
@@ -88,9 +93,11 @@ const rangeText = computed((): string => {
 });
 
 const noMatchText = computed((): string =>
-    interpolate($gettext("No image services match “%{search}”."), {
-        search: search.value.trim(),
-    }),
+    search.value.trim() === ""
+        ? $gettext("No image services come from there.")
+        : interpolate($gettext("No image services match “%{search}”."), {
+              search: search.value.trim(),
+          }),
 );
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -102,9 +109,20 @@ watch(searchText, (text) => {
     }, SEARCH_DELAY_MS);
 });
 
+watch(source, () => {
+    page.value = 0;
+});
+
 watch(layout, (mode) => {
     localStorage.setItem(LAYOUT_STORAGE_KEY, mode);
 });
+
+function sourceOf(service: Service): ServiceRow["source"] {
+    if (service.is_linked) {
+        return "linked";
+    }
+    return service.source_url ? "copy" : "hosted";
+}
 
 function changePage(event: { page: number }): void {
     page.value = event.page;
@@ -174,20 +192,22 @@ async function removeService(serviceId: string, title: string): Promise<void> {
                     }}
                 </p>
             </div>
-            <LaterFeature :message="laterFeatures.partnerServices">
-                <Button
-                    variant="outlined"
-                    :label="$gettext('Add a partner\'s service')"
-                    :disabled="true"
-                />
-            </LaterFeature>
+            <Button
+                variant="outlined"
+                :label="$gettext('Add a partner\'s service')"
+                @click="isAddingPartner = true"
+            />
         </div>
 
-        <GetStarted v-if="isFirstVisit" />
+        <GetStarted
+            v-if="isFirstVisit"
+            @partner-requested="isAddingPartner = true"
+        />
 
         <template v-else>
             <LibraryFilters
                 v-model:search="searchText"
+                v-model:source="source"
                 v-model:layout="layout"
             />
 
@@ -253,6 +273,7 @@ async function removeService(serviceId: string, title: string): Promise<void> {
                             :cover-url="row.coverUrl"
                             :updated-at="row.updatedAt"
                             :published-version="row.publishedVersion"
+                            :source="row.source"
                             @delete-requested="requestDelete(row.serviceId)"
                         />
                     </li>
@@ -279,6 +300,8 @@ async function removeService(serviceId: string, title: string): Promise<void> {
                 </div>
             </template>
         </template>
+
+        <PartnerServiceDialog v-model:visible="isAddingPartner" />
     </main>
 </template>
 
