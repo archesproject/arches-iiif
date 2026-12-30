@@ -26,7 +26,11 @@ export function useFilterLabel(
     return computed((): string => {
         const parts: string[] = [];
         if (filters.onlyIds !== null) {
-            parts.push($gettext("Just added"));
+            parts.push(
+                filters.onlyReason === "not-responding"
+                    ? $gettext("Not responding")
+                    : $gettext("Just added"),
+            );
         }
         const field = fields.value.find(
             (candidate) => candidate.key === filters.missingKey,

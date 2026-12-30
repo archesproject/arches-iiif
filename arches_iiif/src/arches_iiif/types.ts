@@ -73,6 +73,36 @@ export interface PublishedVersion {
     published_at: string;
 }
 
+export type CheckLevel = "problem" | "warning" | "passed";
+
+// One of the Publish tab's checks, as a code the tab words. Problems stop
+// publishing; warnings don't. See arches_iiif/checks.py.
+export interface PublishCheck {
+    code: string;
+    level: CheckLevel;
+    // How many images (or other things) it is about.
+    count?: number;
+    // images_not_responding: how many images were checked, and which failed.
+    total?: number;
+    image_ids?: string[];
+    // images_without_rights: whether those images use the service's rights.
+    service_has_rights?: boolean;
+}
+
+// One kind of change since the live version: images_added (with count),
+// service_changed (with the manifest properties that changed), and so on.
+export interface PublishChange {
+    code: string;
+    count?: number;
+    properties?: string[];
+}
+
+export interface PublishChanges {
+    live_version: number | null;
+    // Null for a service never published: everything is new.
+    changes: PublishChange[] | null;
+}
+
 export interface ServiceBrief {
     id: string;
     label: LanguageMap;

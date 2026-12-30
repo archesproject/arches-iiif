@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, toRef } from "vue";
+import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Message from "openvue/message";
 
+import ChecksCard from "@/arches_iiif/ServicePage/PublishTab/components/ChecksCard.vue";
+import PendingChanges from "@/arches_iiif/ServicePage/PublishTab/components/PendingChanges.vue";
 import AccessCard from "@/arches_iiif/ServicePage/PublishTab/components/AccessCard.vue";
 import LinkedResourcesCard from "@/arches_iiif/ServicePage/PublishTab/components/LinkedResourcesCard.vue";
 import ManifestAddressCard from "@/arches_iiif/ServicePage/PublishTab/components/ManifestAddressCard.vue";
@@ -12,20 +15,40 @@ import PublishStatusCard from "@/arches_iiif/ServicePage/PublishTab/components/P
 import VersionsPanel from "@/arches_iiif/ServicePage/PublishTab/components/VersionsPanel.vue";
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
 
+import { routeNames } from "@/arches_iiif/route-names.ts";
+import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { usePublishing } from "@/arches_iiif/ServicePage/PublishTab/composables/use-publishing.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 
+import type { CheckFix } from "@/arches_iiif/ServicePage/PublishTab/composables/use-publish-wording.ts";
 import type { Service } from "@/arches_iiif/types.ts";
+
+const FIX_ROUTES = {
+    images: routeNames.serviceImages,
+    sections: routeNames.serviceSections,
+    details: routeNames.serviceDetails,
+} as const;
 
 const props = defineProps<{
     serviceId: string;
 }>();
 
 const { $gettext, interpolate } = useGettext();
-const { service: loadedService, reload } = useService();
-const { versions, isLoading, error, isPublishing, publish } = usePublishing(
-    toRef(props, "serviceId"),
-);
+const router = useRouter();
+const { service: loadedService, reload, filters } = useService();
+const {
+    versions,
+    isLoading,
+    error,
+    checks,
+    isChecking,
+    checksError,
+    changes,
+    isLoadingChanges,
+    isPublishing,
+    recheck,
+    publish,
+} = usePublishing(toRef(props, "serviceId"));
 
 const isPanelHidden = ref(false);
 const publishedMessage = ref("");
@@ -37,6 +60,20 @@ const service = computed((): Service => loadedService.value as Service);
 const liveVersion = computed(
     (): number | null =>
         versions.value[0]?.number ?? service.value.published_version,
+);
+
+const problemCount = computed(
+    (): number =>
+        checks.value.filter((check) => check.level === "problem").length,
+);
+const warningCount = computed(
+    (): number =>
+        checks.value.filter((check) => check.level === "warning").length,
+);
+
+// Null while loading, if loading failed, or before the first publish.
+const changeCount = computed(
+    (): number | null => changes.value?.changes?.length ?? null,
 );
 
 async function publishNow(): Promise<void> {
@@ -53,6 +90,18 @@ async function publishNow(): Promise<void> {
         reload();
     }
 }
+
+// Opens the tab that fixes a check, with the Images tab's filter set to the
+// images it is about.
+function openFix(fix: CheckFix): void {
+    if (fix.tab === "images") {
+        Object.assign(filters, noFilters(), fix.filters ?? {});
+    }
+    void router.push({
+        name: FIX_ROUTES[fix.tab],
+        params: { serviceId: props.serviceId },
+    });
+}
 </script>
 
 <template>
@@ -66,7 +115,10 @@ async function publishNow(): Promise<void> {
             </Message>
             <PublishStatusCard
                 :published-version="liveVersion"
-                :image-count="service.image_count"
+                :change-count="changeCount"
+                :problem-count="problemCount"
+                :warning-count="warningCount"
+                :is-checking="isChecking"
                 :is-publishing="isPublishing"
                 @publish-requested="publishNow"
             />
@@ -77,6 +129,13 @@ async function publishNow(): Promise<void> {
             >
                 {{ publishedMessage }}
             </div>
+            <ChecksCard
+                :checks="checks"
+                :is-checking="isChecking"
+                :error="checksError"
+                @fix-requested="openFix"
+                @recheck-requested="recheck"
+            />
             <div class="publish-cards">
                 <ManifestAddressCard
                     :manifest-url="service.manifest_url"
@@ -98,10 +157,16 @@ async function publishNow(): Promise<void> {
             "
             :show-title="$gettext('Show the versions panel')"
         >
-            <VersionsPanel
-                :versions="versions"
-                :is-loading="isLoading"
-            />
+            <div class="publish-panel">
+                <PendingChanges
+                    :changes="changes"
+                    :is-loading="isLoadingChanges"
+                />
+                <VersionsPanel
+                    :versions="versions"
+                    :is-loading="isLoading"
+                />
+            </div>
         </SidePanel>
     </div>
 </template>
@@ -120,6 +185,12 @@ async function publishNow(): Promise<void> {
     gap: 1.4rem;
     min-inline-size: 0;
     padding: 1.8rem 2.4rem;
+}
+
+.publish-tab .publish-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
 }
 
 .publish-tab .published-message {

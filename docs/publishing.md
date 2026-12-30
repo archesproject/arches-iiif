@@ -6,7 +6,7 @@ Edits in the tabs change a service's tables straight away, but viewers don't see
 
 `publish(service, user, base_url, note="")`, in one transaction, with the service row locked:
 
-1. Refuses a service with no images (`NotPublishable`; the API answers `409`). A IIIF manifest needs at least one canvas.
+1. Refuses a service with a problem (`NotPublishable`; the API answers `409`): no images, since a IIIF manifest needs at least one canvas, or no title. See [Checks](#checks).
 2. Builds both manifests under the service's public root (see [manifests.md](manifests.md)).
 3. Saves them as a new `PublishedVersion`, numbered one more than the last, with who published it, when, and an optional note.
 4. Writes core's copy (below).
@@ -38,6 +38,33 @@ Image service IDs are written unchanged, so annotations made in core keep findin
 
 Deleting a service that has been published also deletes core's copy; the delete is refused while core annotations point at its images. Deleting a service that was imported but never published leaves core's row alone.
 
+## Checks
+
+`arches_iiif/checks.py` checks a service for the Publish tab (`GET services/<id>/checks`). Each check is a code with counts, which the tab words; problems come first, then warnings, then checks that passed.
+
+| Code | Level | When |
+| --- | --- | --- |
+| `no_images` | problem | The service has no images |
+| `no_label` | problem | The service's title is blank in every language |
+| `images_not_responding` / `images_respond` | warning / passed | An image's `info.json` didn't answer, or every one did. Lists the images that didn't |
+| `images_without_label` / `images_labelled` | warning / passed | Images with no label; viewers show their number |
+| `images_without_rights` / `images_with_rights` | warning / passed | Images with no rights; says whether the service has rights they fall back on |
+| `images_without_summary` | warning | Images with no summary |
+| `images_not_in_section` | warning | Images outside every top-level section, when there are sections |
+| `no_sections` | warning | 61 images or more and no sections |
+
+Only problems stop publishing, and `publish()` checks them again itself. Images are checked by fetching `{image_service_url}/info.json`, four at a time, each with a 5-second timeout and the whole check with a 15-second deadline; an image still unanswered at the deadline counts as not responding. Image URLs often go through Arches' own image server proxy, so the check asks the server it runs on: a refused or reset connection is tried once more, which the Django development server needs when several requests arrive at once.
+
+## Changes since the live version
+
+`checks.changes()` (`GET services/<id>/changes`) builds the Presentation 3 manifest as publishing would now and compares it with the live version's:
+
+- `service_changed`, with the manifest properties that differ (`label`, `rights`, …), in the order the Details tab shows them;
+- `images_added`, `images_removed` and `images_changed`, by canvas ID, and `images_reordered` when the images both have are in another order;
+- `sections_added`, `sections_removed` and `sections_changed`, by range ID; a section whose smaller sections change isn't counted as changed itself.
+
+Before the first publish there is nothing to compare, and `changes` is `null`.
+
 ## Not yet
 
-Checks before publishing, the list of changes since the live version, viewing and restoring an older version, and the Publish tab come in the next Phase 5 PRs ([PLAN.md](PLAN.md)). Restoring will publish an older version's manifests again as a new version.
+Viewing and restoring an older version come in 5d ([PLAN.md](PLAN.md)). Restoring will publish an older version's manifests again as a new version.

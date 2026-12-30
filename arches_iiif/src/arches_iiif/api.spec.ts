@@ -7,6 +7,8 @@ import {
     createSection,
     deleteField,
     deleteSection,
+    fetchChanges,
+    fetchChecks,
     fetchFieldValues,
     fetchFields,
     fetchSections,
@@ -210,6 +212,12 @@ describe("arches-iiif API client", () => {
             method: "POST",
         },
         {
+            name: "fetchChanges",
+            call: () => fetchChanges("s1"),
+            url: "arches_iiif:api_service_changes/s1",
+            method: "GET",
+        },
+        {
             name: "fetchVersions",
             call: () => fetchVersions("s1"),
             url: "arches_iiif:api_service_versions/s1",
@@ -222,6 +230,19 @@ describe("arches-iiif API client", () => {
 
         expect(fetchMock.mock.calls[0][0]).toBe(url);
         expect(fetchMock.mock.calls[0][1].method).toBe(method);
+    });
+
+    it("unwraps the checks", async () => {
+        fetchMock.mockResolvedValue(
+            jsonResponse(200, { checks: [{ code: "no_images" }] }),
+        );
+
+        const checks = await fetchChecks("s1");
+
+        expect(fetchMock.mock.calls[0][0]).toBe(
+            "arches_iiif:api_service_checks/s1",
+        );
+        expect(checks).toEqual([{ code: "no_images" }]);
     });
 
     it("sends the publish note", async () => {
