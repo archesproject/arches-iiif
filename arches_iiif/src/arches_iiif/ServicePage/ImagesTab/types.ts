@@ -1,4 +1,4 @@
-import type { ServiceImage } from "@/arches_iiif/types.ts";
+import type { LanguageMap, ServiceImage } from "@/arches_iiif/types.ts";
 
 // The Images tab's layout follows the number of images in the service
 // (docs/design, "Size bands").
@@ -41,4 +41,36 @@ export interface MissingChip {
 export interface SectionOption {
     value: string;
     label: string;
+}
+
+// What the side panel's fields hold for an image, as text. The bulk form uses
+// the same shape, with blank fields left alone.
+export interface ImageDraft {
+    label: string;
+    summary: string;
+    // A year, year-month or full date; blank for none.
+    date: string;
+    // A rights statement URI, or blank.
+    rights: string;
+    // Other field values by field id.
+    fields: Record<string, string>;
+}
+
+export interface FieldValueChange {
+    fieldId: string;
+    // An empty map removes the value.
+    value: LanguageMap;
+}
+
+// An Other field for images, named for the side panel's forms.
+export interface OtherField {
+    id: string;
+    label: string;
+}
+
+// One row of the Metadata coverage panel.
+export interface CoverageRow {
+    key: string;
+    label: string;
+    filledCount: number;
 }

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ConfirmDialog from "openvue/confirmdialog";
 import Dialog from "openvue/dialog";
 import InputNumber from "openvue/inputnumber";
+import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 import Toast from "openvue/toast";
 
@@ -17,6 +18,8 @@ import {
     fetchSections,
     fetchServiceImages,
     reorderServiceImages,
+    setFieldValue,
+    updateServiceImage,
 } from "@/arches_iiif/api.ts";
 import {
     makeImage,
@@ -38,6 +41,8 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchSections: vi.fn(),
     reorderServiceImages: vi.fn(),
     deleteServiceImage: vi.fn(),
+    updateServiceImage: vi.fn(),
+    setFieldValue: vi.fn(),
 }));
 
 const fetchImagesMock = vi.mocked(fetchServiceImages);
@@ -46,6 +51,8 @@ const fetchValuesMock = vi.mocked(fetchFieldValues);
 const fetchSectionsMock = vi.mocked(fetchSections);
 const reorderMock = vi.mocked(reorderServiceImages);
 const deleteMock = vi.mocked(deleteServiceImage);
+const updateMock = vi.mocked(updateServiceImage);
+const setValueMock = vi.mocked(setFieldValue);
 const reloadService = vi.fn();
 
 // The tab as the service page shows it: with the service context, and the
@@ -547,6 +554,330 @@ describe("ImagesTab", () => {
                 "This image starts or ends a section.",
             );
             expect(toastText()).not.toContain("Removed");
+        });
+    });
+
+    describe("side panel", () => {
+        const SPECIMEN = {
+            id: "specimen",
+            level: "image" as const,
+            label: { en: ["Specimen"] },
+            position: 1,
+            filled_count: 1,
+            created_at: "",
+            updated_at: "",
+        };
+
+        function panelText(wrapper: VueWrapper): string {
+            return wrapper.find(".metadata-panel").text();
+        }
+
+        function input(wrapper: VueWrapper, id: string) {
+            return wrapper.find<HTMLInputElement>(`#${id}`);
+        }
+
+        function panelButton(wrapper: VueWrapper, label: string) {
+            return wrapper
+                .findAll(".metadata-panel button")
+                .find((candidate) => candidate.text() === label)!;
+        }
+
+        it("has no panel while there are no images", async () => {
+            const { wrapper } = await mountTab([]);
+
+            expect(wrapper.find(".metadata-panel").exists()).toBe(false);
+        });
+
+        it("hides to a rail and comes back", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+
+            await wrapper.find(".metadata-panel .hide-panel").trigger("click");
+            expect(wrapper.find(".metadata-panel").exists()).toBe(false);
+            expect(wrapper.find(".panel-rail").text()).toBe("Selection");
+
+            await wrapper.find(".panel-rail").trigger("click");
+            expect(wrapper.find(".field-coverage").exists()).toBe(true);
+        });
+
+        it("marks the language each text field edits", async () => {
+            fetchFieldsMock.mockResolvedValue([SPECIMEN]);
+            fetchValuesMock.mockResolvedValue(
+                pageOf([
+                    {
+                        id: "value-1",
+                        definition: "specimen",
+                        image: "image-1",
+                        section: null,
+                        value: { none: ["QZ-0118"] },
+                    },
+                ]),
+            );
+            const { wrapper } = await mountTab([makeImage(1)]);
+            const codes = wrapper.findAll(".panel-field .language-code");
+
+            expect(codes.map((code) => code.text())).toEqual(["EN", "EN", "—"]);
+            expect(codes[0].attributes("title")).toBe(
+                "Editing the English value. Switch languages with the language menu at the top of Arches.",
+            );
+            expect(codes[2].attributes("title")).toContain("has no language");
+            expect(panelText(wrapper)).toContain(
+                "set by the Arches language menu",
+            );
+        });
+
+        it("edits the only image straight away", async () => {
+            const { wrapper } = await mountTab([makeImage(1)]);
+
+            expect(input(wrapper, "image-edit-label").element.value).toBe(
+                "Page 1",
+            );
+            expect(panelText(wrapper)).toContain("#1 of 1");
+            expect(panelText(wrapper)).toContain("English");
+        });
+
+        it("shows field coverage until an image is selected", async () => {
+            const images = makeImages(3).map((image, index) =>
+                index === 0 ? { ...image, rights: "" } : image,
+            );
+            const { wrapper } = await mountTab(images);
+
+            expect(panelText(wrapper)).toContain("Metadata coverage");
+            expect(panelText(wrapper)).toContain(
+                "Select an image to edit it; select several to edit them together.",
+            );
+            const fills = wrapper.findAll(".field-coverage .fill");
+            expect(fills[0].classes()).toContain("complete");
+            expect(fills[3].classes()).toContain("low");
+            expect(fills[3].attributes("style")).toContain("66.6");
+
+            await panelButton(wrapper, "Show 1 missing").trigger("click");
+            expect(cardNames(wrapper)).toEqual(["Page 1"]);
+        });
+
+        it("says each number links to the gaps in a larger service", async () => {
+            const images = makeImages(13).map((image, index) =>
+                index === 0 ? { ...image, label: {} } : image,
+            );
+            const { wrapper } = await mountTab(images);
+
+            expect(panelText(wrapper)).toContain(
+                "Every number is a link to the images missing that field.",
+            );
+            expect(
+                wrapper.findAll(".field-coverage .fill")[0].classes(),
+            ).toContain("mostly");
+        });
+
+        it("saves an edited image and shows the change", async () => {
+            fetchFieldsMock.mockResolvedValue([SPECIMEN]);
+            updateMock.mockImplementation(async (_service, _image, changes) =>
+                makeImage(2, changes),
+            );
+            setValueMock.mockResolvedValue(undefined);
+            const { wrapper } = await mountTab(makeImages(3));
+            await wrapper
+                .findAll(".image-card .open-image")[1]
+                .trigger("click");
+
+            expect(panelText(wrapper)).toContain("#2 of 3");
+            expect(panelText(wrapper)).toContain("missing");
+            const save = panelButton(wrapper, "Save");
+            expect(save.attributes("disabled")).toBeDefined();
+
+            await input(wrapper, "image-edit-label").setValue("Back");
+            await input(wrapper, "image-edit-specimen").setValue("QZ-0118");
+            await save.trigger("click");
+            await flushPromises();
+
+            expect(updateMock).toHaveBeenCalledWith("service-1", "image-2", {
+                label: { en: ["Back"] },
+            });
+            expect(setValueMock).toHaveBeenCalledWith(
+                "service-1",
+                "specimen",
+                { en: ["QZ-0118"] },
+                { image: "image-2" },
+            );
+            expect(cardNames(wrapper)[1]).toBe("Back");
+            expect(wrapper.find(".image-edit-panel .saved").text()).toBe(
+                "Saved.",
+            );
+            expect(
+                panelButton(wrapper, "Save").attributes("disabled"),
+            ).toBeDefined();
+            expect(wrapper.findAll(".missing-badge")).toHaveLength(2);
+        });
+
+        it("names an Other field without a label, and clears a typed value", async () => {
+            fetchFieldsMock.mockResolvedValue([{ ...SPECIMEN, label: {} }]);
+            const { wrapper } = await mountTab([makeImage(1)]);
+
+            expect(panelText(wrapper)).toContain("Untitled field");
+            const fields = wrapper.findAllComponents(InputText);
+            fields[0].vm.$emit("update:modelValue", undefined);
+            await flushPromises();
+            fields[fields.length - 1].vm.$emit("update:modelValue", undefined);
+            await flushPromises();
+
+            expect(input(wrapper, "image-edit-label").element.value).toBe("");
+            expect(
+                panelButton(wrapper, "Save").attributes("disabled"),
+            ).toBeUndefined();
+        });
+
+        it("explains a save that fails without a message", async () => {
+            updateMock.mockRejectedValue("offline");
+            const { wrapper } = await mountTab([makeImage(1)]);
+
+            await input(wrapper, "image-edit-label").setValue("Front");
+            await panelButton(wrapper, "Save").trigger("click");
+            await flushPromises();
+
+            expect(toastText()).toContain("offline");
+        });
+
+        it("keeps the draft and says so when saving fails", async () => {
+            updateMock.mockRejectedValue(new ApiError(400, "Enter a URL."));
+            const { wrapper } = await mountTab(makeImages(3));
+            await wrapper
+                .findAll(".image-card .open-image")[0]
+                .trigger("click");
+
+            await input(wrapper, "image-edit-label").setValue("Front");
+            await panelButton(wrapper, "Save").trigger("click");
+            await flushPromises();
+
+            expect(toastText()).toContain("The changes weren't all saved");
+            expect(toastText()).toContain("Enter a URL.");
+            expect(input(wrapper, "image-edit-label").element.value).toBe(
+                "Front",
+            );
+
+            await panelButton(wrapper, "Discard changes").trigger("click");
+            expect(input(wrapper, "image-edit-label").element.value).toBe(
+                "Page 1",
+            );
+        });
+
+        it("won't save a date it can't read", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await wrapper
+                .findAll(".image-card .open-image")[0]
+                .trigger("click");
+            expect(panelText(wrapper)).toContain(
+                "navDate 1921-01-01T00:00:00Z",
+            );
+
+            await input(wrapper, "image-edit-date").setValue("March 1921");
+
+            expect(panelText(wrapper)).toContain("Use a year");
+            expect(
+                input(wrapper, "image-edit-date").attributes(
+                    "aria-describedby",
+                ),
+            ).toBe("image-edit-date-error");
+            expect(
+                panelButton(wrapper, "Save").attributes("disabled"),
+            ).toBeDefined();
+        });
+
+        it("offers an imported rights URI alongside the usual ones", async () => {
+            const { wrapper } = await mountTab([
+                makeImage(1, { rights: "http://example.org/rights" }),
+            ]);
+            const rights = wrapper
+                .findAllComponents(Select)
+                .find((select) => select.props("ariaLabelledby"))!;
+
+            expect(
+                rights
+                    .props("options")
+                    .map((option: { label: string }) => option.label),
+            ).toContain("http://example.org/rights");
+
+            rights.vm.$emit("update:modelValue", null);
+            await flushPromises();
+            expect(panelText(wrapper)).toContain("missing");
+        });
+
+        it("edits several images together", async () => {
+            fetchFieldsMock.mockResolvedValue([SPECIMEN]);
+            updateMock.mockImplementation(async (_service, imageId, changes) =>
+                makeImage(Number(imageId.split("-")[1]), changes),
+            );
+            const images = makeImages(3).map((image, index) =>
+                index === 0 ? { ...image, label: { en: ["Plate"] } } : image,
+            );
+            const { wrapper } = await mountTab(images);
+            await wrapper.findAll(".image-card .select")[0].setValue(true);
+            await wrapper.findAll(".image-card .select")[1].setValue(true);
+
+            expect(panelText(wrapper)).toContain("Edit 2 images together");
+            expect(
+                input(wrapper, "bulk-edit-label").attributes("placeholder"),
+            ).toBe("Mixed (2 values)");
+            expect(
+                input(wrapper, "bulk-edit-summary").attributes("placeholder"),
+            ).toBe("A page");
+            expect(
+                input(wrapper, "bulk-edit-specimen").attributes("placeholder"),
+            ).toBe("Not set on any");
+            const apply = panelButton(wrapper, "Apply to 2");
+            expect(apply.attributes("disabled")).toBeDefined();
+
+            await input(wrapper, "bulk-edit-summary").setValue("A plate");
+            await input(wrapper, "bulk-edit-specimen").setValue("QZ-0118");
+            await apply.trigger("click");
+            await flushPromises();
+            expect(document.body.textContent).toContain("Change 2 images?");
+            acceptConfirm();
+            await flushPromises();
+
+            expect(updateMock.mock.calls.map((call) => call[1])).toEqual([
+                "image-1",
+                "image-2",
+            ]);
+            expect(setValueMock).toHaveBeenCalledTimes(2);
+            expect(wrapper.findAll(".missing-badge")).toHaveLength(1);
+            expect(toastText()).toContain("Changed 2 images");
+            expect(input(wrapper, "bulk-edit-summary").element.value).toBe("");
+            expect(
+                input(wrapper, "bulk-edit-summary").attributes("placeholder"),
+            ).toBe("A plate");
+        });
+
+        it("says when the images already had the values", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await wrapper.findAll(".image-card .select")[0].setValue(true);
+            await wrapper.findAll(".image-card .select")[1].setValue(true);
+
+            await input(wrapper, "bulk-edit-summary").setValue("A page");
+            await panelButton(wrapper, "Apply to 2").trigger("click");
+            await flushPromises();
+            acceptConfirm();
+            await flushPromises();
+
+            expect(updateMock).not.toHaveBeenCalled();
+            expect(toastText()).toContain(
+                "These images already had those values",
+            );
+        });
+
+        it("keeps the bulk values when some images fail", async () => {
+            updateMock.mockRejectedValue(new ApiError(403, "Not allowed."));
+            const { wrapper } = await mountTab(makeImages(3));
+            await wrapper.findAll(".image-card .select")[0].setValue(true);
+            await wrapper.findAll(".image-card .select")[2].setValue(true);
+
+            await input(wrapper, "bulk-edit-date").setValue("1930");
+            await panelButton(wrapper, "Apply to 2").trigger("click");
+            await flushPromises();
+            acceptConfirm();
+            await flushPromises();
+
+            expect(toastText()).toContain("2 images weren't changed");
+            expect(toastText()).toContain("Not allowed.");
+            expect(input(wrapper, "bulk-edit-date").element.value).toBe("1930");
         });
     });
 });

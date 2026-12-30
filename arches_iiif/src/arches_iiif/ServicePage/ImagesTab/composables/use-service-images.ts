@@ -11,6 +11,7 @@ import type { Ref } from "vue";
 
 import type {
     FieldDefinition,
+    LanguageMap,
     Page,
     PageRequest,
     Section,
@@ -24,14 +25,22 @@ export interface ServiceImages {
     images: Ref<ServiceImage[]>;
     // The Other fields set up for this service's images.
     imageFields: Ref<FieldDefinition[]>;
-    // For each image id, the ids of the Other fields it has a value for.
-    filledFields: Ref<Map<string, Set<string>>>;
+    // For each image id, its Other field values by field id.
+    fieldValues: Ref<Map<string, Map<string, LanguageMap>>>;
     sections: Ref<Section[]>;
     isLoading: Ref<boolean>;
     error: Ref<string | null>;
     reload: () => void;
     // Shows a new order straight away, before the server confirms it.
     showOrder: (orderedIds: string[]) => void;
+    // Show changes the server has saved, without loading everything again.
+    applyImage: (image: ServiceImage) => void;
+    // An empty map removes the value.
+    applyFieldValue: (
+        imageId: string,
+        fieldId: string,
+        value: LanguageMap,
+    ) => void;
 }
 
 async function fetchEveryPage<Item>(
@@ -55,7 +64,7 @@ async function fetchEveryPage<Item>(
 export function useServiceImages(serviceId: Ref<string>): ServiceImages {
     const images = ref<ServiceImage[]>([]);
     const imageFields = ref<FieldDefinition[]>([]);
-    const filledFields = ref(new Map<string, Set<string>>());
+    const fieldValues = ref(new Map<string, Map<string, LanguageMap>>());
     const sections = ref<Section[]>([]);
     const isLoading = ref(true);
     const error = ref<string | null>(null);
@@ -82,17 +91,18 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
             const fieldsForImages = fields.filter(
                 (field) => field.level === "image",
             );
-            const filled = new Map<string, Set<string>>();
+            const valuesByImage = new Map<string, Map<string, LanguageMap>>();
             for (const value of values) {
                 if (value.image) {
-                    const imageFieldIds = filled.get(value.image) ?? new Set();
-                    imageFieldIds.add(value.definition);
-                    filled.set(value.image, imageFieldIds);
+                    const imageValues =
+                        valuesByImage.get(value.image) ?? new Map();
+                    imageValues.set(value.definition, value.value);
+                    valuesByImage.set(value.image, imageValues);
                 }
             }
             images.value = loadedImages;
             imageFields.value = fieldsForImages;
-            filledFields.value = filled;
+            fieldValues.value = valuesByImage;
             sections.value = loadedSections;
         } catch (caught) {
             if (request === latestRequest) {
@@ -117,14 +127,38 @@ export function useServiceImages(serviceId: Ref<string>): ServiceImages {
             .map((image, index) => ({ ...image, position: index + 1 }));
     }
 
+    function applyImage(changed: ServiceImage): void {
+        images.value = images.value.map((image) =>
+            image.id === changed.id ? changed : image,
+        );
+    }
+
+    function applyFieldValue(
+        imageId: string,
+        fieldId: string,
+        value: LanguageMap,
+    ): void {
+        const byImage = new Map(fieldValues.value);
+        const imageValues = new Map(byImage.get(imageId));
+        if (Object.keys(value).length > 0) {
+            imageValues.set(fieldId, value);
+        } else {
+            imageValues.delete(fieldId);
+        }
+        byImage.set(imageId, imageValues);
+        fieldValues.value = byImage;
+    }
+
     return {
         images,
         imageFields,
-        filledFields,
+        fieldValues,
         sections,
         isLoading,
         error,
         reload,
         showOrder,
+        applyImage,
+        applyFieldValue,
     };
 }

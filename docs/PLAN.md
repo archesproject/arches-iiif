@@ -37,7 +37,7 @@ Phase 2 is a stack of PRs:
 2. Service header: back link, service switcher, status, previous/next service, tabs (each tab a route; tabs for later phases shown disabled).
 3. Images tab, in two PRs:
    - 3a: the grid in its size bands, selection, paging (61+ images), search, Section and Missing filters, drag to reorder, Move to… and Remove. Every image record is loaded once and filtered in the browser.
-   - 3b: the side panel: metadata coverage, editing one image, bulk edit.
+   - 3b: the side panel: metadata coverage, editing one image, bulk edit. Edits go through the existing image and field-value endpoints: one image saves when you press Save; bulk edit changes the selected images one at a time and reports any it couldn't change. Text is edited in the language the field shows (the Arches language, else "none", else the first language), and the other languages are kept.
 4. Uploading images (an upload endpoint, and the Add images dialog).
 
 Each screen is split into small components per the style guide. Screens match the boards' layout, sizes and palette; each PR that builds one shows screenshots beside the boards it follows. The design boards are a visual specification, not code to port; [docs/design](design/README.md) maps boards to components.

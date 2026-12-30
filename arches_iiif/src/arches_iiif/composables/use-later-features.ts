@@ -14,6 +14,8 @@ export interface LaterFeatures {
     manifestPreview: string;
     saving: string;
     contentState: string;
+    languages: string;
+    summaryFormatting: string;
 }
 
 export function useLaterFeatures(): LaterFeatures {
@@ -40,6 +42,12 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         contentState: $gettext(
             "Opening images in another IIIF viewer comes with publishing, in a later release.",
+        ),
+        languages: $gettext(
+            "Editing text in more than one language is coming in a later release.",
+        ),
+        summaryFormatting: $gettext(
+            "Bold, italic and links in summaries are coming in a later release.",
         ),
         saving: $gettext(
             "Saving comes with the tabs that edit a service, in a later release.",

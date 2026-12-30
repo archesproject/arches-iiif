@@ -6,7 +6,11 @@ import { textIn } from "@/arches_iiif/utils/language-map.ts";
 import type { ComputedRef, Ref } from "vue";
 
 import type { MetadataField } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
-import type { FieldDefinition, ServiceImage } from "@/arches_iiif/types.ts";
+import type {
+    FieldDefinition,
+    LanguageMap,
+    ServiceImage,
+} from "@/arches_iiif/types.ts";
 
 function isEmptyMap(value: Record<string, string[]>): boolean {
     return Object.values(value).every((strings) =>
@@ -18,7 +22,7 @@ function isEmptyMap(value: Record<string, string[]>): boolean {
 // then the service's Other fields for images.
 export function useMetadataFields(
     imageFields: Ref<FieldDefinition[]>,
-    filledFields: Ref<Map<string, Set<string>>>,
+    fieldValues: Ref<Map<string, Map<string, LanguageMap>>>,
 ): ComputedRef<MetadataField[]> {
     const { $gettext, interpolate, current } = useGettext();
 
@@ -57,7 +61,7 @@ export function useMetadataFields(
                     field: label,
                 }),
                 isMissing: (image: ServiceImage) =>
-                    !filledFields.value.get(image.id)?.has(field.id),
+                    !fieldValues.value.get(image.id)?.has(field.id),
             };
         }),
     ]);

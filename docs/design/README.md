@@ -49,7 +49,7 @@ The Images and Viewer tabs change with the number of images in a service.
 | Board(s) | Phase | Main components (planned) |
 |---|---|---|
 | Main, NewService | 2 | `LibraryPage`, `ServiceCard`, `NewServicePage` |
-| Svc1Images, Svc3Images, Svc20Images, Svc200Images | 2 | `ServicePage`, `ServiceHeader`, `ImagesTab`, `ImageGrid`, `ImageCard`, `FieldCoverage`, `BulkEditPanel` |
+| Svc1Images, Svc3Images, Svc20Images, Svc200Images | 2 | `ServicePage`, `ServiceHeader`, `ImagesTab`, `ImageGrid`, `ImageCard`, `FieldCoverage`, `ImageEditPanel`, `BulkEditPanel`, `ImageFieldsForm` |
 | Svc200Add, Svc200Added | 2 | `AddImagesDialog` |
 | Svc1Viewer … Svc200ViewerSpread | 3 | `ViewerTab`, `OpenSeadragonViewer`, `ThumbnailStrip`, `OverviewBar`, `ImageEditPanel` |
 | Svc1Sections … Svc200SectionsFields | 4 | `SectionsTab`, `SectionTree`, `SectionRow`, `SectionToolbar`, `DeleteSectionDialog`, `CreateFromFieldsDialog` |

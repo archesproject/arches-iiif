@@ -92,6 +92,7 @@ function reload(): void {
         <main class="tab-body">
             <Message
                 v-if="error"
+                class="load-error"
                 severity="error"
             >
                 {{ error }}
@@ -122,12 +123,15 @@ function reload(): void {
     text-decoration: none;
 }
 
+/* Each tab sets its own padding, so side panels can reach the edges. */
 .service-page .tab-body {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 1.4rem;
     min-inline-size: 0;
-    padding: 1.8rem 2.4rem;
+}
+
+.service-page .load-error {
+    margin: 1.8rem 2.4rem;
 }
 </style>
