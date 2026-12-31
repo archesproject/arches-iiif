@@ -57,4 +57,21 @@ const tooltip = computed((): string =>
     display: inline-flex;
     flex: none;
 }
+
+.delete-service-button :deep(.p-button) {
+    inline-size: 2.8rem;
+    block-size: 2.8rem;
+    padding: 0;
+    border: 0.1rem solid transparent;
+    border-radius: 50%;
+}
+
+.delete-service-button :deep(.p-button:not(:disabled):hover) {
+    border-color: var(--iiif-danger-color);
+    background: var(--iiif-tag-danger-background);
+}
+
+.delete-service-button :deep(.p-button-icon) {
+    font-size: 1.3rem;
+}
 </style>
