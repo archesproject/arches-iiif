@@ -84,6 +84,17 @@ In services of 13 or more images with sections, the Contents panel lists them be
 
 A service whose behavior is `paged` can be viewed as One page or Two pages. Two pages pairs images as IIIF viewers do: the first page on its own (the front cover), then 2–3, 4–5 and so on; an image marked `non-paged` (not a page, such as a colour chart) or `facing-pages` (already two pages) stands alone, and a page left without a partner before one does too. OpenSeadragon shows the spread as two images side by side, with a ring around the current one; clicking the other page makes it current. The image panels' *In the two-page view* field sets an image's page mode; bulk edit leaves it alone.
 
+### Zooming
+
+How far the Viewer zooms in is a site setting, `IIIF_MAX_ZOOM` (a multiple of the image's full size; default 4), passed to OpenSeadragon as `maxZoomPixelRatio`. The service API gives it as `max_zoom`. OpenSeadragon's own limit, 1.1, stops just past full size, which is too close for reading handwriting or small print. Past full size OpenSeadragon enlarges the tiles it has, so the image server isn't asked for more, and Cantaloupe's `max_scale = 1.0` doesn't get in the way.
+
+The limit is relative to each image, so a large scan still zooms further than a small one. It is the same for every service and image: IIIF has no property for a zoom limit, so it can't travel in the manifest, and other IIIF viewers keep their own.
+
+Core's IIIF image field (the annotation datatype's viewer) should read the same setting, so an image zooms as far there as here:
+
+- With OpenSeadragon, as here: `maxZoomPixelRatio: IIIF_MAX_ZOOM`.
+- With Leaflet and leaflet-iiif, as now: leaflet-iiif goes past full size only if `L.tileLayer.iiif` is given a `maxZoom` option, and it learns the image's most detailed level (`maxNativeZoom`) only once it has read `info.json`. So give it a generous `maxZoom`, and once the layer has loaded, call `map.setMaxZoom(layer.maxNativeZoom + Math.log2(IIIF_MAX_ZOOM))`. leaflet-iiif keeps fetching the most detailed tiles and enlarges them. Without a `maxZoom` the map stops at full size.
+
 ## Sections
 
 The Sections tab lists a service's sections as the API orders them: by first image, and of two that start together, the longer first, each followed by the sections inside it (`section-outline.ts`, shared with the Viewer's Contents panel). Each change saves straight away and loads the sections again, since one change can move several: indenting puts a section inside the one just above at its level, which grows to hold it if needed; deleting keeps the sections inside, moving them up a level, unless asked to delete them too. A section has to sit inside its parent's images: the server refuses an edge that would leave it, and the open section says why.

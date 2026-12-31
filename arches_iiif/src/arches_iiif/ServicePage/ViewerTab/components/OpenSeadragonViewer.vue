@@ -56,6 +56,9 @@ const props = defineProps<{
     currentIndex: number;
     // Shown in the bottom corner: the image's name, or the pages' names.
     caption: string;
+    // How far in it zooms, as a multiple of full size (the site's
+    // IIIF_MAX_ZOOM). Past full size it enlarges the tiles it has.
+    maxZoom: number;
 }>();
 
 const emit = defineEmits<{
@@ -108,6 +111,7 @@ onMounted(() => {
         navigatorWidth: NAVIGATOR_WIDTH,
         navigatorHeight: NAVIGATOR_HEIGHT,
         navigatorAutoFade: false,
+        maxZoomPixelRatio: props.maxZoom,
         viewportMargins: FIT_MARGINS,
         drawer: DRAWER,
         navigatorDrawer: DRAWER,

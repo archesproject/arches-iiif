@@ -224,6 +224,22 @@ describe("ViewerTab", () => {
         expect(wrapper.find(".image-edit-panel h2").text()).toBe("Page 2");
     });
 
+    it("zooms as far as the site allows, or to full size before the service loads", async () => {
+        hostService.value = makeService({ max_zoom: 8 });
+        await mountTab(makeImages(3));
+
+        expect(openSeadragonMock.mock.calls.at(-1)![0]).toMatchObject({
+            maxZoomPixelRatio: 8,
+        });
+
+        hostService.value = null;
+        await mountTab(makeImages(3));
+
+        expect(openSeadragonMock.mock.calls.at(-1)![0]).toMatchObject({
+            maxZoomPixelRatio: 1.1,
+        });
+    });
+
     it("opens at the service's start image, or else the first", async () => {
         hostService.value = makeService({ start_image: "image-3" });
         await mountTab(makeImages(3));

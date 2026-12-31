@@ -158,6 +158,9 @@ export interface Service extends DescriptiveFields {
     // What a service without its own provider gets: the site's default
     // (ARCHES_IIIF_PROVIDER), or null.
     site_provider: ProviderAgent[] | null;
+    // How far viewers may zoom, as a multiple of the image's full size: the
+    // site's IIIF_MAX_ZOOM, the same for every service.
+    max_zoom: number;
     viewing_direction: ViewingDirection;
     image_server: string | null;
     thumbnail_image: string | null;
@@ -401,6 +404,7 @@ export type ServiceChanges = Partial<
         | "manifest_url"
         | "manifest_v2_url"
         | "site_provider"
+        | "max_zoom"
         | "created_at"
         | "updated_at"
     >
