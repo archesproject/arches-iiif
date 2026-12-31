@@ -322,7 +322,7 @@ function isMissing(text: string): boolean {
 .image-fields-form {
     display: flex;
     flex-direction: column;
-    gap: 1.2rem;
+    gap: 1.5rem;
 }
 
 .image-fields-form .empty {

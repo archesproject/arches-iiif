@@ -200,7 +200,8 @@
     --p-dialog-border-radius: 0.4rem;
 }
 
-.p-dialog .p-dialog-content {
+/* The title, content and buttons line up. */
+.p-dialog :is(.p-dialog-header, .p-dialog-content, .p-dialog-footer) {
     padding-inline: 2.4rem;
 }
 
