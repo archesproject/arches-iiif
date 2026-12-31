@@ -455,6 +455,12 @@ function pick(section: Section): void {
     pickedId.value = section.id;
 }
 
+// Undo is offered only with the message, so it goes too.
+function dismissDone(): void {
+    doneMessage.value = "";
+    forgetUndo();
+}
+
 function expandAll(): void {
     collapsedIds.value = new Set();
 }
@@ -791,6 +797,18 @@ function addImages(): void {
                     >
                         {{ $gettext("Undo") }}
                     </button>
+                    <button
+                        class="dismiss"
+                        type="button"
+                        :title="$gettext('Dismiss')"
+                        :aria-label="$gettext('Dismiss')"
+                        @click="dismissDone"
+                    >
+                        <i
+                            class="pi pi-times"
+                            aria-hidden="true"
+                        />
+                    </button>
                 </div>
                 <span
                     v-if="isDeep"
@@ -1108,6 +1126,24 @@ function addImages(): void {
 
 .sections-tab .done-message span {
     flex: 1;
+}
+
+.sections-tab .done-message .dismiss {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 2.4rem;
+    block-size: 2.4rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.sections-tab .done-message .dismiss:hover {
+    background: color-mix(in srgb, currentcolor, transparent 85%);
 }
 
 .sections-tab .undo {

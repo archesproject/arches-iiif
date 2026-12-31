@@ -331,6 +331,21 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message .undo").exists()).toBe(false);
         });
 
+        it("dismisses the message, and its Undo with it", async () => {
+            const { wrapper } = await mountTab(makeLabelledImages());
+            vi.mocked(replaceSections).mockResolvedValue([]);
+            fetchSectionsMock.mockResolvedValue([VOL_1_RUN, VOL_2_RUN]);
+            await wrapper.find(".empty button").trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".done-message .undo").exists()).toBe(true);
+
+            const dismiss = wrapper.find(".done-message .dismiss");
+            expect(dismiss.attributes("aria-label")).toBe("Dismiss");
+            await dismiss.trigger("click");
+
+            expect(wrapper.find(".done-message").exists()).toBe(false);
+        });
+
         it("replaces the sections there are from the title line", async () => {
             const { wrapper } = await mountTab(makeLabelledImages(), [
                 VOL_1_RUN,
