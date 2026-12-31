@@ -216,4 +216,8 @@ const sourceText = computed((): string =>
     color: var(--p-text-muted-color);
     white-space: nowrap;
 }
+
+.service-card .body .footer .delete-service-button :deep(.p-button-icon) {
+    font-size: 1.3rem;
+}
 </style>
