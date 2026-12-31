@@ -160,9 +160,8 @@ describe("LibraryPage", () => {
 
         const { wrapper } = await mountLibrary();
 
-        expect(
-            wrapper.find("#library-unlinked").attributes("disabled"),
-        ).toBeDefined();
+        // The "Not linked to any resource" filter isn't planned.
+        expect(wrapper.find("#library-unlinked").exists()).toBe(false);
         expect(wrapper.findAll(".filter .p-select.p-disabled")).toHaveLength(1);
         const reasons = wrapper
             .findAll(".later-feature .visually-hidden")
@@ -433,6 +432,31 @@ describe("LibraryPage", () => {
             "No image services match “ledger”.",
         );
         expect(wrapper.find(".get-started").exists()).toBe(false);
+    });
+
+    it("clears the search with its button", async () => {
+        vi.useFakeTimers();
+        fetchServicesMock.mockResolvedValue(page([makeService()]));
+        const { wrapper } = await mountLibrary();
+        const input = wrapper.find<HTMLInputElement>("input[type='search']");
+        const focus = vi.spyOn(input.element, "focus");
+        expect(wrapper.find(".clear-search").exists()).toBe(false);
+
+        await input.setValue("ledger");
+        vi.advanceTimersByTime(300);
+        await flushPromises();
+        await wrapper.find(".clear-search button").trigger("click");
+        vi.advanceTimersByTime(300);
+        await flushPromises();
+
+        expect(input.element.value).toBe("");
+        expect(focus).toHaveBeenCalled();
+        expect(wrapper.find(".clear-search").exists()).toBe(false);
+        expect(fetchServicesMock).toHaveBeenLastCalledWith(
+            { limit: 24, offset: 0 },
+            "",
+            null,
+        );
     });
 
     it("pages through more services than fit on one page", async () => {

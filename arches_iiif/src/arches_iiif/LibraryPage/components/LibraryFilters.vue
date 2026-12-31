@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import Checkbox from "openvue/checkbox";
 import IconField from "openvue/iconfield";
 import InputIcon from "openvue/inputicon";
 import InputText from "openvue/inputtext";
@@ -16,9 +15,12 @@ import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.t
 import type { LibraryLayout } from "@/arches_iiif/LibraryPage/types.ts";
 import type { ServiceSource } from "@/arches_iiif/types.ts";
 
+interface SearchInput {
+    $el: HTMLInputElement;
+}
+
 const STATUS_SELECT_ID = "library-status";
 const SOURCE_SELECT_ID = "library-source";
-const UNLINKED_CHECKBOX_ID = "library-unlinked";
 const ANY = "any";
 
 const search = defineModel<string>("search", { required: true });
@@ -28,6 +30,8 @@ const source = defineModel<ServiceSource | null>("source", { required: true });
 
 const { $gettext } = useGettext();
 const laterFeatures = useLaterFeatures();
+
+const searchInput = useTemplateRef<SearchInput>("searchInput");
 
 const layoutOptions = computed(() => [
     { label: $gettext("Gallery"), value: "gallery", icon: "pi pi-th-large" },
@@ -53,6 +57,13 @@ const sourceOptions = computed(() => [
     { label: $gettext("Hosted here"), value: "hosted" },
     { label: $gettext("Remote (imported)"), value: "remote" },
 ]);
+
+// Empties the search and puts the cursor back in it. The button shows only
+// beside the input, so the input is there.
+function clearSearch(): void {
+    search.value = "";
+    (searchInput.value as SearchInput).$el.focus();
+}
 </script>
 
 <template>
@@ -60,6 +71,7 @@ const sourceOptions = computed(() => [
         <IconField class="search">
             <InputIcon class="pi pi-search" />
             <InputText
+                ref="searchInput"
                 v-model="search"
                 type="search"
                 :placeholder="
@@ -67,6 +79,22 @@ const sourceOptions = computed(() => [
                 "
                 :aria-label="$gettext('Search image services')"
             />
+            <InputIcon
+                v-if="search !== ''"
+                class="clear-search"
+            >
+                <button
+                    type="button"
+                    :title="$gettext('Clear the search')"
+                    :aria-label="$gettext('Clear the search')"
+                    @click="clearSearch"
+                >
+                    <i
+                        class="pi pi-times"
+                        aria-hidden="true"
+                    />
+                </button>
+            </InputIcon>
         </IconField>
 
         <LaterFeature :message="laterFeatures.statusFilter">
@@ -93,20 +121,6 @@ const sourceOptions = computed(() => [
                 :options="sourceOptions"
             />
         </span>
-
-        <LaterFeature :message="laterFeatures.resourceLinks">
-            <span class="unlinked">
-                <Checkbox
-                    :input-id="UNLINKED_CHECKBOX_ID"
-                    :model-value="false"
-                    :binary="true"
-                    :disabled="true"
-                />
-                <label :for="UNLINKED_CHECKBOX_ID">{{
-                    $gettext("Not linked to any resource")
-                }}</label>
-            </span>
-        </LaterFeature>
 
         <SelectButton
             v-model="layout"
@@ -148,8 +162,27 @@ const sourceOptions = computed(() => [
     inline-size: 100%;
 }
 
-.library-filters .filter,
-.library-filters .unlinked {
+/* The clear button below replaces the browser's own. */
+.library-filters .search :deep(input::-webkit-search-cancel-button) {
+    appearance: none;
+}
+
+.library-filters .search .clear-search button {
+    display: flex;
+    padding: 0.2rem;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--p-text-muted-color);
+    cursor: pointer;
+}
+
+.library-filters .search .clear-search button:hover {
+    background: var(--p-content-hover-background);
+    color: var(--p-text-color);
+}
+
+.library-filters .filter {
     display: inline-flex;
     align-items: center;
     gap: 0.8rem;
@@ -159,14 +192,6 @@ const sourceOptions = computed(() => [
     color: var(--iiif-subdued-title);
     font-size: 1.2rem;
     font-weight: 600;
-}
-
-.library-filters .unlinked label {
-    font-weight: 400;
-}
-
-.library-filters .unlinked {
-    opacity: 0.6;
 }
 
 .library-filters .layout {
