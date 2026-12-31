@@ -51,6 +51,18 @@ A linked service's page says so:
 - **Source** takes Publish's place: the partner's manifest, its format and rights, **Check now** and what it found, and **Make an editable copy**, which asks first and then opens the copy's Details tab. A link to Publish goes to Source, and back once it is a copy.
 - Every other tab shows the service without its editing controls. Images can be browsed, filtered and selected, but not added, reordered, moved, removed or edited together, and an image's fields are read only. The Viewer shows the read-only image panel. Sections can be opened and their images viewed, but not changed; a note offers **Make an editable copy**. Details shows every field read only.
 
+## Adding images from a manifest
+
+**Add images › From a IIIF manifest** on an editable service's Images tab adds some of another manifest's canvases to it, rather than adding the manifest as a service. The code is in [`arches_iiif/manifest_images.py`](../arches_iiif/manifest_images.py), and it uses the same readers.
+
+- `POST services/<id>/images/from-manifest/check` lists every canvas, numbered from 1 in the manifest's order, with its label, image service and size. A canvas without a IIIF image service is listed with none, and can't be added. The servers the images are on are checked as for a partner's service. Nothing is saved.
+- `POST services/<id>/images/from-manifest` adds the chosen canvases, in the manifest's order, at the end or after a position, in one transaction. Each becomes an image with the canvas's label, summary, rights, required statement, `navDate`, behaviors and other properties. A canvas's `metadata` becomes image fields: one with the same label as a field the service already has uses it, and a new one is added after the service's own.
+- The images stay on the partner's image server, added as a partner server (owned by the manifest's first provider) if Arches doesn't know it.
+- The manifest's own title, summary, fields, sections, start and cover aren't read.
+- Each new image gets a canvas ID under this service, not the partner's, so the same canvas can be added twice and the published manifest's canvas IDs stay its own.
+
+The manifest is fetched again when adding, so what is added is what the manifest has then. If a chosen canvas can't be read (it has no size, say), nothing is added and the reason is shown. A linked service can't have images added (`409`).
+
 ## Fetching safely
 
 Manifests and partner servers' `info.json` are fetched by [`arches_iiif/fetching.py`](../arches_iiif/fetching.py):

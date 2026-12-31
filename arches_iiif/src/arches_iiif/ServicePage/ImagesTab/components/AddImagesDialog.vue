@@ -9,16 +9,20 @@ import InputText from "openvue/inputtext";
 import Message from "openvue/message";
 import RadioButton from "openvue/radiobutton";
 import Select from "openvue/select";
+import { useToast } from "openvue/usetoast";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import ManifestSource from "@/arches_iiif/ServicePage/ImagesTab/components/ManifestSource.vue";
 import UploadList from "@/arches_iiif/ServicePage/ImagesTab/components/UploadList.vue";
 
+import { addManifestImages } from "@/arches_iiif/api.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useRightsOptions } from "@/arches_iiif/composables/use-rights-options.ts";
 import { isValidDate } from "@/arches_iiif/ServicePage/image-drafts.ts";
 import { uploadFiles } from "@/arches_iiif/ServicePage/ImagesTab/image-uploads.ts";
 
 import type { RightsOption } from "@/arches_iiif/composables/use-rights-options.ts";
+import type { ManifestImagesPreview } from "@/arches_iiif/types.ts";
 import type {
     AddedEvent,
     AddImagesRequest,
@@ -31,12 +35,15 @@ const LABELS_INPUT_ID = "add-images-labels";
 const RIGHTS_INPUT_ID = "add-images-rights";
 // The board's width, and room to spare on a narrow window.
 const DIALOG_STYLE = { inlineSize: "64rem", maxInlineSize: "95vw" };
+const TOAST_LIFE_MS = 6000;
 
+type Source = "upload" | "manifest";
 type Placement = "end" | "after";
 type LabelChoice = "file-names" | "empty" | "pattern";
 
-// Uploads image files into the service: where they go in the order and
-// what they start with (boards Svc200Add, Svc200Added).
+// Adds images to the service, from uploaded files or another IIIF
+// manifest: where they go in the order and, for files, what they start
+// with (boards Svc200Add, Svc200Added).
 const props = defineProps<{
     serviceId: string;
     serviceTitle: string;
@@ -57,10 +64,16 @@ const emit = defineEmits<{
 const visible = defineModel<boolean>("visible", { required: true });
 
 const { $gettext, $ngettext, interpolate, current } = useGettext();
+const toast = useToast();
 const laterFeatures = useLaterFeatures();
 const rightsOptions = useRightsOptions();
 
+const source = ref<Source>("upload");
 const rows = ref<UploadRow[]>([]);
+const manifestPreview = ref<ManifestImagesPreview | null>(null);
+const chosenCanvases = ref<number[]>([]);
+const isAddingCanvases = ref(false);
+const addError = ref<string | null>(null);
 const placement = ref<Placement>("end");
 const labelChoice = ref<LabelChoice>("file-names");
 const rights = ref("");
@@ -73,10 +86,17 @@ const openedImageCount = ref(0);
 const openedSelection = ref<number | null>(null);
 let nextKey = 0;
 
-// Once some files failed, the dialog only reports: no more changes.
-const isLocked = computed(
-    (): boolean => isUploading.value || failedCount.value > 0,
+const isBusy = computed(
+    (): boolean => isUploading.value || isAddingCanvases.value,
 );
+
+// Once some files failed, the dialog only reports: no more changes.
+const isLocked = computed((): boolean => isBusy.value || failedCount.value > 0);
+
+const sourceOptions = computed((): { value: Source; label: string }[] => [
+    { value: "upload", label: $gettext("Upload files") },
+    { value: "manifest", label: $gettext("From a IIIF manifest") },
+]);
 
 const waitingRows = computed(() =>
     rows.value.filter((row) => row.state === "waiting"),
@@ -136,21 +156,32 @@ const dateError = computed((): string =>
           ),
 );
 
+// How many images Add would add.
+const addCount = computed((): number =>
+    source.value === "upload"
+        ? waitingRows.value.length
+        : chosenCanvases.value.length,
+);
+
 const canAdd = computed(
     (): boolean =>
-        waitingRows.value.length > 0 &&
-        dateError.value === "" &&
-        !isUploading.value,
+        addCount.value > 0 &&
+        !isBusy.value &&
+        (source.value === "manifest" || dateError.value === ""),
+);
+
+const showsAdd = computed(
+    (): boolean =>
+        isBusy.value ||
+        (source.value === "upload"
+            ? waitingRows.value.length > 0
+            : manifestPreview.value !== null),
 );
 
 const addLabel = computed((): string =>
     interpolate(
-        $ngettext(
-            "Add %{count} image",
-            "Add %{count} images",
-            waitingRows.value.length,
-        ),
-        { count: waitingRows.value.length },
+        $ngettext("Add %{count} image", "Add %{count} images", addCount.value),
+        { count: addCount.value },
     ),
 );
 
@@ -165,6 +196,10 @@ watch(
 );
 
 function reset(): void {
+    source.value = "upload";
+    manifestPreview.value = null;
+    chosenCanvases.value = [];
+    addError.value = null;
     rows.value = [];
     addFiles(props.initialFiles);
     openedImageCount.value = props.imageCount;
@@ -199,9 +234,16 @@ function updateRow(changed: UploadRow): void {
     );
 }
 
-async function add(): Promise<void> {
-    const afterPosition =
-        placement.value === "after" ? openedSelection.value : null;
+function chosenAfterPosition(): number | null {
+    return placement.value === "after" ? openedSelection.value : null;
+}
+
+function add(): Promise<void> {
+    return source.value === "upload" ? upload() : addCanvases();
+}
+
+async function upload(): Promise<void> {
+    const afterPosition = chosenAfterPosition();
     const request: AddImagesRequest = {
         afterPosition,
         labelsFromFileNames: labelChoice.value === "file-names",
@@ -226,6 +268,59 @@ async function add(): Promise<void> {
         visible.value = false;
     }
 }
+
+async function addCanvases(): Promise<void> {
+    const found = manifestPreview.value as ManifestImagesPreview;
+    const afterPosition = chosenAfterPosition();
+    isAddingCanvases.value = true;
+    addError.value = null;
+    try {
+        const added = await addManifestImages(
+            props.serviceId,
+            found.manifest_url,
+            chosenCanvases.value,
+            afterPosition,
+        );
+        emit(ADDED_EVENT, {
+            imageIds: added.images.map((image) => image.id),
+            afterPosition,
+        });
+        toast.add({
+            severity: "success",
+            summary: interpolate(
+                $ngettext(
+                    "Added %{count} image from the manifest",
+                    "Added %{count} images from the manifest",
+                    added.images.length,
+                ),
+                { count: added.images.length },
+            ),
+            detail: addedDetail(added.servers_added, added.warnings),
+            life: TOAST_LIFE_MS,
+        });
+        visible.value = false;
+    } catch (caught) {
+        addError.value =
+            caught instanceof Error ? caught.message : String(caught);
+    } finally {
+        isAddingCanvases.value = false;
+    }
+}
+
+function addedDetail(
+    servers: string[],
+    warnings: string[],
+): string | undefined {
+    const serverNotes = servers.map((server) =>
+        interpolate(
+            $gettext("%{server} was added as a partner image server."),
+            {
+                server,
+            },
+        ),
+    );
+    return [...serverNotes, ...warnings].join(" ") || undefined;
+}
 </script>
 
 <template>
@@ -234,7 +329,7 @@ async function add(): Promise<void> {
         class="add-images-dialog"
         :style="DIALOG_STYLE"
         :modal="true"
-        :closable="!isUploading"
+        :closable="!isBusy"
         :header="
             interpolate($gettext('Add images to %{service}'), {
                 service: props.serviceTitle,
@@ -248,25 +343,19 @@ async function add(): Promise<void> {
                 :aria-label="$gettext('Source')"
             >
                 <button
-                    class="source active"
+                    v-for="option in sourceOptions"
+                    :key="option.value"
+                    class="source"
                     role="tab"
                     type="button"
-                    aria-selected="true"
+                    :class="{ active: source === option.value }"
+                    :aria-selected="source === option.value"
+                    :disabled="isLocked"
+                    @click="source = option.value"
                 >
-                    {{ $gettext("Upload files") }}
+                    {{ option.label }}
                 </button>
-                <LaterFeature :message="laterFeatures.otherSources">
-                    <button
-                        class="source"
-                        role="tab"
-                        type="button"
-                        aria-selected="false"
-                        :disabled="true"
-                    >
-                        {{ $gettext("From a IIIF manifest") }}
-                    </button>
-                </LaterFeature>
-                <LaterFeature :message="laterFeatures.otherSources">
+                <LaterFeature :message="laterFeatures.imageUrls">
                     <button
                         class="source"
                         role="tab"
@@ -280,10 +369,18 @@ async function add(): Promise<void> {
             </div>
 
             <UploadList
+                v-if="source === 'upload'"
                 :rows="rows"
                 :is-busy="isLocked"
                 @files-added="addFiles($event.files)"
                 @file-removed="removeFile($event.key)"
+            />
+            <ManifestSource
+                v-else
+                v-model:preview="manifestPreview"
+                v-model:chosen="chosenCanvases"
+                :service-id="props.serviceId"
+                :is-busy="isBusy"
             />
 
             <fieldset
@@ -334,6 +431,7 @@ async function add(): Promise<void> {
             </fieldset>
 
             <fieldset
+                v-if="source === 'upload'"
                 class="starting"
                 :disabled="isLocked"
             >
@@ -393,7 +491,14 @@ async function add(): Promise<void> {
 
             <div class="footer">
                 <span
-                    v-if="failedCount > 0"
+                    v-if="addError"
+                    class="note failed"
+                    role="alert"
+                >
+                    {{ addError }}
+                </span>
+                <span
+                    v-else-if="failedCount > 0"
                     class="note failed"
                     role="alert"
                 >
@@ -423,14 +528,14 @@ async function add(): Promise<void> {
                     :label="
                         failedCount > 0 ? $gettext('Close') : $gettext('Cancel')
                     "
-                    :disabled="isUploading"
+                    :disabled="isBusy"
                     @click="visible = false"
                 />
                 <Button
-                    v-if="waitingRows.length > 0 || isUploading"
+                    v-if="showsAdd"
                     :label="addLabel"
                     :disabled="!canAdd"
-                    :loading="isUploading"
+                    :loading="isBusy"
                     @click="add"
                 />
             </div>
@@ -458,6 +563,10 @@ async function add(): Promise<void> {
     background: none;
     color: var(--p-text-muted-color);
     font: inherit;
+}
+
+.add-images .source:not(:disabled) {
+    cursor: pointer;
 }
 
 .add-images .source.active {

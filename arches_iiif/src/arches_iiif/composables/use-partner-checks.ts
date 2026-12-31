@@ -11,6 +11,7 @@ import type {
 
 export interface PartnerChecks {
     checksOf: (preview: PartnerPreview) => CheckItem[];
+    serverChecks: (server: PartnerPreviewServer) => CheckItem[];
     hostOf: (address: string) => string;
 }
 
@@ -159,5 +160,5 @@ export function usePartnerChecks(): PartnerChecks {
         ];
     }
 
-    return { checksOf, hostOf };
+    return { checksOf, serverChecks, hostOf };
 }

@@ -1,22 +1,41 @@
+import { defineComponent, h, ref } from "vue";
 import { DOMWrapper, enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Dialog from "openvue/dialog";
 import RadioButton from "openvue/radiobutton";
 import Select from "openvue/select";
+import Toast from "openvue/toast";
 
 import AddImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/AddImagesDialog.vue";
 import UploadList from "@/arches_iiif/ServicePage/ImagesTab/components/UploadList.vue";
-import { ApiError, uploadServiceImage } from "@/arches_iiif/api.ts";
+import {
+    addManifestImages,
+    ApiError,
+    checkManifestImages,
+    uploadServiceImage,
+} from "@/arches_iiif/api.ts";
 import { makeImage, mountPage } from "@/arches_iiif/test-utils.ts";
 
 import type { VueWrapper } from "@vue/test-utils";
+import type { AddedEvent } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+import type {
+    ManifestCanvas,
+    ManifestImagesPreview,
+} from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
     uploadServiceImage: vi.fn(),
+    checkManifestImages: vi.fn(),
+    addManifestImages: vi.fn(),
 }));
 
 const uploadMock = vi.mocked(uploadServiceImage);
+const checkMock = vi.mocked(checkManifestImages);
+const addCanvasesMock = vi.mocked(addManifestImages);
+
+const MANIFEST = "https://museum.example/iiif/letters/manifest";
+const PARTNER_IMAGES = "https://images.museum.example/iiif/3/";
 
 const CC_BY = "http://creativecommons.org/licenses/by/4.0/";
 
@@ -95,7 +114,7 @@ describe("AddImagesDialog", () => {
             ]),
         ).toEqual([
             ["Upload files", false],
-            ["From a IIIF manifest", true],
+            ["From a IIIF manifest", false],
             ["From image URLs", true],
         ]);
         expect(buttonLabelled("Cancel").exists()).toBe(true);
@@ -412,5 +431,340 @@ describe("AddImagesDialog", () => {
         await flushPromises();
 
         expect(uploadMock.mock.calls[0][2]?.position).toBe(5);
+    });
+
+    describe("from a IIIF manifest", () => {
+        function canvasOf(
+            number: number,
+            overrides: Partial<ManifestCanvas> = {},
+        ): ManifestCanvas {
+            return {
+                number,
+                label: { en: [`Letter ${number}`] },
+                image_service_url: `${PARTNER_IMAGES}letter-${number}`,
+                width: 2000,
+                height: 3000,
+                ...overrides,
+            };
+        }
+
+        function previewOf(
+            overrides: Partial<ManifestImagesPreview> = {},
+        ): ManifestImagesPreview {
+            return {
+                manifest_url: MANIFEST,
+                presentation_version: "3",
+                label: { en: ["Letters"] },
+                provider: "The Museum",
+                canvases: [
+                    canvasOf(1),
+                    canvasOf(2, { label: {}, width: null, height: null }),
+                    canvasOf(3, { image_service_url: null }),
+                    canvasOf(4),
+                ],
+                servers: [
+                    {
+                        base_url: PARTNER_IMAGES,
+                        api_version: "3",
+                        image_count: 3,
+                        server_id: null,
+                        kind: "partner",
+                        answers: true,
+                        cors_allowed: true,
+                    },
+                ],
+                ...overrides,
+            };
+        }
+
+        // The dialog as the Images tab hosts it, with the page's toasts.
+        async function openOnManifest(props: Record<string, unknown> = {}) {
+            const added: AddedEvent[] = [];
+            const visible = ref(true);
+            const Host = defineComponent({
+                setup() {
+                    return () =>
+                        h("div", [
+                            h(AddImagesDialog, {
+                                visible: visible.value,
+                                "onUpdate:visible": (value: boolean) =>
+                                    (visible.value = value),
+                                serviceId: "service-1",
+                                serviceTitle: "Ledger",
+                                serviceRights: CC_BY,
+                                imageCount: 12,
+                                selectedPosition: null,
+                                hasSections: false,
+                                initialFiles: [],
+                                onAdded: (event: AddedEvent) =>
+                                    added.push(event),
+                                ...props,
+                            }),
+                            h(Toast),
+                        ]);
+                },
+            });
+            const { wrapper } = await mountPage(Host);
+            await flushPromises();
+            await buttonLabelled("From a IIIF manifest").trigger("click");
+            return { wrapper, added, visible };
+        }
+
+        function addressInput(): HTMLInputElement {
+            return document.body.querySelector(
+                "#add-images-manifest",
+            ) as HTMLInputElement;
+        }
+
+        async function checkAddress(address = MANIFEST) {
+            const input = new DOMWrapper(addressInput());
+            await input.setValue(address);
+            await buttonLabelled("Check").trigger("click");
+            await flushPromises();
+        }
+
+        function canvasNames(): string[] {
+            return inDialog(".canvas-name").map((name) => name.text());
+        }
+
+        // A canvas's checkbox, by the canvas's number.
+        function canvasBox(number: number): DOMWrapper<Element> {
+            return inDialog(".canvas input[type=checkbox]")[number - 1];
+        }
+
+        function chosenSummary(): string {
+            return inDialog(".canvases-heading .hint")[0].text();
+        }
+
+        it("checks the manifest and chooses all its images", async () => {
+            checkMock.mockResolvedValue(previewOf());
+            await openOnManifest();
+
+            expect(inDialog(".source.active")[0].text()).toBe(
+                "From a IIIF manifest",
+            );
+            expect(inDialog(".starting")).toEqual([]);
+            expect(buttonLabelled("Check").attributes("disabled")).toBe("");
+            await checkAddress();
+
+            expect(checkMock).toHaveBeenCalledWith("service-1", MANIFEST);
+            expect(inDialog(".found strong")[0].text()).toBe("Letters");
+            expect(inDialog(".found .hint")[0].text()).toBe(
+                "The Museum · 4 images · IIIF Presentation 3",
+            );
+            expect(inDialog(".check-text")[0].text()).toContain(
+                "will be added as a partner image server",
+            );
+            expect(canvasNames()).toEqual([
+                "#1Letter 1",
+                "#2Canvas 2",
+                "#3Letter 3",
+                "#4Letter 4",
+            ]);
+            expect(inDialog(".canvas.unavailable")[0].text()).toContain(
+                "No IIIF image",
+            );
+            expect(inDialog(".thumbnail")[0].attributes("src")).toBe(
+                `${PARTNER_IMAGES}letter-1/full/!96,96/0/default.jpg`,
+            );
+            // Without its size, the thumbnail is asked for at 96.
+            expect(inDialog(".thumbnail")[1].attributes("src")).toBe(
+                `${PARTNER_IMAGES}letter-2/full/!96,96/0/default.jpg`,
+            );
+            expect(chosenSummary()).toBe("3 of 3 chosen");
+            expect(buttonLabelled("Add 3 images").exists()).toBe(true);
+        });
+
+        it("chooses none, all or some", async () => {
+            checkMock.mockResolvedValue(previewOf());
+            await openOnManifest();
+            await checkAddress();
+
+            await buttonLabelled("None").trigger("click");
+            expect(chosenSummary()).toBe("0 of 3 chosen");
+            expect(buttonLabelled("Add 0 images").attributes("disabled")).toBe(
+                "",
+            );
+
+            await buttonLabelled("All").trigger("click");
+            await canvasBox(4).trigger("click");
+            expect(chosenSummary()).toBe("2 of 3 chosen");
+        });
+
+        it("adds the chosen images after the selected one", async () => {
+            checkMock.mockResolvedValue(previewOf());
+            addCanvasesMock.mockResolvedValue({
+                images: [makeImage(6), makeImage(7)],
+                warnings: ["Canvas 4 has more than one image; kept the first."],
+                servers_added: [PARTNER_IMAGES],
+            });
+            const { added, visible } = await openOnManifest({
+                selectedPosition: 5,
+            });
+            await checkAddress();
+            await canvasBox(2).trigger("click");
+
+            await buttonLabelled("Add 2 images").trigger("click");
+            await flushPromises();
+
+            expect(addCanvasesMock).toHaveBeenCalledWith(
+                "service-1",
+                MANIFEST,
+                [1, 4],
+                5,
+            );
+            expect(added).toEqual([
+                {
+                    imageIds: [makeImage(6).id, makeImage(7).id],
+                    afterPosition: 5,
+                },
+            ]);
+            expect(visible.value).toBe(false);
+            const toast = document.body.querySelector(".p-toast")!.textContent;
+            expect(toast).toContain("Added 2 images from the manifest");
+            expect(toast).toContain(
+                `${PARTNER_IMAGES} was added as a partner image server.`,
+            );
+            expect(toast).toContain("Canvas 4 has more than one image");
+        });
+
+        it("adds at the end, with nothing more to say", async () => {
+            checkMock.mockResolvedValue(previewOf());
+            addCanvasesMock.mockResolvedValue({
+                images: [makeImage(13)],
+                warnings: [],
+                servers_added: [],
+            });
+            const { added } = await openOnManifest();
+            await checkAddress();
+            await buttonLabelled("None").trigger("click");
+            await canvasBox(2).trigger("click");
+
+            await buttonLabelled("Add 1 image").trigger("click");
+            await flushPromises();
+
+            expect(addCanvasesMock.mock.calls[0][3]).toBeNull();
+            expect(added[0].afterPosition).toBeNull();
+            expect(
+                document.body.querySelector(".p-toast")!.textContent,
+            ).toContain("Added 1 image from the manifest");
+        });
+
+        it("says why adding failed, and stays open", async () => {
+            checkMock.mockResolvedValue(previewOf());
+            addCanvasesMock.mockRejectedValue(
+                new ApiError(400, "The manifest couldn't be read.", {}),
+            );
+            const { added, visible } = await openOnManifest();
+            await checkAddress();
+
+            await buttonLabelled("Add 3 images").trigger("click");
+            await flushPromises();
+
+            expect(inDialog(".note.failed")[0].text()).toBe(
+                "The manifest couldn't be read.",
+            );
+            expect(added).toEqual([]);
+            expect(visible.value).toBe(true);
+
+            addCanvasesMock.mockRejectedValue("offline");
+            await buttonLabelled("Add 3 images").trigger("click");
+            await flushPromises();
+            expect(inDialog(".note.failed")[0].text()).toBe("offline");
+        });
+
+        it("says why the address couldn't be read, until it changes", async () => {
+            checkMock.mockRejectedValueOnce(
+                new ApiError(400, "This isn't a IIIF manifest.", {}),
+            );
+            checkMock.mockRejectedValueOnce("offline");
+            await openOnManifest();
+
+            await checkAddress("https://museum.example/page");
+            expect(inDialog(".p-message")[0].text()).toContain(
+                "This isn't a IIIF manifest.",
+            );
+
+            await checkAddress("https://museum.example/other");
+            expect(inDialog(".p-message")[0].text()).toContain("offline");
+
+            await new DOMWrapper(addressInput()).setValue("");
+            expect(inDialog(".p-message")).toEqual([]);
+        });
+
+        it("forgets the manifest when the address changes", async () => {
+            checkMock.mockResolvedValue(previewOf());
+            await openOnManifest();
+            await checkAddress();
+
+            await new DOMWrapper(addressInput()).setValue(`${MANIFEST}/2`);
+
+            expect(inDialog(".canvas")).toEqual([]);
+            expect(
+                inDialog(".footer button").some((button) =>
+                    button.text().startsWith("Add "),
+                ),
+            ).toBe(false);
+        });
+
+        it("checks on Enter, and a link dropped on the address", async () => {
+            checkMock.mockResolvedValue(previewOf());
+            await openOnManifest();
+            const input = new DOMWrapper(addressInput());
+
+            await input.trigger("keydown", { key: "Enter" });
+            expect(checkMock).not.toHaveBeenCalled();
+            await input.setValue(MANIFEST);
+            await input.trigger("keydown", { key: "Enter" });
+            await flushPromises();
+            expect(checkMock).toHaveBeenCalledTimes(1);
+
+            const drop = (types: Record<string, string>) => {
+                const event = new Event("drop", { cancelable: true });
+                Object.defineProperty(event, "dataTransfer", {
+                    value: { getData: (type: string) => types[type] ?? "" },
+                });
+                addressInput().dispatchEvent(event);
+            };
+            drop({ "text/uri-list": "" });
+            addressInput().dispatchEvent(
+                new Event("drop", { cancelable: true }),
+            );
+            await flushPromises();
+            expect(checkMock).toHaveBeenCalledTimes(1);
+
+            drop({ "text/plain": `${MANIFEST}/2\n# a comment` });
+            await flushPromises();
+            expect(addressInput().value).toBe(`${MANIFEST}/2`);
+            expect(checkMock).toHaveBeenLastCalledWith(
+                "service-1",
+                `${MANIFEST}/2`,
+            );
+        });
+
+        it("names an untitled manifest, and goes back to uploads", async () => {
+            checkMock.mockResolvedValue(
+                previewOf({
+                    label: {},
+                    provider: "",
+                    presentation_version: "2",
+                }),
+            );
+            await openOnManifest();
+            await checkAddress();
+
+            expect(inDialog(".found strong")[0].text()).toBe(
+                "Untitled manifest",
+            );
+            expect(inDialog(".found .hint")[0].text()).toBe(
+                "4 images · IIIF Presentation 2",
+            );
+
+            await buttonLabelled("Upload files").trigger("click");
+            expect(inDialog(".empty strong")[0].text()).toBe(
+                "Drop image files here",
+            );
+            expect(inDialog(".starting").length).toBe(1);
+        });
     });
 });

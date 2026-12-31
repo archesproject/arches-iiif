@@ -138,12 +138,16 @@ class ManifestReader:
         service.save()
         self.add_contents(service)
 
+    def canvases(self):
+        return [
+            canvas
+            for canvas in as_list(self.manifest["sequences"][0].get("canvases"))
+            if isinstance(canvas, dict)
+        ]
+
     def image_services(self):
         """The image service URL and Image API version of each canvas."""
-        return [
-            self.canvas_service(canvas)[:2]
-            for canvas in self.manifest["sequences"][0].get("canvases", [])
-        ]
+        return [self.canvas_service(canvas)[:2] for canvas in self.canvases()]
 
     def canvas_service(self, canvas):
         """(URL, Image API version, number of images) for a 2.1 canvas."""
@@ -176,7 +180,7 @@ class ManifestReader:
         manifest = self.manifest
         self.add_metadata(FieldDefinition.Level.SERVICE, manifest.get("metadata"))
         sequence = manifest["sequences"][0]
-        self.add_images(service, sequence.get("canvases", []))
+        self.add_images(service, self.canvases())
         self.add_sections(service, manifest.get("structures", []))
 
         start = self.images_by_canvas.get(sequence.get("startCanvas"))
@@ -216,36 +220,44 @@ class ManifestReader:
     def add_images(self, service, canvases):
         position = 0
         for number, canvas in enumerate(canvases, start=1):
-            service_url, _version, image_count = self.canvas_service(canvas)
-            if not service_url:
-                self.warn(
-                    _("Canvas %(number)s has no IIIF image service; not imported.")
-                    % {"number": number}
-                )
-                continue
-            if image_count > 1:
-                self.warn(
-                    _("Canvas %(number)s has more than one image; kept the first.")
-                    % {"number": number}
-                )
-            position += 1
-            server, file_name = self.server_for(service_url)
-            image = ServiceImage.objects.create(
-                service=service,
-                position=position,
-                canvas_id=canvas.get(self.ID_KEY, ""),
-                image_service_url=service_url,
-                image_server=server,
-                file_name=file_name,
-                width=canvas["width"],
-                height=canvas["height"],
-                **self.image_fields(canvas, number),
-            )
-            self.images_by_canvas[image.canvas_id] = image
-            self.add_metadata(
-                FieldDefinition.Level.IMAGE, canvas.get("metadata"), image=image
-            )
+            if self.add_image(service, canvas, number, position + 1):
+                position += 1
         self.report.images = position
+
+    def add_image(self, service, canvas, number, position, keep_canvas_id=True):
+        """The canvas as an image at the position; None (with a warning) if
+        it has no image service. A canvas added to another manifest's
+        service gets a new ID there (keep_canvas_id False)."""
+        service_url, _version, image_count = self.canvas_service(canvas)
+        if not service_url:
+            self.warn(
+                _("Canvas %(number)s has no IIIF image service; not imported.")
+                % {"number": number}
+            )
+            return None
+        if image_count > 1:
+            self.warn(
+                _("Canvas %(number)s has more than one image; kept the first.")
+                % {"number": number}
+            )
+        server, file_name = self.server_for(service_url)
+        image = ServiceImage.objects.create(
+            service=service,
+            position=position,
+            canvas_id=canvas.get(self.ID_KEY, "") if keep_canvas_id else "",
+            image_service_url=service_url,
+            image_server=server,
+            file_name=file_name,
+            width=canvas["width"],
+            height=canvas["height"],
+            **self.image_fields(canvas, number),
+        )
+        if keep_canvas_id:
+            self.images_by_canvas[image.canvas_id] = image
+        self.add_metadata(
+            FieldDefinition.Level.IMAGE, canvas.get("metadata"), image=image
+        )
+        return image
 
     def image_fields(self, canvas, number):
         """A canvas's descriptive fields."""
@@ -269,7 +281,7 @@ class ManifestReader:
                     service_id=self.service_id,
                     level=level,
                     label=label,
-                    position=len([k for k in self.definitions if k[0] == level]) + 1,
+                    position=self.next_field_position(level),
                 )
             FieldValue.objects.update_or_create(
                 definition=self.definitions[key],
@@ -277,6 +289,19 @@ class ManifestReader:
                 image=image,
                 defaults={"value": value},
             )
+
+    def next_field_position(self, level):
+        return (
+            max(
+                (
+                    definition.position
+                    for key, definition in self.definitions.items()
+                    if key[0] == level
+                ),
+                default=0,
+            )
+            + 1
+        )
 
     def add_sections(self, service, ranges):
         """Ranges become sections running from their first to their last canvas.

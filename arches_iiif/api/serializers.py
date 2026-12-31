@@ -239,6 +239,20 @@ class PartnerServiceSerializer(PartnerCheckSerializer):
     mode = serializers.ChoiceField(choices=["link", "copy"])
 
 
+class ManifestImagesSerializer(PartnerCheckSerializer):
+    """Canvases of another manifest to add to a service, by number from 1."""
+
+    canvases = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), allow_empty=False
+    )
+    after_position = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=0,
+        help_text=_("Add after the image at this position; omit to add at the end."),
+    )
+
+
 class PublishSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, default="")
 

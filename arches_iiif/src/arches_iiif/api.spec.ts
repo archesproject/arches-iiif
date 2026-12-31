@@ -38,6 +38,8 @@ import {
     checkImageServer,
     checkPartnerService,
     addPartnerService,
+    checkManifestImages,
+    addManifestImages,
     checkServiceSource,
     copyServiceSource,
     fetchService,
@@ -304,6 +306,25 @@ describe("arches-iiif API client", () => {
             method: "POST",
         },
         {
+            name: "checkManifestImages",
+            call: () =>
+                checkManifestImages("s1", "https://partner.example/m.json"),
+            url: "arches_iiif:api_service_images_from_manifest_check/s1",
+            method: "POST",
+        },
+        {
+            name: "addManifestImages",
+            call: () =>
+                addManifestImages(
+                    "s1",
+                    "https://partner.example/m.json",
+                    [1],
+                    null,
+                ),
+            url: "arches_iiif:api_service_images_from_manifest/s1",
+            method: "POST",
+        },
+        {
             name: "checkServiceSource",
             call: () => checkServiceSource("s1"),
             url: "arches_iiif:api_service_source_check/s1",
@@ -488,6 +509,29 @@ describe("arches-iiif API client", () => {
         expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
             url: "https://partner.example/m.json",
             mode: "copy",
+        });
+    });
+
+    it("sends another manifest's chosen canvases and where they go", async () => {
+        fetchMock.mockImplementation(() =>
+            Promise.resolve(jsonResponse(200, {})),
+        );
+
+        await checkManifestImages("s1", "https://partner.example/m.json");
+        await addManifestImages(
+            "s1",
+            "https://partner.example/m.json",
+            [2, 3],
+            4,
+        );
+
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+            url: "https://partner.example/m.json",
+        });
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+            url: "https://partner.example/m.json",
+            canvases: [2, 3],
+            after_position: 4,
         });
     });
 
