@@ -7,7 +7,6 @@ import {
     plainSummary,
     summaryForEditing,
     summaryForSaving,
-    toggleTag,
 } from "@/arches_iiif/utils/summary-html.ts";
 
 describe("hasMarkup", () => {
@@ -53,32 +52,6 @@ describe("plainSummary", () => {
 
     it("keeps plain text as it is", () => {
         expect(plainSummary("1 < 2")).toBe("1 < 2");
-    });
-});
-
-describe("toggleTag", () => {
-    it("puts the selection inside the tag, keeping it selected", () => {
-        expect(toggleTag("A bold move", 2, 6, "b")).toEqual({
-            text: "A <b>bold</b> move",
-            start: 5,
-            end: 9,
-        });
-    });
-
-    it("puts an empty tag at the cursor", () => {
-        expect(toggleTag("Text", 4, 4, "i")).toEqual({
-            text: "Text<i></i>",
-            start: 7,
-            end: 7,
-        });
-    });
-
-    it("takes the tag away when the selection is just inside it", () => {
-        expect(toggleTag("A <b>bold</b> move", 5, 9, "b")).toEqual({
-            text: "A bold move",
-            start: 2,
-            end: 6,
-        });
     });
 });
 

@@ -639,47 +639,45 @@ describe("DetailsTab", () => {
             await flushPromises();
         }
 
-        it("makes the selected text bold or italic, and saves it as HTML", async () => {
+        it("edits a saved summary without its <p>, and saves a link as HTML", async () => {
             const { wrapper } = await mountTab(
-                makeService({ summary: { en: ["Accounts and bills"] } }),
+                makeService({
+                    summary: {
+                        en: ['<p>See <a href="https://e.org">us</a></p>'],
+                    },
+                }),
             );
-
-            await select(wrapper, 0, 8);
-            await tool(wrapper, "Bold");
             expect(summaryField(wrapper).value).toBe(
-                "<b>Accounts</b> and bills",
+                'See <a href="https://e.org">us</a>',
             );
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+            expect(
+                wrapper.findAll(".summary-tools button").map((b) => b.text()),
+            ).toEqual(["a"]);
+
+            await select(wrapper, 0, 3);
+            await tool(wrapper, "Link");
+            await typeInto("summary-link-address", "https://museum.example");
+            linkButton("Add link").click();
+            await flushPromises();
             expect([
                 summaryField(wrapper).selectionStart,
                 summaryField(wrapper).selectionEnd,
-            ]).toEqual([3, 11]);
-
-            await select(wrapper, 20, 25);
-            await tool(wrapper, "Italic");
-            expect(summaryField(wrapper).value).toBe(
-                "<b>Accounts</b> and <i>bills</i>",
-            );
+            ]).toEqual([40, 40]);
 
             vi.mocked(updateService).mockResolvedValue(makeService());
             await saveButton(wrapper).trigger("click");
             await flushPromises();
 
             expect(updateService).toHaveBeenCalledWith("service-1", {
-                summary: { en: ["<b>Accounts</b> and <i>bills</i>"] },
+                summary: {
+                    en: [
+                        // It starts and ends with a tag, so viewers read it as HTML
+                        // without a <p> around it.
+                        '<a href="https://museum.example">See</a> <a href="https://e.org">us</a>',
+                    ],
+                },
             });
-        });
-
-        it("takes bold away from text that already has it", async () => {
-            const { wrapper } = await mountTab(
-                makeService({ summary: { en: ["<p><b>Accounts</b></p>"] } }),
-            );
-            expect(summaryField(wrapper).value).toBe("<b>Accounts</b>");
-            expect(saveButton(wrapper).element.disabled).toBe(true);
-
-            await select(wrapper, 3, 11);
-            await tool(wrapper, "Bold");
-
-            expect(summaryField(wrapper).value).toBe("Accounts");
         });
 
         it("adds a link to the selected text", async () => {
@@ -1854,7 +1852,7 @@ describe("DetailsTab for a partner's service", () => {
             wrapper
                 .findAll(".service-card .summary-tools button")
                 .map((button) => button.attributes("disabled")),
-        ).toEqual(["", "", ""]);
+        ).toEqual([""]);
         expect(wrapper.find(".cover-note").text()).toBe(
             "Image 1 · from the partner’s manifest",
         );

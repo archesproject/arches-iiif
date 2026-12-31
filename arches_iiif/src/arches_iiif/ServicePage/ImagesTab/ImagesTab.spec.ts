@@ -10,6 +10,7 @@ import Toast from "openvue/toast";
 
 import ImagesTab from "@/arches_iiif/ServicePage/ImagesTab/ImagesTab.vue";
 import AddImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/AddImagesDialog.vue";
+import LinkDialog from "@/arches_iiif/ServicePage/components/LinkDialog.vue";
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
@@ -982,7 +983,7 @@ describe("ImagesTab", () => {
             expect(wrapper.findAll(".missing-badge")).toHaveLength(2);
         });
 
-        it("formats the image summary with the B / I / a tools", async () => {
+        it("adds a link to the image summary", async () => {
             updateMock.mockImplementation(async (_service, _image, changes) =>
                 makeImage(1, changes),
             );
@@ -991,23 +992,33 @@ describe("ImagesTab", () => {
             ]);
             const summary = input(wrapper, "image-edit-summary")
                 .element as HTMLInputElement;
+            expect(
+                wrapper
+                    .findAll(".image-edit-panel .summary-tools button")
+                    .map((button) => button.attributes("aria-label")),
+            ).toEqual(["Link"]);
 
             summary.setSelectionRange(2, 6);
             await wrapper
-                .find(
-                    '.image-edit-panel .summary-tools button[aria-label="Bold"]',
-                )
+                .find(".image-edit-panel .summary-tools .link-format")
                 .trigger("click");
+            wrapper
+                .find(".image-edit-panel")
+                .findComponent(LinkDialog)
+                .vm.$emit("applied", {
+                    address: "https://e.org",
+                    text: "page",
+                });
             await flushPromises();
-            expect(summary.value).toBe("A <b>page</b>");
+            expect(summary.value).toBe('A <a href="https://e.org">page</a>');
 
             await panelButton(wrapper, "Save").trigger("click");
             await flushPromises();
 
             expect(updateMock).toHaveBeenCalledWith("service-1", "image-1", {
-                summary: { en: ["<p>A <b>page</b></p>"] },
+                summary: { en: ['<p>A <a href="https://e.org">page</a></p>'] },
             });
-            expect(summary.value).toBe("A <b>page</b>");
+            expect(summary.value).toBe('A <a href="https://e.org">page</a>');
         });
 
         it("names an Other field without a label, and clears a typed value", async () => {

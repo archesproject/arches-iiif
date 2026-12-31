@@ -129,9 +129,9 @@ The Other fields card has three columns: the service's own fields (label and val
 - The dialog's **Use the site default** (or **Remove the provider** when the site has none) clears the service's own provider.
 - Only the first agent's name and homepage are edited; a logo or other agents in an imported provider are kept but not shown.
 
-The summary's **B**, **I** and **a** tools (7c, `SummaryTools`, on the Details card and the image panel) work on the text field, as the boards show: B and I put the selected text inside `<b>` or `<i>`, or take it out again; **a** opens `LinkDialog` for the link's text (the selection) and address. The field shows the tags. Differences from the boards:
+The summary's **a** tool (7c, `SummaryTools`, on the Details card and the image panel) works on the text field: it opens `LinkDialog` for the link's text (the selection) and address. The field shows the tags. Differences from the boards:
 
-- There are no keyboard shortcuts for bold and italic.
+- The boards also show **B** and **I**. Bold and italic aren't offered for any field; a partner's summary that has them keeps them, since the server still allows them.
 
 ### Deleting a service
 
