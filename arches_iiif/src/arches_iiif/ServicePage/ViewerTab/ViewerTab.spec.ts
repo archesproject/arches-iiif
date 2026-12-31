@@ -1184,13 +1184,13 @@ describe("ViewerTab for a partner's service", () => {
         hostReadOnly.value = true;
     });
 
-    it("shows a larger service's image read only, with no fix panel or contents", async () => {
+    it("shows a larger service's image read only, with contents but no fix panel", async () => {
         volumes();
         const { wrapper } = await mountTab(makeImages(80));
 
         expect(wrapper.find(".fix-image-panel").exists()).toBe(false);
-        expect(contentsToggle(wrapper).exists()).toBe(false);
-        expect(wrapper.find(".contents-panel").exists()).toBe(false);
+        expect(contentsToggle(wrapper).exists()).toBe(true);
+        expect(contentsRows(wrapper).length).toBeGreaterThan(0);
         const panel = wrapper.find(".image-edit-panel");
         expect(panel.find(".read-only-note").exists()).toBe(true);
         expect(panel.find(".actions").exists()).toBe(false);

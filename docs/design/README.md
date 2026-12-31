@@ -206,7 +206,7 @@ A linked service's page (6f) follows the Remote* boards' header and note, and Re
 - Make an editable copy leaves out "Linked resources can stay on the partner's version": links to resources come later.
 - After making a copy, its Details tab opens.
 
-Its tabs (6g) follow RemoteImages, RemoteViewer, RemoteSections and RemoteDetails: no adding, reordering, moving, removing or bulk edit; fields shown read only, and selects disabled (the image panels' read-only text fields are styled like the disabled selects, but their text can still be selected and copied); no Fix panel or Contents in the Viewer; no outline toolbar or section editing, with the note and **Make an editable copy**. Differences from the boards:
+Its tabs (6g) follow RemoteImages, RemoteViewer, RemoteSections and RemoteDetails: no adding, reordering, moving, removing or bulk edit; fields shown read only, and selects disabled (the image panels' read-only text fields are styled like the disabled selects, but their text can still be selected and copied); no Fix panel in the Viewer, though its Contents panel lists the partner's sections to move around them; no outline toolbar or section editing, with the note and **Make an editable copy**. Differences from the boards:
 
 - With no images selected, the coverage panel says "Select an image to see its fields." rather than "to edit it".
 - A picked image in a section's images reads "#3 Page 3. Open it in the Viewer", as on the board; the line above the images still says "so you can move its edges", also as on the board.

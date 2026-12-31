@@ -134,10 +134,9 @@ const pagesCaption = computed((): string =>
     shownPages.value.map((image) => imageName(image)).join(PAGE_JOINER),
 );
 
-// Not for a partner's service, whose sections the Sections tab lists.
+// A partner's service has them too: they only move around its images.
 const hasContents = computed(
-    (): boolean =>
-        isLarge.value && sections.value.length > 0 && !isReadOnly.value,
+    (): boolean => isLarge.value && sections.value.length > 0,
 );
 
 const filteredImages = computed(() =>
