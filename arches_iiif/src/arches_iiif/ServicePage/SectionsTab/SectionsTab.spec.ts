@@ -1460,6 +1460,7 @@ describe("SectionsTab", () => {
             ]);
             vi.mocked(setFieldValue).mockResolvedValue(undefined);
             const input = wrapper.find(".section-fields .field-row input");
+            expect(input.classes()).not.toContain("read-only");
 
             await input.setValue("1921–1931");
             await input.trigger("change");
@@ -1641,6 +1642,9 @@ describe("SectionsTab for a partner's service", () => {
         ).toBeDefined();
         const fields = wrapper.find(".section-fields");
         expect(fields.find(".field-row input").attributes("readonly")).toBe("");
+        expect(fields.find(".field-row input").classes()).toContain(
+            "read-only",
+        );
         expect(fields.find(".remove-field").exists()).toBe(false);
         expect(fields.find(".add-field").exists()).toBe(false);
         expect(wrapper.find(".section-panel .panel-actions").exists()).toBe(
