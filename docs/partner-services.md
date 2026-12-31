@@ -63,6 +63,17 @@ A linked service's page says so:
 
 The manifest is fetched again when adding, so what is added is what the manifest has then. If a chosen canvas can't be read (it has no size, say), nothing is added and the reason is shown. A linked service can't have images added (`409`).
 
+## Adding images by address
+
+**Add images › From image URLs** adds images by their IIIF addresses, one per line. The code is in [`arches_iiif/image_urls.py`](../arches_iiif/image_urls.py).
+
+- A line may be an image service, its `info.json`, or a request for the image itself (`…/full/max/0/default.jpg`): the image service is what is added. Blank lines and repeats are skipped. At most 100 images are added at a time.
+- `POST services/<id>/images/from-urls/check` fetches each image's `info.json`, eight at a time, and says its size or why it can't be added: no answer, or an `info.json` that doesn't describe a IIIF image. The servers the images are on are checked as for a partner's service. Nothing is saved.
+- `POST services/<id>/images/from-urls` fetches them again and adds them, in the order given, at the end or after a position, in one transaction. Each starts with the label sent for it, and every one with the rights and date sent. If any address can't be read, nothing is added.
+- An image is added at its address as given, so one reached through a proxy keeps the proxied address. An image on a server Arches doesn't know stays there, and the server is added as a partner server, with no owner.
+
+An image on one of Arches' **local** servers is read as the server checks read it: through the server's internal address, on the site's own network. Any other address is fetched safely, as below.
+
 ## Fetching safely
 
 Manifests and partner servers' `info.json` are fetched by [`arches_iiif/fetching.py`](../arches_iiif/fetching.py):

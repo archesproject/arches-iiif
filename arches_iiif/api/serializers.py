@@ -239,6 +239,36 @@ class PartnerServiceSerializer(PartnerCheckSerializer):
     mode = serializers.ChoiceField(choices=["link", "copy"])
 
 
+class ImageAddressesSerializer(serializers.Serializer):
+    """Image addresses to check: image services, their info.json, or image
+    requests."""
+
+    # Blank lines are allowed here and skipped, so the user hears one reason.
+    urls = serializers.ListField(
+        child=serializers.CharField(allow_blank=True), allow_empty=False
+    )
+
+
+class ImageAddressSerializer(serializers.Serializer):
+    url = serializers.CharField()
+    label = serializers.JSONField(required=False, validators=[validate_language_map])
+
+
+class ImageAddressesAddSerializer(serializers.Serializer):
+    """Images to add by address, each with its starting label, and the
+    fields every one starts with."""
+
+    images = ImageAddressSerializer(many=True, allow_empty=False)
+    after_position = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=0,
+        help_text=_("Add after the image at this position; omit to add at the end."),
+    )
+    rights = serializers.URLField(required=False, allow_blank=True)
+    nav_date = serializers.DateTimeField(required=False, allow_null=True)
+
+
 class ManifestImagesSerializer(PartnerCheckSerializer):
     """Canvases of another manifest to add to a service, by number from 1."""
 

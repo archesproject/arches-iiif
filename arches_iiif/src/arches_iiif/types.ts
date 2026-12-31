@@ -244,6 +244,36 @@ export interface PartnerPreview extends Pick<
     existing: { id: string; label: LanguageMap; is_linked: boolean }[];
 }
 
+// What an image address gives: its image service's size, or why it can't
+// be added (error is "" when it can).
+export interface ImageAddressCheck {
+    // The image service: the address without info.json or an image request.
+    address: string;
+    width: number | null;
+    height: number | null;
+    api_version: "2" | "3" | null;
+    error: string;
+}
+
+export interface ImageAddressesPreview {
+    images: ImageAddressCheck[];
+    servers: PartnerPreviewServer[];
+}
+
+// Images to add by address, and what every one starts with.
+export interface ImageAddressesRequest {
+    images: { url: string; label?: LanguageMap }[];
+    after_position: number | null;
+    rights?: string;
+    nav_date?: string;
+}
+
+export interface ImageAddressesAdded {
+    images: ServiceImage[];
+    // The partner servers added for them.
+    servers_added: string[];
+}
+
 // A canvas of another manifest, to add as an image. One without a IIIF
 // image service can't be added.
 export interface ManifestCanvas {

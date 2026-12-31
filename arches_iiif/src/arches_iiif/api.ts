@@ -13,6 +13,9 @@ import type {
     ImageServer,
     ImageServerChanges,
     ImageServerDetail,
+    ImageAddressesAdded,
+    ImageAddressesPreview,
+    ImageAddressesRequest,
     ImageServerSetup,
     ImageUpload,
     IndentResult,
@@ -63,6 +66,9 @@ const URL_NAMES = {
     serviceImages: "arches_iiif:api_service_images",
     serviceImagesReorder: "arches_iiif:api_service_images_reorder",
     serviceImagesUpload: "arches_iiif:api_service_images_upload",
+    serviceImagesFromUrls: "arches_iiif:api_service_images_from_urls",
+    serviceImagesFromUrlsCheck:
+        "arches_iiif:api_service_images_from_urls_check",
     serviceImagesFromManifest: "arches_iiif:api_service_images_from_manifest",
     serviceImagesFromManifestCheck:
         "arches_iiif:api_service_images_from_manifest_check",
@@ -272,6 +278,35 @@ export function addPartnerService(
         url,
         mode,
     });
+}
+
+// Says what each IIIF image address gives: its size, or why it can't be
+// added.
+export function checkImageAddresses(
+    serviceId: string,
+    urls: string[],
+): Promise<ImageAddressesPreview> {
+    return request(
+        generateArchesURL(URL_NAMES.serviceImagesFromUrlsCheck, {
+            service_id: serviceId,
+        }),
+        "POST",
+        { urls },
+    );
+}
+
+// Adds images to a service by their IIIF image addresses.
+export function addImageAddresses(
+    serviceId: string,
+    images: ImageAddressesRequest,
+): Promise<ImageAddressesAdded> {
+    return request(
+        generateArchesURL(URL_NAMES.serviceImagesFromUrls, {
+            service_id: serviceId,
+        }),
+        "POST",
+        images,
+    );
 }
 
 // Lists another manifest's canvases, to choose which to add to a service.
