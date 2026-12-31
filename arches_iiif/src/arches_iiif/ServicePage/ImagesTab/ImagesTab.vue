@@ -332,6 +332,11 @@ function toggleSelected(imageId: string): void {
     selectedIds.value = selected;
 }
 
+// Every image the filter shows, drawn in the grid yet or not.
+function selectAllShown(): void {
+    selectedIds.value = new Set(shownImages.value.map((image) => image.id));
+}
+
 function selectOnly(imageId: string): void {
     selectedIds.value = new Set([imageId]);
 }
@@ -533,6 +538,8 @@ async function remove(imageIds: string[]): Promise<void> {
                         @filter-cleared="clearFilter"
                         @move-requested="moveDialogVisible = true"
                         @remove-requested="requestRemove"
+                        @all-selected="selectAllShown"
+                        @selection-cleared="selectedIds = new Set()"
                     />
                     <p
                         v-if="shownImages.length === 0"

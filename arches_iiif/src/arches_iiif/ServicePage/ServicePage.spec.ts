@@ -392,7 +392,7 @@ describe("ServicePage", () => {
         await wrapper.find(".image-card .select").setValue(true);
         await wrapper
             .findAll(".results-bar button")
-            .find((button) => button.text() === "Remove")!
+            .find((button) => button.text() === "Remove Image")!
             .trigger("click");
         await flushPromises();
         document.body

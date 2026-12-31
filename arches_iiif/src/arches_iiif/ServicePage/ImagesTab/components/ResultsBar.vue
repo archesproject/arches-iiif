@@ -8,6 +8,8 @@ const ADD_REQUESTED_EVENT = "add-requested" as const;
 const FILTER_CLEARED_EVENT = "filter-cleared" as const;
 const MOVE_REQUESTED_EVENT = "move-requested" as const;
 const REMOVE_REQUESTED_EVENT = "remove-requested" as const;
+const ALL_SELECTED_EVENT = "all-selected" as const;
+const SELECTION_CLEARED_EVENT = "selection-cleared" as const;
 
 const props = defineProps<{
     shownCount: number;
@@ -25,6 +27,8 @@ const emit = defineEmits<{
     (event: typeof FILTER_CLEARED_EVENT): void;
     (event: typeof MOVE_REQUESTED_EVENT): void;
     (event: typeof REMOVE_REQUESTED_EVENT): void;
+    (event: typeof ALL_SELECTED_EVENT): void;
+    (event: typeof SELECTION_CLEARED_EVENT): void;
 }>();
 
 const { $gettext, $ngettext, interpolate } = useGettext();
@@ -38,6 +42,12 @@ const resultText = computed((): string =>
         ),
         { shown: props.shownCount, total: props.total },
     ),
+);
+
+const removeLabel = computed((): string =>
+    props.selectedCount > 1
+        ? $gettext("Remove images")
+        : $gettext("Remove Image"),
 );
 
 const selectionText = computed((): string =>
@@ -78,6 +88,28 @@ const selectionText = computed((): string =>
                 aria-hidden="true"
             />
         </button>
+        <span
+            class="selection-tools"
+            role="group"
+            :aria-label="$gettext('Selection')"
+        >
+            <Button
+                class="select-all-images"
+                size="small"
+                variant="text"
+                :label="$gettext('Select all')"
+                :disabled="props.selectedCount === props.shownCount"
+                @click="emit(ALL_SELECTED_EVENT)"
+            />
+            <Button
+                class="unselect-images"
+                size="small"
+                variant="text"
+                :label="$gettext('Clear selection')"
+                :disabled="props.selectedCount === 0"
+                @click="emit(SELECTION_CLEARED_EVENT)"
+            />
+        </span>
         <span class="hint">{{ props.hint }}</span>
         <Button
             v-if="props.canEdit"
@@ -99,7 +131,7 @@ const selectionText = computed((): string =>
                 size="small"
                 variant="outlined"
                 severity="danger"
-                :label="$gettext('Remove')"
+                :label="removeLabel"
                 :disabled="props.selectedCount === 0"
                 @click="emit(REMOVE_REQUESTED_EVENT)"
             />
@@ -144,6 +176,14 @@ const selectionText = computed((): string =>
 
 .results-bar .filter .pi {
     font-size: 1rem;
+}
+
+.results-bar .selection-tools {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.2rem;
+    white-space: nowrap;
 }
 
 .results-bar .hint {

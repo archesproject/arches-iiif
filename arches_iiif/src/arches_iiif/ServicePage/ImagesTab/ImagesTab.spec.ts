@@ -680,10 +680,38 @@ describe("ImagesTab", () => {
         });
     });
 
+    describe("selecting", () => {
+        it("selects every image the filter shows, then none", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            const selectAll = button(wrapper, "Select all");
+            const clear = button(wrapper, "Clear selection");
+            expect(clear.attributes("disabled")).toBeDefined();
+
+            await selectAll.trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".results-bar .selection").text()).toBe(
+                "· 3 selected",
+            );
+            expect(
+                wrapper
+                    .findAll<HTMLInputElement>(".image-card .select")
+                    .every((box) => box.element.checked),
+            ).toBe(true);
+            expect(selectAll.attributes("disabled")).toBeDefined();
+
+            await clear.trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".results-bar .selection").exists()).toBe(
+                false,
+            );
+            expect(clear.attributes("disabled")).toBeDefined();
+        });
+    });
+
     describe("removing images", () => {
         it("removes the selected images after asking", async () => {
             const { wrapper } = await mountTab(makeImages(3));
-            const removeButton = button(wrapper, "Remove");
+            const removeButton = button(wrapper, "Remove Image");
             expect(removeButton.attributes("disabled")).toBeDefined();
             await wrapper.findAll(".image-card .select")[1].setValue(true);
 
@@ -716,7 +744,7 @@ describe("ImagesTab", () => {
             await wrapper.findAll(".image-card .select")[0].setValue(true);
             await wrapper.findAll(".image-card .select")[2].setValue(true);
 
-            await button(wrapper, "Remove").trigger("click");
+            await button(wrapper, "Remove images").trigger("click");
             await flushPromises();
             expect(document.body.textContent).toContain(
                 "2 images will be removed",
@@ -1361,7 +1389,11 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".results-bar .hint").text()).toBe(
                 "Read only: order comes from the partner",
             );
-            expect(barLabels(wrapper)).toEqual([]);
+            // Selecting is still there: a partner's images can be selected.
+            expect(barLabels(wrapper)).toEqual([
+                "Select all",
+                "Clear selection",
+            ]);
             expect(
                 wrapper.find(".image-grid > li").attributes("draggable"),
             ).not.toBe("true");
