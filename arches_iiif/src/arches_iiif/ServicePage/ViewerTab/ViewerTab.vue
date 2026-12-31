@@ -27,6 +27,7 @@ import {
     noFilters,
 } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { isPagedService } from "@/arches_iiif/ServicePage/page-modes.ts";
+import { sectionOutline } from "@/arches_iiif/ServicePage/section-outline.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
     BAND_LAYOUTS,
@@ -87,6 +88,8 @@ const deepZoom = ref<InstanceType<typeof OpenSeadragonViewer> | null>(null);
 const isFullScreen = ref(false);
 const isPanelHidden = ref(false);
 const isContentsOpen = ref(true);
+// The section last picked from the Contents panel.
+const pickedSectionId = ref<string | null>(null);
 const isTwoPages = ref(false);
 // What the fix panel last did. It outlives the panel, which is replaced
 // for each image, so "Saved #14." can still show on #15.
@@ -190,6 +193,41 @@ const currentSection = computed(() =>
             section.last_position >= currentImage.value.position,
     ),
 );
+
+// The section the Contents panel and the strip point out: the one picked
+// while the current image is in it, else the smallest one the image is in.
+// Only shown with an image.
+const focusedSection = computed((): Section | null => {
+    const image = currentImage.value as ServiceImage;
+    const holding = sectionOutline(sections.value)
+        .map(({ section }) => section)
+        .filter(
+            (section) =>
+                section.first_position <= image.position &&
+                section.last_position >= image.position,
+        );
+    return (
+        holding.find((section) => section.id === pickedSectionId.value) ??
+        holding.at(-1) ??
+        null
+    );
+});
+
+// Its images, marked in the strip.
+const focusedImageIds = computed((): Set<string> => {
+    const section = focusedSection.value;
+    return new Set(
+        section
+            ? images.value
+                  .filter(
+                      (image) =>
+                          image.position >= section.first_position &&
+                          image.position <= section.last_position,
+                  )
+                  .map((image) => image.id)
+            : [],
+    );
+});
 
 // "Image 2 of 3" for a few images. A larger service gives the image's
 // number, its section, and its place in the filter.
@@ -384,6 +422,7 @@ function openSection(sectionId: string): void {
     const section = sections.value.find(
         (candidate) => candidate.id === sectionId,
     ) as Section;
+    pickedSectionId.value = section.id;
     const stop = steppedPositions.value.find(
         (position) =>
             position >= section.first_position &&
@@ -512,6 +551,7 @@ function followFullScreen(): void {
                     :images="images"
                     :fields="fields"
                     :current-position="currentImage.position"
+                    :focused-id="focusedSection?.id ?? null"
                     @section-picked="openSection($event.sectionId)"
                     @closed="isContentsOpen = false"
                 />
@@ -572,6 +612,12 @@ function followFullScreen(): void {
                             :marked-ids="strip.markedIds.value"
                             :faded-ids="strip.fadedIds.value"
                             :section-start-ids="strip.sectionStartIds.value"
+                            :section-image-ids="focusedImageIds"
+                            :section-name="
+                                focusedSection
+                                    ? sectionName(focusedSection.label)
+                                    : ''
+                            "
                             :faded-note="fadedNote"
                             @image-picked="show($event.position)"
                         />

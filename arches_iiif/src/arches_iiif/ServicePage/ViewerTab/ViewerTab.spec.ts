@@ -458,7 +458,11 @@ describe("ViewerTab in a larger service", () => {
         expect(legendItems(wrapper, ".thumbnail-strip")).toEqual([
             "missing metadata",
             "current",
+            "in “Part A”",
         ]);
+        expect(
+            strip.map((image) => image.classes().includes("in-section")),
+        ).toEqual(Array.from({ length: 30 }, (_, index) => index < 12));
         expect(wrapper.find(".overview-bar").exists()).toBe(false);
         expect(wrapper.find(".filter-note").exists()).toBe(false);
         expect(wrapper.find(".image-arrows").text()).toBe("Part A · #5 of 30");
@@ -824,13 +828,15 @@ describe("ViewerTab's contents", () => {
             ["Vol. 2", "40"],
             ["Index", "10"],
         ]);
+        // The smallest section the image is in is pointed out; the one
+        // around it is only marked as holding the image.
         expect(rows.map((row) => row.attributes("aria-current"))).toEqual([
             undefined,
-            "true",
+            undefined,
             "true",
         ]);
-        expect(rows[1].classes()).toEqual(["section-row", "here", "top-level"]);
-        expect(rows[2].classes()).toEqual(["section-row", "here"]);
+        expect(rows[1].classes()).toEqual(["section-row", "here"]);
+        expect(rows[2].classes()).toEqual(["section-row", "here", "focused"]);
         expect((rows[2].element as HTMLElement).style.paddingInlineStart).toBe(
             "2.2rem",
         );
@@ -846,6 +852,52 @@ describe("ViewerTab's contents", () => {
         expect(wrapper.find(".contents-panel .note").text()).toBe(
             "Bars show how many images in each section have complete metadata.",
         );
+    });
+
+    it("points out a picked section and its images until the image leaves it", async () => {
+        volumes();
+        const { wrapper, router } = await mountTab(makeImages(80), "?image=75");
+        const focused = (): string[] =>
+            contentsRows(wrapper)
+                .filter((row) => row.classes().includes("focused"))
+                .map((row) => row.find(".section-label").text());
+        const striped = (): number[] =>
+            stripImages(wrapper)
+                .filter((image) => image.classes().includes("in-section"))
+                .map((image) => Number(image.find(".position").text()));
+
+        expect(focused()).toEqual(["Index"]);
+        expect(striped().every((position) => position >= 71)).toBe(true);
+
+        // Vol. 2 starts before the Index, so it is picked, not the Index.
+        await contentsRows(wrapper)[1].trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("41");
+        expect(focused()).toEqual(["Vol. 2"]);
+
+        // Still in Vol. 2, though now in its Index too.
+        await router.push({ query: { image: "75" } });
+        await flushPromises();
+        expect(focused()).toEqual(["Vol. 2"]);
+        expect(striped()).toContain(70);
+
+        await router.push({ query: { image: "10" } });
+        await flushPromises();
+        expect(focused()).toEqual(["Vol. 1"]);
+        expect(striped()).toContain(10);
+        expect(striped()).not.toContain(41);
+    });
+
+    it("points out no section for an image outside them", async () => {
+        sectionsOf(["Part A", 1, 12]);
+        const { wrapper } = await mountTab(makeImages(30), "?image=20");
+
+        expect(wrapper.find(".contents-panel .focused").exists()).toBe(false);
+        expect(wrapper.find(".strip-image.in-section").exists()).toBe(false);
+        expect(legendItems(wrapper, ".thumbnail-strip")).toEqual([
+            "missing metadata",
+            "current",
+        ]);
     });
 
     it("goes to a section, keeping to the filter while it can", async () => {

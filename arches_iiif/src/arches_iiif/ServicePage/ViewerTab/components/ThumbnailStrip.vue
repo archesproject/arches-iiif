@@ -32,6 +32,10 @@ const props = defineProps<{
     fadedIds: Set<string>;
     // Images that start a section, set apart from the one before.
     sectionStartIds: Set<string>;
+    // The images of the section the Contents panel points out, striped,
+    // and its name for the legend; blank for none.
+    sectionImageIds: Set<string>;
+    sectionName: string;
     // Explains the faded images; blank when none are.
     fadedNote: string;
 }>();
@@ -77,6 +81,7 @@ function pickLabel(image: ServiceImage): string {
                     :class="{
                         current: image.id === props.currentId,
                         faded: props.fadedIds.has(image.id),
+                        'in-section': props.sectionImageIds.has(image.id),
                     }"
                     type="button"
                     :style="{ aspectRatio: props.aspectRatio }"
@@ -126,6 +131,16 @@ function pickLabel(image: ServiceImage): string {
             <span>
                 <span class="swatch current" />
                 <span>{{ $gettext("current") }}</span>
+            </span>
+            <span v-if="props.sectionName">
+                <span class="swatch section" />
+                <span>
+                    {{
+                        interpolate($gettext("in “%{section}”"), {
+                            section: props.sectionName,
+                        })
+                    }}
+                </span>
             </span>
             <span v-if="props.fadedNote">{{ props.fadedNote }}</span>
         </div>
@@ -178,6 +193,16 @@ function pickLabel(image: ServiceImage): string {
 
 .thumbnail-strip .strip-image.faded {
     opacity: 0.3;
+}
+
+/* Over the image, so it shows at any thumbnail size. */
+.thumbnail-strip .strip-image.in-section::after {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: 0.4rem;
+    background: var(--iiif-viewer-section-mark);
+    content: "";
 }
 
 .thumbnail-strip .strip-image img {
@@ -239,6 +264,11 @@ function pickLabel(image: ServiceImage): string {
 .thumbnail-strip .legend .swatch.missing {
     border-radius: 50%;
     background: var(--iiif-missing-mark);
+}
+
+.thumbnail-strip .legend .swatch.section {
+    block-size: 0.4rem;
+    background: var(--iiif-viewer-section-mark);
 }
 
 .thumbnail-strip .legend .swatch.current {

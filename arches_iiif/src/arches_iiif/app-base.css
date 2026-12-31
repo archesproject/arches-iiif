@@ -34,6 +34,8 @@
     --iiif-viewer-thumbnail-background: #334155;
     --iiif-current-image: #f75d3f;
     --iiif-viewer-link: #93a2cd;
+    /* The strip's stripe under the images of the section pointed out. */
+    --iiif-viewer-section-mark: #c7d2fe;
     /* Images missing metadata: dots on the strip, ticks on the overview bar. */
     --iiif-missing-mark: #fdba74;
     --iiif-missing-dot: #f97316;

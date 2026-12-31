@@ -29,7 +29,8 @@ interface ContentsRow {
     indent: string;
     // The current image is in this section.
     isHere: boolean;
-    isTopLevel: boolean;
+    // The section pointed out: picked, or the smallest the image is in.
+    isFocused: boolean;
     // How much of the section has complete metadata.
     completeShare: number;
     level: CoverageLevel;
@@ -43,6 +44,7 @@ const props = defineProps<{
     images: ServiceImage[];
     fields: MetadataField[];
     currentPosition: number;
+    focusedId: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -74,7 +76,7 @@ const rows = computed((): ContentsRow[] =>
             isHere:
                 props.currentPosition >= section.first_position &&
                 props.currentPosition <= section.last_position,
-            isTopLevel: section.parent === null,
+            isFocused: section.id === props.focusedId,
             completeShare,
             level: coverageLevel(completeShare),
         };
@@ -113,10 +115,10 @@ function barLabel(row: ContentsRow): string {
             v-for="row in rows"
             :key="row.id"
             class="section-row"
-            :class="{ here: row.isHere, 'top-level': row.isTopLevel }"
+            :class="{ here: row.isHere, focused: row.isFocused }"
             type="button"
             :style="{ paddingInlineStart: row.indent }"
-            :aria-current="row.isHere ? 'true' : undefined"
+            :aria-current="row.isFocused ? 'true' : undefined"
             @click="emit(SECTION_PICKED_EVENT, { sectionId: row.id })"
         >
             <span class="names">
@@ -224,7 +226,7 @@ function barLabel(row: ContentsRow): string {
     font-weight: 600;
 }
 
-.contents-panel .section-row.here.top-level {
+.contents-panel .section-row.focused {
     background: var(--p-highlight-background);
 }
 
