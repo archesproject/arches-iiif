@@ -84,6 +84,8 @@ In services of 13 or more images with sections, the Contents panel lists them be
 
 A service whose behavior is `paged` can be viewed as One page or Two pages. Two pages pairs images as IIIF viewers do: the first page on its own (the front cover), then 2–3, 4–5 and so on; an image marked `non-paged` (not a page, such as a colour chart) or `facing-pages` (already two pages) stands alone, and a page left without a partner before one does too. OpenSeadragon shows the spread as two images side by side, with a ring around the current one; clicking the other page makes it current. The image panels' *In the two-page view* field sets an image's page mode; bulk edit leaves it alone.
 
+The image viewer fills the height of the tab's main column, which is at least the window's remaining height and grows with a taller side panel. The stage takes what the toolbar and strip leave, with the boards' 44rem (56rem for a single image) as its minimum.
+
 ### Zooming
 
 How far the Viewer zooms in is a site setting, `IIIF_MAX_ZOOM` (a multiple of the image's full size; default 4), passed to OpenSeadragon as `maxZoomPixelRatio`. The service API gives it as `max_zoom`. OpenSeadragon's own limit, 1.1, stops just past full size, which is too close for reading handwriting or small print. Past full size OpenSeadragon enlarges the tiles it has, so the image server isn't asked for more, and Cantaloupe's `max_scale = 1.0` doesn't get in the way.
@@ -190,7 +192,7 @@ A linked service's page (6f) follows the Remote* boards' header and note, and Re
 - Make an editable copy leaves out "Linked resources can stay on the partner's version": links to resources come later.
 - After making a copy, its Details tab opens.
 
-Its tabs (6g) follow RemoteImages, RemoteViewer, RemoteSections and RemoteDetails: no adding, reordering, moving, removing or bulk edit; fields shown read only, and selects disabled; no Fix panel or Contents in the Viewer; no outline toolbar or section editing, with the note and **Make an editable copy**. Differences from the boards:
+Its tabs (6g) follow RemoteImages, RemoteViewer, RemoteSections and RemoteDetails: no adding, reordering, moving, removing or bulk edit; fields shown read only, and selects disabled (the image panels' read-only text fields are styled like the disabled selects, but their text can still be selected and copied); no Fix panel or Contents in the Viewer; no outline toolbar or section editing, with the note and **Make an editable copy**. Differences from the boards:
 
 - With no images selected, the coverage panel says "Select an image to see its fields." rather than "to edit it".
 - A picked image in a section's images reads "#3 Page 3. Open it in the Viewer", as on the board; the line above the images still says "so you can move its edges", also as on the board.
