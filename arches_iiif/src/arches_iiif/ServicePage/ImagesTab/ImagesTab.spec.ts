@@ -276,6 +276,27 @@ describe("ImagesTab", () => {
             expect(toastText()).toContain("Conflict");
         });
 
+        it("explains an order that fails without a message", async () => {
+            reorderMock.mockRejectedValueOnce("offline");
+            const { wrapper } = await mountTab(makeImages(3));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[2].trigger("dragstart");
+            await items[0].trigger("drop");
+            await flushPromises();
+
+            expect(toastText()).toContain("offline");
+        });
+
+        it("names an image with neither a label nor a file", async () => {
+            const { wrapper } = await mountTab([
+                makeImage(1, { label: {}, file_name: "" }),
+                makeImage(2),
+            ]);
+
+            expect(cardNames(wrapper)[0]).toBe("Untitled image");
+        });
+
         it("shows an error the server gives instead of the images", async () => {
             fetchSectionsMock.mockRejectedValueOnce(
                 new ApiError(500, "Broken"),

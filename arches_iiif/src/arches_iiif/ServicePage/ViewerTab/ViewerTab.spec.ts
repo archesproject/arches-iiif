@@ -373,15 +373,13 @@ describe("ViewerTab", () => {
         expect(toolbarButton(wrapper, "Full screen").exists()).toBe(true);
     });
 
-    it("shows the view link disabled, saying it comes later", async () => {
+    it("has no later features in the toolbar", async () => {
         const { wrapper } = await mountTab(makeImages(2));
 
-        const link = wrapper.find(".viewer-toolbar .outlined");
-        expect(link.text()).toBe("Copy link to this view");
-        expect(link.attributes("disabled")).toBeDefined();
-        expect(wrapper.find(".viewer-toolbar").text()).toContain(
-            "is coming in a later release",
+        expect(wrapper.find(".viewer-toolbar").text()).not.toContain(
+            "later release",
         );
+        expect(wrapper.find(".viewer-toolbar .divider").exists()).toBe(false);
     });
 
     it("points an empty service to the Images tab", async () => {

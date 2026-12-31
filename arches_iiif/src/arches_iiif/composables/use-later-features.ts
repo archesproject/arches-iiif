@@ -12,10 +12,8 @@ export interface LaterFeatures {
     access: string;
     packageExport: string;
     changeFeed: string;
-    openInViewer: string;
     resourceLinks: string;
     upload: string;
-    viewLinks: string;
     sectionPlacement: string;
 }
 
@@ -49,16 +47,10 @@ export function useLaterFeatures(): LaterFeatures {
         changeFeed: $gettext(
             "The IIIF Change Discovery feed is coming in a later release.",
         ),
-        openInViewer: $gettext(
-            "Opening the manifest in Mirador or Universal Viewer is coming in a later release.",
-        ),
         resourceLinks: $gettext(
             "Linking image services to resources is coming in a later release.",
         ),
         upload: $gettext("Uploading images is coming soon."),
-        viewLinks: $gettext(
-            "Copying a link to what is on screen is coming in a later release.",
-        ),
         sectionPlacement: $gettext(
             "Placing new images in a section comes with the Sections tab, in a later release.",
         ),

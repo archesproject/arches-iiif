@@ -94,7 +94,6 @@ Each screen is split into small components per the style guide. Screens match th
 - Text search in images (IIIF Content Search 2.0), from imported transcriptions or typed text; no OCR.
 - IIIF Authorization Flow 2.0.
 - Change Discovery feed.
-- Copying a link to the Viewer's current view (a IIIF Content State link), and opening the manifest in Mirador or Universal Viewer from the Publish tab.
 - Manifests in Arches packages ([arches#7860](https://github.com/archesproject/arches/issues/7860)).
 - Retiring core's Image Service Manager.
 - Partner servers and linked services: daily reachability and change checks, updating automatically or asking first, routing images through Arches when a partner's server doesn't allow CORS, and partner logins (an API token or IIIF Authorization).
@@ -102,7 +101,7 @@ Each screen is split into small components per the style guide. Screens match th
 
 ## Not planned
 
-- Opening selected images in another IIIF viewer ("Open in a IIIF viewer" on the Images tab). The disabled buttons were removed.
+- Opening selected images in another IIIF viewer ("Open in a IIIF viewer" on the Images tab), opening the manifest in Mirador or Universal Viewer from the Publish tab, and copying a link to the Viewer's current view (IIIF Content State links). Their disabled placeholders were removed.
 
 ## Known risks
 

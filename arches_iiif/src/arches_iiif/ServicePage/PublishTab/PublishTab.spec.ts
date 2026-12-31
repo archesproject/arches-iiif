@@ -361,7 +361,6 @@ describe("PublishTab", () => {
             .map((reason) => reason.text());
         expect(reasons).toEqual(
             expect.arrayContaining([
-                "Opening the manifest in Mirador or Universal Viewer is coming in a later release.",
                 "Limiting who can see a service is coming in a later release. Until then a published service is public.",
                 "Linking image services to resources is coming in a later release.",
                 "Including image services in Arches package exports is coming in a later release.",
