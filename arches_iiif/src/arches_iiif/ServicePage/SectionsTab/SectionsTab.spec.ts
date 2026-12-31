@@ -1263,6 +1263,71 @@ describe("SectionsTab", () => {
                 expect(wrapper.find(".range-warning").exists()).toBe(false);
             });
 
+            async function pickTile(
+                wrapper: VueWrapper,
+                position: number,
+            ): Promise<void> {
+                await wrapper
+                    .findAll(".section-images .image-tile")
+                    .find(
+                        (tile) => tile.find(".number").text() === `${position}`,
+                    )!
+                    .trigger("click");
+            }
+
+            function edgeButtons(wrapper: VueWrapper): [string, boolean][] {
+                return wrapper
+                    .findAll<HTMLButtonElement>(".edge-moves button")
+                    .map((button) => [button.text(), button.element.disabled]);
+            }
+
+            it("can't move its start to an image before its parent's", async () => {
+                const { wrapper } = await mountTab(makeImages(80), [
+                    VOL_2,
+                    makeSection("early", 41, 45, {
+                        parent: "vol-2",
+                        label: { en: ["Early"] },
+                    }),
+                ]);
+                await open(wrapper, "Early");
+
+                await pickTile(wrapper, 38);
+
+                expect(edgeButtons(wrapper)).toEqual([
+                    ["Start “Early” here", true],
+                    ["End it here", true],
+                    ["Start a smaller section here", true],
+                ]);
+                expect(wrapper.find(".parent-warning").text()).toBe(
+                    "An inner section can't start before its parent section: “Vol. 2” starts at image 41.",
+                );
+
+                await pickTile(wrapper, 43);
+                expect(wrapper.find(".parent-warning").exists()).toBe(false);
+                expect(edgeButtons(wrapper)[0]).toEqual([
+                    "Start “Early” here",
+                    false,
+                ]);
+            });
+
+            it("can't move its end to an image after its parent's", async () => {
+                const { wrapper } = await mountTab(makeImages(80), [
+                    VOL_1,
+                    makeSection("late", 36, 40, {
+                        parent: "vol-1",
+                        label: { en: ["Late"] },
+                    }),
+                ]);
+                await open(wrapper, "Late");
+
+                await pickTile(wrapper, 42);
+
+                expect(edgeButtons(wrapper)[1]).toEqual(["End it here", true]);
+                expect(wrapper.find(".parent-warning").text()).toBe(
+                    "An inner section can't end after its parent section: “Vol. 1” ends at image 40.",
+                );
+            });
+
             it("warns of a start before its parent's, but not of a cleared one", async () => {
                 const { wrapper } = await mountTab(makeImages(80), [
                     VOL_2,

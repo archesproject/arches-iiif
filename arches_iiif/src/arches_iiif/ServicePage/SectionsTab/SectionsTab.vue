@@ -1094,6 +1094,11 @@ function addImages(): void {
                         :last-position="selected.last_position"
                         :child-ranges="openChildRanges"
                         :child-names="openChildNames"
+                        :parent-label="
+                            selectedParent ? nameOf(selectedParent) : ''
+                        "
+                        :parent-first="selectedParent?.first_position ?? 0"
+                        :parent-last="selectedParent?.last_position ?? 0"
                         :is-saving="isSaving"
                         :read-only="isReadOnly"
                         @start-moved="

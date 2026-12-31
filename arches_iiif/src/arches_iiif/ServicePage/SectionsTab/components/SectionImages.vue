@@ -42,6 +42,11 @@ const props = defineProps<{
     // The sections directly inside it.
     childRanges: PositionRange[];
     childNames: string;
+    // The section it is inside, and that section's images; blank and
+    // unused at the top level. Its edges can't move outside them.
+    parentLabel: string;
+    parentFirst: number;
+    parentLast: number;
     isSaving: boolean;
     // A partner's section: a picked image can be viewed, not made an edge.
     readOnly: boolean;
@@ -96,6 +101,36 @@ const picked = computed(
             (tile) => tile.image.position === pickedPosition.value,
         ) ?? null,
 );
+
+// Why the picked image can't be an edge: it is outside the parent's images.
+const parentWarning = computed((): string => {
+    const position = (picked.value as Tile).image.position;
+    const values = {
+        parent: props.parentLabel,
+        first: props.parentFirst,
+        last: props.parentLast,
+    };
+    if (!props.parentLabel) {
+        return "";
+    }
+    if (position < props.parentFirst) {
+        return interpolate(
+            $gettext(
+                "An inner section can't start before its parent section: “%{parent}” starts at image %{first}.",
+            ),
+            values,
+        );
+    }
+    if (position > props.parentLast) {
+        return interpolate(
+            $gettext(
+                "An inner section can't end after its parent section: “%{parent}” ends at image %{last}.",
+            ),
+            values,
+        );
+    }
+    return "";
+});
 
 function imageName(image: ServiceImage): string {
     return (
@@ -247,6 +282,7 @@ function startChild(position: number): void {
                 "
                 :disabled="
                     props.isSaving ||
+                    Boolean(parentWarning) ||
                     picked.image.position > props.lastPosition ||
                     picked.image.position === props.firstPosition
                 "
@@ -258,6 +294,7 @@ function startChild(position: number): void {
                 :label="$gettext('End it here')"
                 :disabled="
                     props.isSaving ||
+                    Boolean(parentWarning) ||
                     picked.image.position < props.firstPosition ||
                     picked.image.position === props.lastPosition
                 "
@@ -270,6 +307,13 @@ function startChild(position: number): void {
                 :disabled="props.isSaving || !picked.isInSection"
                 @click="startChild(picked.image.position)"
             />
+            <span
+                v-if="parentWarning"
+                class="parent-warning"
+                role="note"
+            >
+                {{ parentWarning }}
+            </span>
         </div>
     </div>
 </template>
@@ -418,6 +462,11 @@ function startChild(position: number): void {
     border-radius: 0.4rem;
     background: var(--p-highlight-background);
     font-size: 1.2rem;
+}
+
+.section-images .parent-warning {
+    flex-basis: 100%;
+    color: var(--iiif-tag-warn-color);
 }
 
 .section-images .picked-name {
