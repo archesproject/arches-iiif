@@ -7,6 +7,7 @@ import Popover from "openvue/popover";
 
 import { useServiceList } from "@/arches_iiif/LibraryPage/composables/use-service-list.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
+import { useCurrentTab } from "@/arches_iiif/ServicePage/composables/use-current-tab.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
@@ -29,6 +30,7 @@ const search = ref("");
 const firstPage = ref(0);
 const isOpen = ref(false);
 const { services, error } = useServiceList(search, firstPage, LIST_SIZE);
+const currentTab = useCurrentTab();
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 watch(query, (text) => {
@@ -122,7 +124,7 @@ function imageCountLabel(service: Service): string {
                                 selected: service.id === props.serviceId,
                             }"
                             :to="{
-                                name: routeNames.service,
+                                name: currentTab,
                                 params: { serviceId: service.id },
                             }"
                             :aria-current="
@@ -178,8 +180,8 @@ function imageCountLabel(service: Service): string {
     background: none;
     color: var(--p-text-color);
     font: inherit;
-    font-size: 1.5rem;
-    font-weight: 700;
+    font-size: 1.3rem;
+    font-weight: 600;
     cursor: pointer;
 }
 

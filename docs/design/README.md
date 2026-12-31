@@ -39,6 +39,8 @@ IIIF images (/plugins/arches-iiif)
                          (partner services: Source instead of Publish)
 ```
 
+Each tab is a route. Switching services from the header (the service menu, or the previous/next arrows) keeps the tab that is open, so going through services on Details stays on Details. Publish and Source swap when the other service needs the other one. A link to a service without a tab opens the tab its size suits ("Opens on", below).
+
 ## Size bands
 
 The Images and Viewer tabs change with the number of images in a service.

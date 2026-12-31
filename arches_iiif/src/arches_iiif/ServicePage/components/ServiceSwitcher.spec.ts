@@ -22,8 +22,9 @@ const SERVICES = [
     }),
 ];
 
-async function openSwitcher() {
+async function openSwitcher(path?: string) {
     const mounted = await mountPage(ServiceSwitcher, {
+        path,
         props: { serviceId: "service-1", title: "Ledger" },
     });
     await flushPromises();
@@ -83,6 +84,19 @@ describe("ServiceSwitcher", () => {
         expect(panel().querySelector(".all")?.getAttribute("href")).toBe(
             "/plugins/arches-iiif",
         );
+    });
+
+    it("keeps the tab that is open", async () => {
+        await openSwitcher("/plugins/arches-iiif/services/service-1/sections");
+
+        expect(
+            [...panel().querySelectorAll(".service")].map((link) =>
+                link.getAttribute("href"),
+            ),
+        ).toEqual([
+            "/plugins/arches-iiif/services/service-1/sections",
+            "/plugins/arches-iiif/services/service-2/sections",
+        ]);
     });
 
     it("searches as you type, after a pause", async () => {
