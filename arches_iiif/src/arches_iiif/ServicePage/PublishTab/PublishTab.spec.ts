@@ -22,6 +22,7 @@ import VersionDialog from "@/arches_iiif/ServicePage/PublishTab/components/Versi
 import {
     RouterViewHost,
     makeImages,
+    makeSection,
     makeService,
     mountPage,
     pageOf,
@@ -440,6 +441,47 @@ describe("PublishTab checks", () => {
         expect(publishButton(wrapper).attributes("disabled")).toBeUndefined();
     });
 
+    it("lists a note after the warnings, without counting it as one", async () => {
+        vi.mocked(fetchChecks).mockResolvedValue([
+            { code: "images_without_label", level: "warning", count: 1 },
+            { code: "images_not_in_section", level: "info", count: 2 },
+            { code: "images_with_rights", level: "passed" },
+        ]);
+
+        const { wrapper } = await mountTab();
+
+        expect(checkRows(wrapper)[1]).toBe(
+            "Note: | 2 images aren't in any section, so they won't appear in the table of contents | Show them",
+        );
+        expect(wrapper.findAll(".checks-card .check")[1].classes()).toContain(
+            "info",
+        );
+        expect(text(wrapper, ".checks-card .title-row .muted")).toBe(
+            "Problems stop publishing; warnings and notes don’t.",
+        );
+        expect(text(wrapper, ".publish-status-card .readiness")).toBe(
+            "Ready, with 1 warning",
+        );
+    });
+
+    it("shows the images outside the sections on the Sections tab", async () => {
+        vi.mocked(fetchChecks).mockResolvedValue([
+            { code: "images_not_in_section", level: "info", count: 2 },
+        ]);
+        vi.mocked(fetchSections).mockResolvedValue([
+            makeSection("first", 1, 1),
+        ]);
+        const { wrapper, router } = await mountTab();
+
+        await openFix(wrapper, "Show them");
+
+        expect(router.currentRoute.value.name).toBe("service-sections");
+        expect(router.currentRoute.value.query).toEqual({});
+        expect(wrapper.find(".gap-panel h3").text()).toBe(
+            "Images 2–3 · 2 images",
+        );
+    });
+
     it("says when every check passed", async () => {
         vi.mocked(fetchChecks).mockResolvedValue([
             { code: "images_respond", level: "passed", count: 3 },
@@ -548,11 +590,6 @@ describe("PublishTab checks", () => {
             { code: "images_without_summary", level: "warning", count: 1 },
             "Fix on Images tab",
             "Missing: Summary",
-        ],
-        [
-            { code: "images_not_in_section", level: "warning", count: 3 },
-            "Show them",
-            "Not in a section",
         ],
     ] as [PublishCheck, string, string][])(
         "fixes %o on the Images tab",

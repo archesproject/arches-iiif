@@ -161,18 +161,34 @@ class CheckTests(TestCase):
 
         self.assertEqual(failed, [images[0]])
 
-    def test_images_outside_every_section_are_a_warning(self):
+    def test_images_outside_every_section_are_a_note_after_the_warnings(self):
         service = make_service()
         images = labelled_images(service, 6)
         top = add_section(service, images, 1, 2)
         add_section(service, images, 1, 1, parent=top)
         add_section(service, images, 4, 5)
 
-        found = {each["code"]: each for each in checks.run_checks(service, responds)}
+        images[0].summary = {}
+        images[0].save()
 
-        self.assertEqual(found["images_not_in_section"]["count"], 2)
+        found = checks.run_checks(service, responds)
+        by_code = {each["code"]: each for each in found}
 
-    def test_images_all_in_sections_raise_no_warning(self):
+        self.assertEqual(by_code["images_not_in_section"]["count"], 2)
+        self.assertEqual(by_code["images_not_in_section"]["level"], checks.INFO)
+        self.assertEqual(
+            [each["level"] for each in found],
+            sorted(
+                (each["level"] for each in found),
+                key=[checks.WARNING, checks.INFO, checks.PASSED].index,
+            ),
+        )
+        self.assertEqual(
+            codes(found).index("images_not_in_section"),
+            codes(found).index("images_without_summary") + 1,
+        )
+
+    def test_images_all_in_sections_raise_no_note(self):
         service = make_service()
         images = labelled_images(service, 2)
         add_section(service, images, 1, 2)

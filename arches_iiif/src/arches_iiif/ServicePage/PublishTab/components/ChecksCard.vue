@@ -22,7 +22,8 @@ interface CheckRow {
     fix: CheckFix | null;
 }
 
-// The Publish tab's checks: problems stop publishing; warnings don't.
+// The Publish tab's checks: problems stop publishing; warnings don't; notes
+// say something worth knowing that isn't wrong.
 const props = defineProps<{
     checks: PublishCheck[];
     isChecking: boolean;
@@ -44,6 +45,7 @@ const rows = computed((): CheckRow[] => {
             icon: "pi pi-exclamation-triangle",
             name: $gettext("Warning"),
         },
+        info: { icon: "pi pi-info", name: $gettext("Note") },
         passed: { icon: "pi pi-check", name: $gettext("Passed") },
     };
     return props.checks.map((check) => ({
@@ -66,7 +68,11 @@ const rows = computed((): CheckRow[] => {
         <div class="title-row">
             <h2>{{ $gettext("Checks") }}</h2>
             <span class="muted">
-                {{ $gettext("Problems stop publishing; warnings don’t.") }}
+                {{
+                    $gettext(
+                        "Problems stop publishing; warnings and notes don’t.",
+                    )
+                }}
             </span>
             <Button
                 size="small"
@@ -191,6 +197,11 @@ const rows = computed((): CheckRow[] => {
 .checks-card .warning .check-icon {
     background: var(--iiif-tag-warn-background);
     color: var(--iiif-tag-warn-color);
+}
+
+.checks-card .info .check-icon {
+    background: var(--p-content-hover-background);
+    color: var(--p-text-muted-color);
 }
 
 .checks-card .problem .check-icon {

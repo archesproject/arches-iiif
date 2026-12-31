@@ -1,5 +1,6 @@
 import { useGettext } from "vue3-gettext";
 
+import { OUTSIDE_SECTIONS_QUERY } from "@/arches_iiif/route-names.ts";
 import { formatShortDate, formatTime } from "@/arches_iiif/utils/dates.ts";
 
 import type { ImageFilters } from "@/arches_iiif/ServicePage/types.ts";
@@ -15,6 +16,7 @@ export interface CheckFix {
     label: string;
     tab: "images" | "sections" | "details";
     filters?: Partial<ImageFilters>;
+    query?: Record<string, string>;
 }
 
 export interface PublishWording {
@@ -136,8 +138,8 @@ export function usePublishWording(): PublishWording {
             case "images_not_in_section":
                 return {
                     label: $gettext("Show them"),
-                    tab: "images",
-                    filters: { outsideSections: true },
+                    tab: "sections",
+                    query: { [OUTSIDE_SECTIONS_QUERY]: "1" },
                 };
             case "no_sections":
                 return { label: $gettext("Add sections"), tab: "sections" };

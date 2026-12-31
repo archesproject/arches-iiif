@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, toRef, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -16,7 +16,10 @@ import SectionImages from "@/arches_iiif/ServicePage/SectionsTab/components/Sect
 import SectionPanel from "@/arches_iiif/ServicePage/SectionsTab/components/SectionPanel.vue";
 import SectionRow from "@/arches_iiif/ServicePage/SectionsTab/components/SectionRow.vue";
 
-import { routeNames } from "@/arches_iiif/route-names.ts";
+import {
+    OUTSIDE_SECTIONS_QUERY,
+    routeNames,
+} from "@/arches_iiif/route-names.ts";
 import { useServiceImages } from "@/arches_iiif/ServicePage/composables/use-service-images.ts";
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { sectionOutline } from "@/arches_iiif/ServicePage/section-outline.ts";
@@ -92,6 +95,7 @@ const props = defineProps<{
 }>();
 
 const { $gettext, $ngettext, interpolate, current } = useGettext();
+const route = useRoute();
 const router = useRouter();
 const { filters, isReadOnly, editingLanguage } = useService();
 const {
@@ -435,6 +439,21 @@ watch(
         editorError.value = "";
         savedId.value = null;
     },
+);
+
+// The Publish tab's note on images outside the sections opens the first run,
+// once the sections are in.
+watch(
+    [() => route.query[OUTSIDE_SECTIONS_QUERY], gaps],
+    ([outside, runs]) => {
+        if (outside && runs.length > 0) {
+            pickGap(runs[0]);
+            const { [OUTSIDE_SECTIONS_QUERY]: _outside, ...query } =
+                route.query;
+            void router.replace({ query });
+        }
+    },
+    { immediate: true },
 );
 
 onBeforeUnmount(() => clearTimeout(savedTimer));

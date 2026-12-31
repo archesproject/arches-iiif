@@ -359,10 +359,11 @@ export interface PublishedVersionDetail
     changes_from_live: PublishChange[] | null;
 }
 
-export type CheckLevel = "problem" | "warning" | "passed";
+export type CheckLevel = "problem" | "warning" | "info" | "passed";
 
 // One of the Publish tab's checks, as a code the tab words. Problems stop
-// publishing; warnings don't. See arches_iiif/checks.py.
+// publishing; warnings don't; notes ("info") say something worth knowing
+// that isn't wrong. See arches_iiif/checks.py.
 export interface PublishCheck {
     code: string;
     level: CheckLevel;

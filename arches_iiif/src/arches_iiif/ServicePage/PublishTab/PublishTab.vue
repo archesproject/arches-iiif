@@ -133,6 +133,7 @@ function openFix(fix: CheckFix): void {
     void router.push({
         name: FIX_ROUTES[fix.tab],
         params: { serviceId: props.serviceId },
+        query: fix.query ?? {},
     });
 }
 </script>
