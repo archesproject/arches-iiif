@@ -118,7 +118,10 @@ function saveRange(): void {
 
 <template>
     <div class="section-editor">
-        <div class="own-fields">
+        <div
+            class="own-fields"
+            :class="{ 'read-only': props.readOnly }"
+        >
             <PanelField
                 class="label-field"
                 property="label"
@@ -215,6 +218,13 @@ function saveRange(): void {
 
 .section-editor .own-fields :is(.p-inputtext, .p-inputnumber) {
     inline-size: 100%;
+}
+
+/* Read-only text looks disabled, as on the image panels, but can still be
+   selected and copied. */
+.section-editor .own-fields.read-only :deep(input) {
+    background: var(--p-inputtext-disabled-background);
+    color: var(--p-inputtext-disabled-color);
 }
 
 .section-editor .actions {
