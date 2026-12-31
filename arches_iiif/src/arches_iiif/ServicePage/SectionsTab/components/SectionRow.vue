@@ -145,7 +145,7 @@ const { $gettext, interpolate } = useGettext();
                 :disabled="props.isSaving"
                 @click="emit(ADDED_INSIDE_EVENT)"
             >
-                {{ $gettext("+ Smaller section inside") }}
+                {{ $gettext("+ Inner section") }}
             </button>
         </div>
     </div>

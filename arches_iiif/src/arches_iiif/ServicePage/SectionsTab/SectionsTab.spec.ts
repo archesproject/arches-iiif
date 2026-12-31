@@ -746,9 +746,7 @@ describe("SectionsTab", () => {
             // Hidden sections inside show again to show the new one.
             await wrapper.find(".section-row .twisty").trigger("click");
             await open(wrapper, "Vol. 2");
-            await toolbarButton(wrapper, "Smaller section inside").trigger(
-                "click",
-            );
+            await toolbarButton(wrapper, "Inner section").trigger("click");
             await flushPromises();
 
             expect(createSection).toHaveBeenLastCalledWith("service-1", {

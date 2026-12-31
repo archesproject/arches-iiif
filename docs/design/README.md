@@ -115,7 +115,7 @@ The panel shows the section's images with four either side. Picking one moves th
 
 *Create from labels* makes one section per run of images whose labels, up to the first comma, are the same; an image without a label joins the run before it. It is offered from 13 images, when the labels make at least two runs and fewer runs than images. It replaces every section, through `PUT services/<id>/sections`. The last change to the outline (add, indent, outdent, delete, create) can be undone: Undo puts back the sections from before it, with their ids, range ids and Other fields. A change to a section's own fields forgets it, since putting the tree back would lose that change.
 
-A new section starts as "New section" in the Arches language. *+ Add section* covers the images after the last top-level section; *+ Section after* starts on the image after the selected one and runs up to three images, stopping before the next section and inside the parent; *+ Smaller section inside* covers up to the first three of its images.
+A new section starts as "New section" in the Arches language. *+ Add section* covers the images after the last top-level section; *+ Section after* starts on the image after the selected one and runs up to three images, stopping before the next section and inside the parent; *+ Inner section* covers up to the first three of its images.
 
 ## Details
 
