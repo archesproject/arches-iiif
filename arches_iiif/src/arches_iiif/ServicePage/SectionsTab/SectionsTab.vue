@@ -242,6 +242,10 @@ const gapAfter = computed((): Section | null =>
     ),
 );
 
+const outsideCount = computed((): number =>
+    imagesOutsideSections(sections.value, images.value.length),
+);
+
 const countLabel = computed((): string => {
     const topCount = sections.value.filter(
         (section) => section.parent === null,
@@ -251,16 +255,28 @@ const countLabel = computed((): string => {
         $ngettext("%{count} section", "%{count} sections", topCount),
         { count: topCount },
     );
-    return insideCount > 0
+    const counted =
+        insideCount > 0
+            ? interpolate(
+                  $ngettext(
+                      "%{top}, %{count} inside it",
+                      "%{top}, %{count} inside them",
+                      topCount,
+                  ),
+                  { top, count: insideCount },
+              )
+            : top;
+    // The outline shows where they are; this says how many in all.
+    return outsideCount.value > 0
         ? interpolate(
               $ngettext(
-                  "%{top}, %{count} inside it",
-                  "%{top}, %{count} inside them",
-                  topCount,
+                  "%{sections} · %{count} image not in a section",
+                  "%{sections} · %{count} images not in a section",
+                  outsideCount.value,
               ),
-              { top, count: insideCount },
+              { sections: counted, count: outsideCount.value },
           )
-        : top;
+        : counted;
 });
 
 // The images' labels, in the language shown.
@@ -330,10 +346,6 @@ const emptyText = computed((): string => {
         "Use sections when the images fall into parts, for example front, back and detail, or one group per locality. Viewers then show them as a table of contents.",
     );
 });
-
-const outsideCount = computed((): number =>
-    imagesOutsideSections(sections.value, images.value.length),
-);
 
 const isDeep = computed((): boolean =>
     outline.value.some(({ depth }) => depth >= DEEP_LEVEL),
@@ -723,10 +735,6 @@ function showImages(section: Section): void {
     });
 }
 
-function showOutside(): void {
-    pickGap(gaps.value[0]);
-}
-
 function gapDoneText(gap: PositionRange, section: Section): string {
     return interpolate(
         $ngettext(
@@ -904,31 +912,6 @@ function addImages(): void {
                             @click="addImages"
                         />
                     </div>
-                </div>
-                <div
-                    v-if="outsideCount > 0"
-                    class="outside"
-                    role="status"
-                >
-                    <span>
-                        {{
-                            interpolate(
-                                $ngettext(
-                                    "%{count} image is not in any section",
-                                    "%{count} images are not in any section",
-                                    outsideCount,
-                                ),
-                                { count: outsideCount },
-                            )
-                        }}
-                    </span>
-                    <button
-                        class="show-outside"
-                        type="button"
-                        @click="showOutside"
-                    >
-                        {{ $gettext("Show them") }}
-                    </button>
                 </div>
                 <div
                     v-if="doneMessage"
@@ -1277,30 +1260,6 @@ function addImages(): void {
     display: flex;
     flex-wrap: wrap;
     gap: 0.8rem;
-}
-
-/* Images outside the sections are fine, so this is a note, not a warning. */
-.sections-tab .outside {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.4rem 1rem;
-    color: var(--p-text-muted-color);
-    font-size: 1.2rem;
-}
-
-.sections-tab .show-outside {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--p-primary-color);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.sections-tab .show-outside:hover {
-    text-decoration: underline;
 }
 
 .sections-tab .done-message {

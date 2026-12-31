@@ -531,9 +531,6 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".section-panel h3 .name").text()).toBe(
                 "Vol. 1",
             );
-            expect(wrapper.find(".sections-card > .outside").exists()).toBe(
-                false,
-            );
             expect(wrapper.find(".deep-note").exists()).toBe(false);
         });
 
@@ -546,7 +543,7 @@ describe("SectionsTab", () => {
                 "Untitled section Image 2 only",
             ]);
             expect(spaced(wrapper.find(".title-line h2"))).toBe(
-                "Sections 1 section",
+                "Sections 1 section · 4 images not in a section",
             );
         });
 
@@ -573,13 +570,23 @@ describe("SectionsTab", () => {
             expect(rowTexts(wrapper)).toHaveLength(3);
         });
 
-        it("counts the images outside every section", async () => {
+        it("counts the images outside every section in the heading", async () => {
             const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
 
-            expect(wrapper.find(".outside span").text()).toBe(
-                "40 images are not in any section",
+            expect(spaced(wrapper.find(".title-line h2"))).toBe(
+                "Sections 1 section · 40 images not in a section",
             );
-            expect(wrapper.find(".outside button").text()).toBe("Show them");
+        });
+
+        it("counts a single image outside the sections", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [
+                makeSection("most", 1, 79),
+                makeSection("inner", 1, 10, { parent: "most" }),
+            ]);
+
+            expect(spaced(wrapper.find(".title-line h2"))).toBe(
+                "Sections 1 section, 1 inside it · 1 image not in a section",
+            );
         });
 
         it("notes an outline four levels deep", async () => {
@@ -1728,8 +1735,8 @@ describe("SectionsTab", () => {
                 .findAll(".section-list li")
                 .map((item) => item.attributes("style"));
             expect(indents[1]).toBe("padding-inline-start: 0rem;");
-            expect(spaced(wrapper.find(".outside"))).toBe(
-                "31 images are not in any section Show them",
+            expect(spaced(wrapper.find(".title-line h2"))).toBe(
+                "Sections 3 sections, 1 inside them · 31 images not in a section",
             );
             expect(wrapper.find(".gap-row.is-selected").exists()).toBe(false);
         });
@@ -1740,7 +1747,7 @@ describe("SectionsTab", () => {
                 SECTIONS,
             );
 
-            await wrapper.find(".outside button").trigger("click");
+            await pickGap(wrapper, 0);
             await flushPromises();
 
             expect(router.currentRoute.value.name).toBe("service-sections");
@@ -2017,7 +2024,7 @@ describe("SectionsTab for a partner's service", () => {
     it("shows a run outside the sections, without ways to change it", async () => {
         const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
 
-        await wrapper.find(".outside button").trigger("click");
+        await wrapper.find(".gap-row").trigger("click");
 
         expect(wrapper.find(".gap-panel .note").text()).toBe(
             "Viewers still show these images, in order; they just aren't in the table of contents.",
