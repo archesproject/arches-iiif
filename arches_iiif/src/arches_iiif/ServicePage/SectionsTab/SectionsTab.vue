@@ -824,18 +824,10 @@ function addImages(): void {
                     v-if="rows.length > 0"
                     class="tree-tools"
                 >
-                    <span class="order-note">
-                        {{
-                            isReadOnly
-                                ? $gettext(
-                                      "Listed in image order: by first image, and of two that start together, the longer first.",
-                                  )
-                                : $gettext(
-                                      "Listed in image order: by first image, and of two that start together, the longer first. To move a section, change its From and To images.",
-                                  )
-                        }}
-                    </span>
-                    <template v-if="hasNesting">
+                    <div
+                        v-if="hasNesting"
+                        class="tree-links"
+                    >
                         <button
                             class="expand-all"
                             type="button"
@@ -850,7 +842,18 @@ function addImages(): void {
                         >
                             {{ $gettext("Collapse all") }}
                         </button>
-                    </template>
+                    </div>
+                    <span class="order-note">
+                        {{
+                            isReadOnly
+                                ? $gettext(
+                                      "Listed in image order: by first image, and of two that start together, the longer first.",
+                                  )
+                                : $gettext(
+                                      "Listed in image order: by first image, and of two that start together, the longer first. To move a section, change its From and To images.",
+                                  )
+                        }}
+                    </span>
                 </div>
                 <ol
                     v-if="rows.length > 0"
@@ -1164,14 +1167,18 @@ function addImages(): void {
 
 .sections-tab .tree-tools {
     display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.sections-tab .tree-tools .tree-links {
+    display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
     gap: 0.4rem 1.2rem;
 }
 
 /* Sections can't be dragged: their images set their order. */
 .sections-tab .tree-tools .order-note {
-    flex: 1 1 24rem;
     color: var(--p-text-muted-color);
     font-size: 1.2rem;
 }
