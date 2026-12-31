@@ -191,9 +191,7 @@ async function typeInto(
 
 // The open section's own Delete, on its summary line.
 function deleteButton(wrapper: VueWrapper): DOMWrapper<HTMLButtonElement> {
-    return wrapper.find<HTMLButtonElement>(
-        ".section-row.is-open .row-actions .delete button",
-    );
+    return wrapper.find<HTMLButtonElement>(".section-panel .delete button");
 }
 
 function titleButton(
@@ -254,7 +252,7 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a section at the end.",
             );
-            expect(wrapper.find(".section-row.is-open .name").text()).toBe(
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
                 "New section",
             );
             expect(wrapper.find(".empty").exists()).toBe(false);
@@ -343,7 +341,9 @@ describe("SectionsTab", () => {
             await flushPromises();
 
             expect(replaceSections).toHaveBeenCalledTimes(1);
-            expect(wrapper.find(".section-row.is-open").exists()).toBe(false);
+            expect(wrapper.findAll(".section-row")[0].classes()).toContain(
+                "is-selected",
+            );
         });
 
         it("says when the sections weren't created", async () => {
@@ -359,7 +359,9 @@ describe("SectionsTab", () => {
             expect(document.body.textContent).toContain(
                 "The sections weren't changed",
             );
-            expect(wrapper.find(".section-row.is-open").exists()).toBe(true);
+            expect(wrapper.find(".section-row.is-selected").exists()).toBe(
+                true,
+            );
             expect(wrapper.find(".done-message").exists()).toBe(false);
         });
     });
@@ -505,7 +507,16 @@ describe("SectionsTab", () => {
                 "padding-inline-start: 2.6rem;",
             ]);
             expect(wrapper.find(".section-row img").exists()).toBe(false);
-            expect(wrapper.find(".outside").exists()).toBe(false);
+            // The first section is selected until one is picked.
+            expect(wrapper.findAll(".section-row")[0].classes()).toContain(
+                "is-selected",
+            );
+            expect(wrapper.find(".section-panel h3 .name").text()).toBe(
+                "Vol. 1",
+            );
+            expect(wrapper.find(".sections-card > .outside").exists()).toBe(
+                false,
+            );
             expect(wrapper.find(".deep-note").exists()).toBe(false);
         });
 
@@ -615,7 +626,10 @@ describe("SectionsTab", () => {
 
             await open(wrapper, "Index");
 
-            expect(wrapper.find(".section-row.is-open").exists()).toBe(false);
+            // Picking it again keeps it selected.
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
+                "Index",
+            );
         });
 
         it("indents a section into the one above, which can grow", async () => {
@@ -744,7 +758,7 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a smaller section inside “Vol. 2”.",
             );
-            expect(wrapper.find(".section-row.is-open .name").text()).toBe(
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
                 "New section",
             );
         });
@@ -772,7 +786,7 @@ describe("SectionsTab", () => {
             await flushPromises();
 
             expect(document.body.textContent).toContain("Offline");
-            expect(wrapper.find(".section-row.is-open .name").text()).toBe(
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
                 "Vol. 2",
             );
         });
@@ -811,7 +825,9 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "Deleted “Vol. 2”. 1 smaller section moved up a level. Its images are still in the service.",
             );
-            expect(wrapper.find(".section-row.is-open").exists()).toBe(false);
+            expect(wrapper.findAll(".section-row")[0].classes()).toContain(
+                "is-selected",
+            );
         });
 
         it("can delete the sections inside too", async () => {
@@ -929,7 +945,7 @@ describe("SectionsTab", () => {
         });
     });
 
-    describe("an open section", () => {
+    describe("the selected section's panel", () => {
         it("saves a new label in the language shown", async () => {
             const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
             vi.mocked(updateSection).mockResolvedValue(VOL_1);
@@ -949,19 +965,51 @@ describe("SectionsTab", () => {
             expect(reloadService).toHaveBeenCalled();
         });
 
-        it("has Save and Delete on its summary line only while open", async () => {
+        it("shows the selected section beside the outline, with Save and Delete", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [
+                VOL_1,
+                VOL_2,
+                INDEX,
+            ]);
+            const panel = (): DOMWrapper<Element> =>
+                wrapper.find(".section-panel");
+
+            expect(panel().find("h3 .name").text()).toBe("Vol. 1");
+            expect(panel().find(".path").exists()).toBe(false);
+            expect(panel().find(".section-editor").exists()).toBe(true);
+            await open(wrapper, "Index");
+
+            expect(panel().find(".path").text()).toBe("Vol. 2");
+            expect(panel().find("h3").text()).toBe(
+                "Index" + "Images 71–80 · 10 images",
+            );
+            expect(panel().find(".save").text()).toBe("Save");
+            expect(deleteButton(wrapper).attributes("aria-label")).toBe(
+                "Delete Index",
+            );
+            expect(
+                wrapper.find<HTMLInputElement>("#section-label-index").element
+                    .value,
+            ).toBe("Index");
+        });
+
+        it("folds and unfolds the whole outline", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [
+                VOL_1,
+                VOL_2,
+                INDEX,
+            ]);
+
+            await wrapper.find(".tree-tools .collapse-all").trigger("click");
+            expect(rowTexts(wrapper)).toHaveLength(2);
+            await wrapper.find(".tree-tools .expand-all").trigger("click");
+            expect(rowTexts(wrapper)).toHaveLength(3);
+        });
+
+        it("offers no folding when no section is inside another", async () => {
             const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
 
-            expect(wrapper.find(".row-actions").exists()).toBe(false);
-            await open(wrapper, "Vol. 1");
-
-            expect(wrapper.findAll(".row-actions")).toHaveLength(1);
-            expect(
-                wrapper.find(".section-row.is-open .row-actions .save").text(),
-            ).toBe("Save");
-            expect(deleteButton(wrapper).attributes("aria-label")).toBe(
-                "Delete Vol. 1",
-            );
+            expect(wrapper.find(".tree-tools").exists()).toBe(false);
         });
 
         it("saves the label and edges still being typed in one change with Save, then says so", async () => {
@@ -973,9 +1021,7 @@ describe("SectionsTab", () => {
             const edges = wrapper.findAllComponents(InputNumber);
             edges[0].vm.$emit("update:modelValue", 70);
             await edges[0].vm.$nextTick();
-            const save = wrapper.find(
-                ".section-row.is-open .row-actions .save",
-            );
+            const save = wrapper.find(".section-panel .save");
             const press = new MouseEvent("mousedown", { cancelable: true });
             save.element.dispatchEvent(press);
             expect(press.defaultPrevented).toBe(true);
@@ -994,13 +1040,13 @@ describe("SectionsTab", () => {
                         last_image: "image-80",
                     },
                 );
-                expect(wrapper.find(".row-actions .saved").text()).toBe(
+                expect(wrapper.find(".section-panel .saved").text()).toBe(
                     "Saved",
                 );
 
                 vi.advanceTimersByTime(3000);
                 await flushPromises();
-                expect(wrapper.find(".row-actions .saved").exists()).toBe(
+                expect(wrapper.find(".section-panel .saved").exists()).toBe(
                     false,
                 );
             } finally {
@@ -1020,9 +1066,7 @@ describe("SectionsTab", () => {
             const label = wrapper.find(".section-editor input");
 
             await typeInto(label, "Volume 1");
-            await wrapper
-                .find(".section-row.is-open .row-actions .save")
-                .trigger("click");
+            await wrapper.find(".section-panel .save").trigger("click");
             // Disabling it fires change; trigger() skips a disabled field.
             label.element.dispatchEvent(new Event("change"));
             wrapper
@@ -1039,17 +1083,15 @@ describe("SectionsTab", () => {
             const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
             await open(wrapper, "Vol. 1");
 
-            await wrapper
-                .find(".section-row.is-open .row-actions .save")
-                .trigger("click");
+            await wrapper.find(".section-panel .save").trigger("click");
             await flushPromises();
 
             expect(updateSection).not.toHaveBeenCalled();
-            expect(wrapper.find(".row-actions .saved").exists()).toBe(true);
+            expect(wrapper.find(".section-panel .saved").exists()).toBe(true);
 
             await open(wrapper, "Vol. 2");
             await open(wrapper, "Vol. 1");
-            expect(wrapper.find(".row-actions .saved").exists()).toBe(false);
+            expect(wrapper.find(".section-panel .saved").exists()).toBe(false);
         });
 
         it("doesn't say Saved when Save fails", async () => {
@@ -1058,15 +1100,13 @@ describe("SectionsTab", () => {
             await open(wrapper, "Vol. 1");
 
             await typeInto(wrapper.find(".section-editor input"), "Volume 1");
-            await wrapper
-                .find(".section-row.is-open .row-actions .save")
-                .trigger("click");
+            await wrapper.find(".section-panel .save").trigger("click");
             await flushPromises();
 
             expect(wrapper.find(".section-editor .save-error").text()).toBe(
                 "Offline",
             );
-            expect(wrapper.find(".row-actions .saved").exists()).toBe(false);
+            expect(wrapper.find(".section-panel .saved").exists()).toBe(false);
         });
 
         it("edits the label in the page's editing language", async () => {
@@ -1367,7 +1407,7 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a smaller section inside “Part”, from image 11.",
             );
-            expect(wrapper.find(".section-row.is-open .name").text()).toBe(
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
                 "New section",
             );
         });
@@ -1601,7 +1641,9 @@ describe("SectionsTab for a partner's service", () => {
         expect(fields.find(".field-row input").attributes("readonly")).toBe("");
         expect(fields.find(".remove-field").exists()).toBe(false);
         expect(fields.find(".add-field").exists()).toBe(false);
-        expect(wrapper.find(".row-actions").exists()).toBe(false);
+        expect(wrapper.find(".section-panel .panel-actions").exists()).toBe(
+            false,
+        );
     });
 
     it("opens a picked image in the Viewer, instead of moving an edge", async () => {

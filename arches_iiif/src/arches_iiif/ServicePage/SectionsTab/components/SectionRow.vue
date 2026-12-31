@@ -1,23 +1,15 @@
 <script setup lang="ts">
 import { useGettext } from "vue3-gettext";
 
-import Button from "openvue/button";
-
-import TrashButton from "@/arches_iiif/components/TrashButton.vue";
-
 const PICKED_EVENT = "picked" as const;
 const CHILDREN_TOGGLED_EVENT = "children-toggled" as const;
-const SAVE_REQUESTED_EVENT = "save-requested" as const;
-const DELETE_REQUESTED_EVENT = "delete-requested" as const;
 // The twisty's arrow: pointing right when the sections inside are hidden.
 const TWISTY_CLOSED = "M4.5 3l3 3-3 3";
 const TWISTY_OPEN = "M3 4.5l3 3 3-3";
-const CHEVRON_DOWN = "M3 4.5l3 3 3-3";
-const CHEVRON_UP = "M3 7.5l3-3 3 3";
 
-// One section in the outline: a summary that opens it, a twisty when it has
-// sections inside, and its editor (the default slot) while it is open. An
-// open, editable section has Save and Delete on its summary line.
+// One section in the outline: a twisty that shows or hides the sections
+// inside it, and its name, which selects it for the panel beside the
+// outline.
 const props = defineProps<{
     label: string;
     rangeText: string;
@@ -27,18 +19,12 @@ const props = defineProps<{
     hiddenCount: number;
     hasChildren: boolean;
     areChildrenHidden: boolean;
-    isOpen: boolean;
-    canEdit: boolean;
-    isSaving: boolean;
-    // Just saved by its Save.
-    isSaved: boolean;
+    isSelected: boolean;
 }>();
 
 const emit = defineEmits<{
     (event: typeof PICKED_EVENT): void;
     (event: typeof CHILDREN_TOGGLED_EVENT): void;
-    (event: typeof SAVE_REQUESTED_EVENT): void;
-    (event: typeof DELETE_REQUESTED_EVENT): void;
 }>();
 
 const { $gettext, interpolate } = useGettext();
@@ -47,7 +33,7 @@ const { $gettext, interpolate } = useGettext();
 <template>
     <div
         class="section-row"
-        :class="{ 'is-open': props.isOpen }"
+        :class="{ 'is-selected': props.isSelected }"
     >
         <div class="summary-line">
             <button
@@ -86,7 +72,7 @@ const { $gettext, interpolate } = useGettext();
             <button
                 class="summary"
                 type="button"
-                :aria-expanded="props.isOpen"
+                :aria-current="props.isSelected ? 'true' : undefined"
                 @click="emit(PICKED_EVENT)"
             >
                 <span class="name">{{ props.label }}</span>
@@ -107,59 +93,7 @@ const { $gettext, interpolate } = useGettext();
                         })
                     }}
                 </span>
-                <span class="spacer" />
-                <svg
-                    class="chevron"
-                    aria-hidden="true"
-                    viewBox="0 0 12 12"
-                >
-                    <path :d="props.isOpen ? CHEVRON_UP : CHEVRON_DOWN" />
-                </svg>
             </button>
-            <div
-                v-if="props.isOpen && props.canEdit"
-                class="row-actions"
-            >
-                <span
-                    v-if="props.isSaved"
-                    class="saved"
-                    role="status"
-                >
-                    <i
-                        class="pi pi-check"
-                        aria-hidden="true"
-                    />
-                    <span>{{ $gettext("Saved") }}</span>
-                </span>
-                <!-- Keeps the focus in the field, so Save saves what is
-                     being typed rather than leaving the field saving it. -->
-                <Button
-                    class="save"
-                    size="small"
-                    :label="$gettext('Save')"
-                    :loading="props.isSaving"
-                    :disabled="props.isSaving"
-                    @mousedown.prevent
-                    @click="emit(SAVE_REQUESTED_EVENT)"
-                />
-                <TrashButton
-                    class="delete"
-                    :label="
-                        interpolate($gettext('Delete %{section}'), {
-                            section: props.label,
-                        })
-                    "
-                    :tooltip="$gettext('Delete this section')"
-                    :disabled="props.isSaving"
-                    @clicked="emit(DELETE_REQUESTED_EVENT)"
-                />
-            </div>
-        </div>
-        <div
-            v-if="props.isOpen"
-            class="details"
-        >
-            <slot />
         </div>
     </div>
 </template>
@@ -171,7 +105,11 @@ const { $gettext, interpolate } = useGettext();
     background: var(--p-content-background);
 }
 
-.section-row.is-open {
+.section-row:hover {
+    background: var(--p-content-hover-background);
+}
+
+.section-row.is-selected {
     border-color: var(--p-primary-color);
     background: var(--p-highlight-background);
 }
@@ -179,24 +117,8 @@ const { $gettext, interpolate } = useGettext();
 .section-row .summary-line {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    padding: 0.8rem 1rem;
-}
-
-.section-row .summary-line .row-actions {
-    display: flex;
-    flex: none;
-    align-items: center;
     gap: 0.6rem;
-}
-
-.section-row .summary-line .saved {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: var(--iiif-success-color);
-    font-size: 1.2rem;
-    font-weight: 600;
+    padding: 0.6rem 0.8rem;
 }
 
 .section-row .twisty,
@@ -232,8 +154,9 @@ const { $gettext, interpolate } = useGettext();
 .section-row .summary {
     display: flex;
     flex: 1;
-    align-items: center;
-    gap: 1rem;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.8rem;
     min-inline-size: 0;
     padding: 0;
     border: 0;
@@ -260,26 +183,5 @@ const { $gettext, interpolate } = useGettext();
     color: var(--iiif-tag-secondary-color);
     font-size: 1.1rem;
     font-weight: 600;
-}
-
-.section-row .summary .spacer {
-    flex: 1;
-}
-
-.section-row .summary .chevron {
-    flex: none;
-    color: var(--p-text-muted-color);
-    stroke-width: 1.6;
-}
-
-.section-row .details {
-    display: flex;
-    flex-direction: column;
-    gap: 1.4rem;
-    padding: 1.4rem;
-    border-block-start: 0.1rem solid var(--p-content-border-color);
-    border-end-start-radius: 0.4rem;
-    border-end-end-radius: 0.4rem;
-    background: var(--p-content-background);
 }
 </style>

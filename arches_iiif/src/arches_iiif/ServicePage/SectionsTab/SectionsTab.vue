@@ -12,6 +12,7 @@ import OutlineToolbar from "@/arches_iiif/ServicePage/SectionsTab/components/Out
 import SectionEditor from "@/arches_iiif/ServicePage/SectionsTab/components/SectionEditor.vue";
 import SectionFields from "@/arches_iiif/ServicePage/SectionsTab/components/SectionFields.vue";
 import SectionImages from "@/arches_iiif/ServicePage/SectionsTab/components/SectionImages.vue";
+import SectionPanel from "@/arches_iiif/ServicePage/SectionsTab/components/SectionPanel.vue";
 import SectionRow from "@/arches_iiif/ServicePage/SectionsTab/components/SectionRow.vue";
 
 import { routeNames } from "@/arches_iiif/route-names.ts";
@@ -123,14 +124,14 @@ const {
     applySectionFieldValue,
 );
 
-// The open section; the first one is selected while none is open.
-const openId = ref<string | null>(null);
+// The section picked in the outline; the first one is selected until one is.
+const pickedId = ref<string | null>(null);
 // Sections whose smaller sections are hidden.
 const collapsedIds = ref(new Set<string>());
 const editorError = ref("");
 const deleteDialogVisible = ref(false);
-// The open section's editor (only the open row has one).
-const openEditors = ref<InstanceType<typeof SectionEditor>[]>([]);
+// The selected section's editor, in the panel.
+const editor = ref<InstanceType<typeof SectionEditor> | null>(null);
 // The section just saved by its Save, while "Saved" shows.
 const savedId = ref<string | null>(null);
 let savedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -144,7 +145,7 @@ const outline = computed(() => sectionOutline(sections.value));
 
 const selected = computed(
     (): Section | null =>
-        sections.value.find((section) => section.id === openId.value) ??
+        sections.value.find((section) => section.id === pickedId.value) ??
         outline.value[0]?.section ??
         null,
 );
@@ -292,6 +293,18 @@ const sectionAbove = computed((): Section | null =>
     previousSibling(sections.value, selected.value as Section),
 );
 
+// The sections the selected one is inside, for the panel's heading.
+const selectedParentPath = computed((): string =>
+    ancestorsOf(sections.value, selected.value as Section)
+        .map((each) => nameOf(each))
+        .join(PATH_JOINER),
+);
+
+// Some section is inside another, so the outline can be folded.
+const hasNesting = computed((): boolean =>
+    sections.value.some((section) => section.parent !== null),
+);
+
 const selectedPath = computed((): string => {
     const section = selected.value as Section;
     return [...ancestorsOf(sections.value, section), section]
@@ -317,10 +330,10 @@ const outdentTitle = computed((): string =>
         : $gettext("Already at the top level"),
 );
 
-// The sections directly inside the open one, for its image grid. This and
-// openFieldRows are read only while a section is open.
+// The sections directly inside the selected one, for its image grid. This
+// and openFieldRows are read only while a section is selected.
 const openChildren = computed((): Section[] =>
-    sectionsIn(sections.value, openId.value as string),
+    sectionsIn(sections.value, (selected.value as Section).id),
 );
 
 const openChildRanges = computed((): PositionRange[] =>
@@ -334,9 +347,9 @@ const openChildNames = computed((): string =>
     openChildren.value.map((child) => nameOf(child)).join(NAME_JOINER),
 );
 
-// The open section's Other fields that have a value.
+// The selected section's Other fields that have a value.
 const openFieldRows = computed((): SectionFieldRow[] => {
-    const values = sectionFieldValues.value.get(openId.value as string);
+    const values = sectionFieldValues.value.get((selected.value as Section).id);
     return sectionFields.value.flatMap((field) => {
         const value = values?.get(field.id);
         return value
@@ -372,10 +385,13 @@ const toDelete = computed(() => {
     };
 });
 
-watch(openId, () => {
-    editorError.value = "";
-    savedId.value = null;
-});
+watch(
+    () => selected.value?.id,
+    () => {
+        editorError.value = "";
+        savedId.value = null;
+    },
+);
 
 onBeforeUnmount(() => clearTimeout(savedTimer));
 
@@ -422,8 +438,10 @@ function languageTitle(section: Section): string {
 
 // Its fields save when left; Save saves what is still being typed, in one
 // change, then says so.
-async function saveOpen(section: Section): Promise<void> {
-    const edits = openEditors.value[0].unsavedEdits();
+async function saveSelected(section: Section): Promise<void> {
+    const edits = (
+        editor.value as InstanceType<typeof SectionEditor>
+    ).unsavedEdits();
     const changes: SectionChanges = {
         ...(edits.label === null
             ? {}
@@ -453,7 +471,19 @@ function showSaved(sectionId: string): void {
 }
 
 function pick(section: Section): void {
-    openId.value = openId.value === section.id ? null : section.id;
+    pickedId.value = section.id;
+}
+
+function expandAll(): void {
+    collapsedIds.value = new Set();
+}
+
+function collapseAll(): void {
+    collapsedIds.value = new Set(
+        sections.value
+            .filter((section) => section.parent !== null)
+            .map((section) => section.parent as string),
+    );
 }
 
 function toggleChildren(section: Section): void {
@@ -471,7 +501,7 @@ async function addAndOpen(
 ): Promise<void> {
     const added = await add(range, parentId, doneMessage);
     if (added) {
-        openId.value = added.id;
+        pickedId.value = added.id;
         if (parentId) {
             const collapsed = new Set(collapsedIds.value);
             collapsed.delete(parentId);
@@ -528,7 +558,7 @@ async function replaceWith(
     doneMessage: string,
 ): Promise<void> {
     if (await createFrom(planned, doneMessage)) {
-        openId.value = null;
+        pickedId.value = null;
         collapsedIds.value = new Set();
     }
 }
@@ -576,7 +606,7 @@ function outdentSelected(): void {
 
 async function removeSelected(children: DeleteSectionChildren): Promise<void> {
     await remove(selected.value as Section, children);
-    openId.value = null;
+    pickedId.value = null;
 }
 
 async function changeLabel(section: Section, text: string): Promise<void> {
@@ -637,279 +667,295 @@ function addImages(): void {
             v-else-if="isLoading && images.length === 0"
             height="30rem"
         />
-        <section
+        <div
             v-else
-            class="sections-card"
-            :aria-label="$gettext('Sections')"
+            class="sections-body"
         >
-            <div class="title-line">
-                <h2>
-                    <span>{{ $gettext("Sections") }}</span>
-                    <span
-                        v-if="sections.length > 0"
-                        class="count"
-                    >
-                        {{ countLabel }}
-                    </span>
-                </h2>
-                <template v-if="canAdd">
-                    <Button
-                        v-if="canCreateFromLabels"
-                        size="small"
-                        variant="outlined"
-                        :label="$gettext('Create from labels')"
-                        :title="labelsTitle"
-                        :disabled="isSaving"
-                        @click="createFromLabels"
-                    />
-                    <Button
-                        size="small"
-                        :label="$gettext('+ Add section')"
-                        :disabled="isSaving"
-                        @click="addSection"
-                    />
-                </template>
-            </div>
-            <p class="intro">
-                {{
-                    $gettext(
-                        "Sections group images into a table of contents (IIIF ranges). Mirador and Universal Viewer show them as navigation, the Viewer shows them as Contents, and the Images tab can filter by them. A section can contain smaller sections. Open one to see its images and edit it.",
-                    )
-                }}
-            </p>
-            <div
-                v-if="isReadOnly && sections.length > 0"
-                class="read-only-note"
-                role="note"
+            <section
+                class="sections-card"
+                :aria-label="$gettext('Sections')"
             >
-                <span>
+                <div class="title-line">
+                    <h2>
+                        <span>{{ $gettext("Sections") }}</span>
+                        <span
+                            v-if="sections.length > 0"
+                            class="count"
+                        >
+                            {{ countLabel }}
+                        </span>
+                    </h2>
+                    <template v-if="canAdd">
+                        <Button
+                            v-if="canCreateFromLabels"
+                            size="small"
+                            variant="outlined"
+                            :label="$gettext('Create from labels')"
+                            :title="labelsTitle"
+                            :disabled="isSaving"
+                            @click="createFromLabels"
+                        />
+                        <Button
+                            size="small"
+                            :label="$gettext('+ Add section')"
+                            :disabled="isSaving"
+                            @click="addSection"
+                        />
+                    </template>
+                </div>
+                <p class="intro">
                     {{
                         $gettext(
-                            "These sections come from the partner’s manifest, so they are read only here. They change when the partner changes them.",
+                            "Sections group images into a table of contents (IIIF ranges). Mirador and Universal Viewer show them as navigation, the Viewer shows them as Contents, and the Images tab can filter by them. A section can contain smaller sections. Pick one to see its images and edit it beside the list.",
+                        )
+                    }}
+                </p>
+                <div
+                    v-if="isReadOnly && sections.length > 0"
+                    class="read-only-note"
+                    role="note"
+                >
+                    <span>
+                        {{
+                            $gettext(
+                                "These sections come from the partner’s manifest, so they are read only here. They change when the partner changes them.",
+                            )
+                        }}
+                    </span>
+                    <Button
+                        as="router-link"
+                        size="small"
+                        variant="outlined"
+                        :label="$gettext('Make an editable copy')"
+                        :to="{
+                            name: routeNames.serviceSource,
+                            params: { serviceId: props.serviceId },
+                        }"
+                    />
+                </div>
+                <div
+                    v-if="sections.length === 0"
+                    class="empty"
+                >
+                    <strong>{{ $gettext("No sections yet") }}</strong>
+                    <span class="muted">{{ emptyText }}</span>
+                    <div class="empty-actions">
+                        <Button
+                            v-if="canCreateFromLabels"
+                            :label="
+                                interpolate(
+                                    $ngettext(
+                                        'Create %{count} section from labels',
+                                        'Create %{count} sections from labels',
+                                        labelGroups.length,
+                                    ),
+                                    { count: labelGroups.length },
+                                )
+                            "
+                            :title="labelsTitle"
+                            :disabled="isSaving"
+                            @click="createFromLabels"
+                        />
+                        <Button
+                            v-if="canAdd"
+                            variant="outlined"
+                            :label="$gettext('Add one section by hand')"
+                            :disabled="isSaving"
+                            @click="addSection"
+                        />
+                        <Button
+                            v-else-if="!isReadOnly"
+                            :label="$gettext('+ Add images')"
+                            @click="addImages"
+                        />
+                    </div>
+                </div>
+                <div
+                    v-if="outsideCount > 0"
+                    class="outside"
+                    role="status"
+                >
+                    <strong>
+                        {{
+                            interpolate(
+                                $ngettext(
+                                    "%{count} image is not in any section",
+                                    "%{count} images are not in any section",
+                                    outsideCount,
+                                ),
+                                { count: outsideCount },
+                            )
+                        }}
+                    </strong>
+                    <button
+                        class="show-outside"
+                        type="button"
+                        @click="showOutside"
+                    >
+                        {{ $gettext("Show them") }}
+                    </button>
+                </div>
+                <OutlineToolbar
+                    v-if="selected && !isReadOnly"
+                    :path="selectedPath"
+                    :can-indent="sectionAbove !== null"
+                    :can-outdent="selectedParent !== null"
+                    :indent-title="indentTitle"
+                    :outdent-title="outdentTitle"
+                    :is-saving="isSaving"
+                    @indented="indentSelected"
+                    @outdented="outdentSelected"
+                    @added-after="addAfter"
+                    @added-inside="addInside"
+                />
+                <div
+                    v-if="doneMessage"
+                    class="done-message"
+                    role="status"
+                >
+                    <span>{{ doneMessage }}</span>
+                    <button
+                        v-if="canUndo"
+                        class="undo"
+                        type="button"
+                        :disabled="isSaving"
+                        @click="undo"
+                    >
+                        {{ $gettext("Undo") }}
+                    </button>
+                </div>
+                <span
+                    v-if="isDeep"
+                    class="muted deep-note"
+                >
+                    {{
+                        $gettext(
+                            "Four or more levels: viewers show them all, but people may find a shallower table of contents easier to use.",
                         )
                     }}
                 </span>
-                <Button
-                    as="router-link"
-                    size="small"
-                    variant="outlined"
-                    :label="$gettext('Make an editable copy')"
-                    :to="{
-                        name: routeNames.serviceSource,
-                        params: { serviceId: props.serviceId },
-                    }"
-                />
-            </div>
-            <div
-                v-if="sections.length === 0"
-                class="empty"
+                <div
+                    v-if="hasNesting"
+                    class="tree-tools"
+                >
+                    <button
+                        class="expand-all"
+                        type="button"
+                        @click="expandAll"
+                    >
+                        {{ $gettext("Expand all") }}
+                    </button>
+                    <button
+                        class="collapse-all"
+                        type="button"
+                        @click="collapseAll"
+                    >
+                        {{ $gettext("Collapse all") }}
+                    </button>
+                </div>
+                <ol
+                    v-if="rows.length > 0"
+                    class="section-list"
+                >
+                    <li
+                        v-for="row in rows"
+                        :key="row.section.id"
+                        :style="{ paddingInlineStart: row.indent }"
+                    >
+                        <SectionRow
+                            :label="row.label"
+                            :range-text="row.rangeText"
+                            :note="row.note"
+                            :hidden-count="row.hiddenCount"
+                            :has-children="row.hasChildren"
+                            :are-children-hidden="row.areChildrenHidden"
+                            :is-selected="selected?.id === row.section.id"
+                            @picked="pick(row.section)"
+                            @children-toggled="toggleChildren(row.section)"
+                        />
+                    </li>
+                </ol>
+            </section>
+            <SectionPanel
+                v-if="selected"
+                :path="selectedParentPath"
+                :label="nameOf(selected)"
+                :range-text="rangeText(selected)"
+                :can-edit="!isReadOnly"
+                :is-saving="isSaving"
+                :is-saved="savedId === selected.id"
+                @save-requested="saveSelected(selected)"
+                @delete-requested="deleteDialogVisible = true"
             >
-                <strong>{{ $gettext("No sections yet") }}</strong>
-                <span class="muted">{{ emptyText }}</span>
-                <div class="empty-actions">
-                    <Button
-                        v-if="canCreateFromLabels"
-                        :label="
-                            interpolate(
-                                $ngettext(
-                                    'Create %{count} section from labels',
-                                    'Create %{count} sections from labels',
-                                    labelGroups.length,
-                                ),
-                                { count: labelGroups.length },
+                <SectionEditor
+                    :key="selected.id"
+                    ref="editor"
+                    :section-id="selected.id"
+                    :label="editableText(selected.label, editingLanguage)"
+                    :label-hint="
+                        otherLanguageHint(
+                            selected.label,
+                            editingLanguage,
+                            current,
+                        )
+                    "
+                    :language="languageCode(selected)"
+                    :language-title="languageTitle(selected)"
+                    :first-position="selected.first_position"
+                    :last-position="selected.last_position"
+                    :image-count="images.length"
+                    :error="editorError"
+                    :is-saving="isSaving"
+                    :read-only="isReadOnly"
+                    @label-changed="changeLabel(selected, $event.label)"
+                    @range-changed="changeRange(selected, $event)"
+                    @viewer-requested="openInViewer(selected.first_position)"
+                    @images-requested="showImages(selected)"
+                >
+                    <SectionImages
+                        :section-label="nameOf(selected)"
+                        :images="images"
+                        :first-position="selected.first_position"
+                        :last-position="selected.last_position"
+                        :child-ranges="openChildRanges"
+                        :child-names="openChildNames"
+                        :is-saving="isSaving"
+                        :read-only="isReadOnly"
+                        @start-moved="
+                            changeRange(selected, {
+                                first: $event.position,
+                                last: selected.last_position,
+                            })
+                        "
+                        @end-moved="
+                            changeRange(selected, {
+                                first: selected.first_position,
+                                last: $event.position,
+                            })
+                        "
+                        @child-started="startChild(selected, $event.position)"
+                        @viewer-requested="openInViewer($event.position)"
+                    />
+                    <SectionFields
+                        :section-id="selected.id"
+                        :rows="openFieldRows"
+                        :suggestions="fieldSuggestions"
+                        :is-saving="isSavingField"
+                        :read-only="isReadOnly"
+                        @value-changed="
+                            changeFieldValue(
+                                selected.id,
+                                $event.fieldId,
+                                $event.value,
                             )
                         "
-                        :title="labelsTitle"
-                        :disabled="isSaving"
-                        @click="createFromLabels"
+                        @field-added="
+                            addField(selected.id, $event.label, $event.value)
+                        "
                     />
-                    <Button
-                        v-if="canAdd"
-                        variant="outlined"
-                        :label="$gettext('Add one section by hand')"
-                        :disabled="isSaving"
-                        @click="addSection"
-                    />
-                    <Button
-                        v-else-if="!isReadOnly"
-                        :label="$gettext('+ Add images')"
-                        @click="addImages"
-                    />
-                </div>
-            </div>
-            <div
-                v-if="outsideCount > 0"
-                class="outside"
-                role="status"
-            >
-                <strong>
-                    {{
-                        interpolate(
-                            $ngettext(
-                                "%{count} image is not in any section",
-                                "%{count} images are not in any section",
-                                outsideCount,
-                            ),
-                            { count: outsideCount },
-                        )
-                    }}
-                </strong>
-                <button
-                    class="show-outside"
-                    type="button"
-                    @click="showOutside"
-                >
-                    {{ $gettext("Show them") }}
-                </button>
-            </div>
-            <OutlineToolbar
-                v-if="selected && !isReadOnly"
-                :path="selectedPath"
-                :can-indent="sectionAbove !== null"
-                :can-outdent="selectedParent !== null"
-                :indent-title="indentTitle"
-                :outdent-title="outdentTitle"
-                :is-saving="isSaving"
-                @indented="indentSelected"
-                @outdented="outdentSelected"
-                @added-after="addAfter"
-                @added-inside="addInside"
-            />
-            <div
-                v-if="doneMessage"
-                class="done-message"
-                role="status"
-            >
-                <span>{{ doneMessage }}</span>
-                <button
-                    v-if="canUndo"
-                    class="undo"
-                    type="button"
-                    :disabled="isSaving"
-                    @click="undo"
-                >
-                    {{ $gettext("Undo") }}
-                </button>
-            </div>
-            <span
-                v-if="isDeep"
-                class="muted deep-note"
-            >
-                {{
-                    $gettext(
-                        "Four or more levels: viewers show them all, but people may find a shallower table of contents easier to use.",
-                    )
-                }}
-            </span>
-            <ol
-                v-if="rows.length > 0"
-                class="section-list"
-            >
-                <li
-                    v-for="row in rows"
-                    :key="row.section.id"
-                    :style="{ paddingInlineStart: row.indent }"
-                >
-                    <SectionRow
-                        :label="row.label"
-                        :range-text="row.rangeText"
-                        :note="row.note"
-                        :hidden-count="row.hiddenCount"
-                        :has-children="row.hasChildren"
-                        :are-children-hidden="row.areChildrenHidden"
-                        :is-open="openId === row.section.id"
-                        :can-edit="!isReadOnly"
-                        :is-saving="isSaving"
-                        :is-saved="savedId === row.section.id"
-                        @picked="pick(row.section)"
-                        @children-toggled="toggleChildren(row.section)"
-                        @save-requested="saveOpen(row.section)"
-                        @delete-requested="deleteDialogVisible = true"
-                    >
-                        <SectionEditor
-                            ref="openEditors"
-                            :section-id="row.section.id"
-                            :label="
-                                editableText(row.section.label, editingLanguage)
-                            "
-                            :label-hint="
-                                otherLanguageHint(
-                                    row.section.label,
-                                    editingLanguage,
-                                    current,
-                                )
-                            "
-                            :language="languageCode(row.section)"
-                            :language-title="languageTitle(row.section)"
-                            :first-position="row.section.first_position"
-                            :last-position="row.section.last_position"
-                            :image-count="images.length"
-                            :error="editorError"
-                            :is-saving="isSaving"
-                            :read-only="isReadOnly"
-                            @label-changed="
-                                changeLabel(row.section, $event.label)
-                            "
-                            @range-changed="changeRange(row.section, $event)"
-                            @viewer-requested="
-                                openInViewer(row.section.first_position)
-                            "
-                            @images-requested="showImages(row.section)"
-                        >
-                            <SectionImages
-                                :section-label="row.label"
-                                :images="images"
-                                :first-position="row.section.first_position"
-                                :last-position="row.section.last_position"
-                                :child-ranges="openChildRanges"
-                                :child-names="openChildNames"
-                                :is-saving="isSaving"
-                                :read-only="isReadOnly"
-                                @start-moved="
-                                    changeRange(row.section, {
-                                        first: $event.position,
-                                        last: row.section.last_position,
-                                    })
-                                "
-                                @end-moved="
-                                    changeRange(row.section, {
-                                        first: row.section.first_position,
-                                        last: $event.position,
-                                    })
-                                "
-                                @child-started="
-                                    startChild(row.section, $event.position)
-                                "
-                                @viewer-requested="
-                                    openInViewer($event.position)
-                                "
-                            />
-                            <SectionFields
-                                :section-id="row.section.id"
-                                :rows="openFieldRows"
-                                :suggestions="fieldSuggestions"
-                                :is-saving="isSavingField"
-                                :read-only="isReadOnly"
-                                @value-changed="
-                                    changeFieldValue(
-                                        row.section.id,
-                                        $event.fieldId,
-                                        $event.value,
-                                    )
-                                "
-                                @field-added="
-                                    addField(
-                                        row.section.id,
-                                        $event.label,
-                                        $event.value,
-                                    )
-                                "
-                            />
-                        </SectionEditor>
-                    </SectionRow>
-                </li>
-            </ol>
-        </section>
+                </SectionEditor>
+            </SectionPanel>
+        </div>
         <DeleteSectionDialog
             v-model:visible="deleteDialogVisible"
             :label="toDelete.label"
@@ -930,10 +976,29 @@ function addImages(): void {
     padding: 1.8rem 2.4rem;
 }
 
+/* The outline and the selected section's panel each scroll, side by side,
+   or one under the other on a narrow screen. The panel takes almost all the
+   room the outline leaves on one line; alone, the outline fills its own. */
+.sections-tab .sections-body {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 1.6rem;
+    min-block-size: 0;
+}
+
+.sections-tab .sections-body > * {
+    contain: size;
+    align-self: stretch;
+    overflow-y: auto;
+}
+
 .sections-tab .sections-card {
     display: flex;
+    flex: 1 1 44rem;
     flex-direction: column;
     gap: 1.2rem;
+    min-block-size: 30rem;
     padding: 1.6rem 2rem;
     border: 0.1rem solid var(--iiif-card-border);
     border-radius: 0.4rem;
@@ -1066,10 +1131,36 @@ function addImages(): void {
     cursor: pointer;
 }
 
+.sections-tab .sections-body .section-panel {
+    flex: 999 1 56rem;
+    min-block-size: 40rem;
+}
+
+.sections-tab .tree-tools {
+    display: flex;
+    justify-content: flex-end;
+    gap: 1.2rem;
+}
+
+.sections-tab .tree-tools button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-size: 1.2rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sections-tab .tree-tools button:hover {
+    text-decoration: underline;
+}
+
 .sections-tab .section-list {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.4rem;
     margin: 0;
     padding: 0;
     list-style: none;
