@@ -163,9 +163,14 @@ def servers_used(reader):
     [{base_url, api_version, image_count, server}] where server is the
     ImageServer whose base URL the images are under, or None.
     """
+    return servers_for(reader.image_services())
+
+
+def servers_for(image_services):
+    """servers_used for some images: [(image service URL, version)]."""
     known = sorted(ImageServer.objects.all(), key=lambda server: -len(server.base_url))
     found = {}
-    for url, version in reader.image_services():
+    for url, version in image_services:
         if not url:
             continue
         server = next((each for each in known if url.startswith(each.base_url)), None)
@@ -260,7 +265,10 @@ def partner_server_answer(sample_image, origin):
 
 
 def describe_server(entry, origin):
-    kind = entry["server"].kind
+    """A server the images are on. One that isn't saved, because it was
+    added in a rolled-back preview or would be added, has no server_id."""
+    server = entry["server"]
+    kind = server.kind if server else ImageServer.Kind.PARTNER
     answers, cors_allowed = None, None
     if kind == ImageServer.Kind.PARTNER:
         answers, cors_allowed = partner_server_answer(entry["sample_image"], origin)
@@ -268,7 +276,7 @@ def describe_server(entry, origin):
         "base_url": entry["base_url"],
         "api_version": entry["api_version"],
         "image_count": entry["image_count"],
-        "server_id": None if entry["added"] else entry["server"].pk,
+        "server_id": None if server is None or entry["added"] else server.pk,
         "kind": kind,
         "answers": answers,
         "cors_allowed": cors_allowed,

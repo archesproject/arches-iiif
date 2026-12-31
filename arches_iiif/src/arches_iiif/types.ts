@@ -244,6 +244,34 @@ export interface PartnerPreview extends Pick<
     existing: { id: string; label: LanguageMap; is_linked: boolean }[];
 }
 
+// A canvas of another manifest, to add as an image. One without a IIIF
+// image service can't be added.
+export interface ManifestCanvas {
+    // From 1, in the manifest's order.
+    number: number;
+    label: LanguageMap;
+    image_service_url: string | null;
+    width: number | null;
+    height: number | null;
+}
+
+// Another manifest's canvases, for Add images › From a IIIF manifest.
+export interface ManifestImagesPreview {
+    manifest_url: string;
+    presentation_version: "2" | "3";
+    label: LanguageMap;
+    provider: string;
+    canvases: ManifestCanvas[];
+    servers: PartnerPreviewServer[];
+}
+
+export interface ManifestImagesAdded {
+    images: ServiceImage[];
+    warnings: string[];
+    // The partner servers added for them.
+    servers_added: string[];
+}
+
 export interface PartnerServiceCreated extends Service {
     warnings: string[];
 }

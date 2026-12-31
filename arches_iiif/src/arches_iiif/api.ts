@@ -17,6 +17,8 @@ import type {
     ImageUpload,
     IndentResult,
     LanguageMap,
+    ManifestImagesAdded,
+    ManifestImagesPreview,
     ManifestPreview,
     NewSection,
     PartnerMode,
@@ -61,6 +63,9 @@ const URL_NAMES = {
     serviceImages: "arches_iiif:api_service_images",
     serviceImagesReorder: "arches_iiif:api_service_images_reorder",
     serviceImagesUpload: "arches_iiif:api_service_images_upload",
+    serviceImagesFromManifest: "arches_iiif:api_service_images_from_manifest",
+    serviceImagesFromManifestCheck:
+        "arches_iiif:api_service_images_from_manifest_check",
     serviceImage: "arches_iiif:api_service_image",
     sections: "arches_iiif:api_service_sections",
     section: "arches_iiif:api_service_section",
@@ -267,6 +272,37 @@ export function addPartnerService(
         url,
         mode,
     });
+}
+
+// Lists another manifest's canvases, to choose which to add to a service.
+export function checkManifestImages(
+    serviceId: string,
+    url: string,
+): Promise<ManifestImagesPreview> {
+    return request(
+        generateArchesURL(URL_NAMES.serviceImagesFromManifestCheck, {
+            service_id: serviceId,
+        }),
+        "POST",
+        { url },
+    );
+}
+
+// Adds canvases of another manifest (numbered from 1) to a service, after
+// the image at afterPosition, or at the end when it is null.
+export function addManifestImages(
+    serviceId: string,
+    url: string,
+    canvases: number[],
+    afterPosition: number | null,
+): Promise<ManifestImagesAdded> {
+    return request(
+        generateArchesURL(URL_NAMES.serviceImagesFromManifest, {
+            service_id: serviceId,
+        }),
+        "POST",
+        { url, canvases, after_position: afterPosition },
+    );
 }
 
 // Check now: reads a linked service's manifest again if it changed.

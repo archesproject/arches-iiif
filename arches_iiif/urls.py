@@ -67,6 +67,16 @@ urlpatterns = [
         name="api_service_images_reorder",
     ),
     path(
+        "api/iiif/services/<uuid:service_id>/images/from-manifest",
+        api.ManifestImagesView.as_view(),
+        name="api_service_images_from_manifest",
+    ),
+    path(
+        "api/iiif/services/<uuid:service_id>/images/from-manifest/check",
+        api.ManifestImagesCheckView.as_view(),
+        name="api_service_images_from_manifest_check",
+    ),
+    path(
         "api/iiif/services/<uuid:service_id>/images/upload",
         api.ServiceImageUploadView.as_view(),
         name="api_service_images_upload",

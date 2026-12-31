@@ -103,9 +103,6 @@ class V3Reader(ManifestReader):
             if isinstance(item, dict) and item.get("type") == "Canvas"
         ]
 
-    def image_services(self):
-        return [self.canvas_service(canvas)[:2] for canvas in self.canvases()]
-
     def canvas_service(self, canvas):
         """(URL, Image API version, number of images) for a canvas."""
         paintings = [

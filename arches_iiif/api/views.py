@@ -24,6 +24,7 @@ from arches.app.models.models import Plugin
 
 from arches_iiif import (
     checks,
+    manifest_images,
     ordering,
     partners,
     publishing,
@@ -36,6 +37,7 @@ from arches_iiif.api.serializers import (
     ImageServerDetailSerializer,
     ImageServerSerializer,
     ImageUploadSerializer,
+    ManifestImagesSerializer,
     PartnerCheckSerializer,
     PartnerServiceSerializer,
     PublishedVersionDetailSerializer,
@@ -471,6 +473,48 @@ class ServiceImageUploadView(ServiceImagesMixin, APIView):
             raise ValidationError({"file": [str(error)]})
         return Response(
             ServiceImageSerializer(image).data, status=status.HTTP_201_CREATED
+        )
+
+
+class ManifestImagesCheckView(ServiceImagesMixin, APIView):
+    """List another manifest's canvases, to choose which to add. Nothing is
+    saved."""
+
+    def post(self, request, service_id):
+        serializer = PartnerCheckSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            found = manifest_images.check(
+                serializer.validated_data["url"], origin=site_origin(request)
+            )
+        except partners.SourceError as error:
+            raise ValidationError({"url": [str(error)]})
+        return Response(found)
+
+
+class ManifestImagesView(ServiceImagesMixin, APIView):
+    """Add canvases of another manifest as images of the service."""
+
+    def post(self, request, service_id):
+        serializer = ManifestImagesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            images, warnings, servers = manifest_images.add(
+                self.get_service(),
+                data["url"],
+                data["canvases"],
+                after_position=data.get("after_position"),
+            )
+        except partners.SourceError as error:
+            raise ValidationError({"url": [str(error)]})
+        return Response(
+            {
+                "images": ServiceImageSerializer(images, many=True).data,
+                "warnings": warnings,
+                "servers_added": [server.base_url for server in servers],
+            },
+            status=status.HTTP_201_CREATED,
         )
 
 
