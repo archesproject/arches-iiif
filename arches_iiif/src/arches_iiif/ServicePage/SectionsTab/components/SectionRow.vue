@@ -28,8 +28,6 @@ const props = defineProps<{
     hasChildren: boolean;
     areChildrenHidden: boolean;
     isOpen: boolean;
-    // A few of its first images, as thumbnail URLs.
-    thumbnails: string[];
     canEdit: boolean;
     isSaving: boolean;
     // Just saved by its Save.
@@ -110,15 +108,6 @@ const { $gettext, interpolate } = useGettext();
                     }}
                 </span>
                 <span class="spacer" />
-                <span class="thumbnails">
-                    <img
-                        v-for="url in props.thumbnails"
-                        :key="url"
-                        alt=""
-                        loading="lazy"
-                        :src="url"
-                    />
-                </span>
                 <svg
                     class="chevron"
                     aria-hidden="true"
@@ -275,20 +264,6 @@ const { $gettext, interpolate } = useGettext();
 
 .section-row .summary .spacer {
     flex: 1;
-}
-
-.section-row .summary .thumbnails {
-    display: flex;
-    gap: 0.3rem;
-}
-
-.section-row .summary .thumbnails img {
-    inline-size: 1.8rem;
-    block-size: 2.2rem;
-    border: 0.1rem solid var(--p-content-border-color);
-    border-radius: 0.2rem;
-    background: var(--p-content-hover-background);
-    object-fit: cover;
 }
 
 .section-row .summary .chevron {

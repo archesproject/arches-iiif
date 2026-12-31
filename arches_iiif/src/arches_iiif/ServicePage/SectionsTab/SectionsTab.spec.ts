@@ -481,7 +481,7 @@ describe("SectionsTab", () => {
     });
 
     describe("the outline", () => {
-        it("lists the sections as a tree with counts and thumbnails", async () => {
+        it("lists the sections as a tree with counts", async () => {
             const { wrapper } = await mountTab(makeImages(80), [
                 INDEX,
                 VOL_2,
@@ -504,10 +504,7 @@ describe("SectionsTab", () => {
                 "padding-inline-start: 0rem;",
                 "padding-inline-start: 2.6rem;",
             ]);
-            expect(
-                wrapper.findAll(".section-row")[2].findAll(".thumbnails img")
-                    .length,
-            ).toBe(3);
+            expect(wrapper.find(".section-row img").exists()).toBe(false);
             expect(wrapper.find(".outside").exists()).toBe(false);
             expect(wrapper.find(".deep-note").exists()).toBe(false);
         });

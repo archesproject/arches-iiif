@@ -34,7 +34,6 @@ import {
     rangeInside,
     sectionsIn,
 } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
-import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import {
     editableText,
     editedLanguage,
@@ -63,7 +62,6 @@ interface OutlineRow {
     hasChildren: boolean;
     areChildrenHidden: boolean;
     indent: string;
-    thumbnails: string[];
 }
 
 const PATH_JOINER = " › ";
@@ -72,10 +70,8 @@ const NAME_JOINER = ", ";
 const INDENT_STEP_REM = 2.6;
 // Below this depth (0 is the top level) the outline gets a note.
 const DEEP_LEVEL = 3;
-const ROW_THUMBNAILS = 3;
 // How long a section's "Saved" shows.
 const SAVED_SHOWN_MS = 3000;
-const THUMBNAIL_SIZE = 48;
 // IIIF's key for text in no particular language.
 const NO_LANGUAGE = "none";
 // Labels shown in the empty outline, as examples.
@@ -186,21 +182,6 @@ const rows = computed((): OutlineRow[] =>
                 hasChildren: childCount > 0,
                 areChildrenHidden,
                 indent: `${depth * INDENT_STEP_REM}rem`,
-                thumbnails: images.value
-                    .slice(
-                        section.first_position - 1,
-                        Math.min(
-                            section.last_position,
-                            section.first_position - 1 + ROW_THUMBNAILS,
-                        ),
-                    )
-                    .map((image) =>
-                        thumbnailUrl(
-                            image.image_service_url,
-                            THUMBNAIL_SIZE,
-                            Math.max(image.width, image.height),
-                        ),
-                    ),
             };
         }),
 );
@@ -837,7 +818,6 @@ function addImages(): void {
                         :has-children="row.hasChildren"
                         :are-children-hidden="row.areChildrenHidden"
                         :is-open="openId === row.section.id"
-                        :thumbnails="row.thumbnails"
                         :can-edit="!isReadOnly"
                         :is-saving="isSaving"
                         :is-saved="savedId === row.section.id"
