@@ -116,7 +116,7 @@ export function useSectionEditing(
 ): SectionEditing {
     const { $gettext, $ngettext, interpolate, current } = useGettext();
     const toast = useToast();
-    const { reload: reloadService } = useService();
+    const { reload: reloadService, editingLanguage } = useService();
 
     const isSaving = ref(false);
     const message = ref("");
@@ -173,7 +173,9 @@ export function useSectionEditing(
         parentId: string | null,
         doneMessage: string,
     ): Promise<Section | null> {
-        const label: LanguageMap = { [current]: [$gettext("New section")] };
+        const label: LanguageMap = {
+            [editingLanguage.value]: [$gettext("New section")],
+        };
         return save(
             () =>
                 createSection(serviceId.value, {
@@ -291,7 +293,7 @@ export function useSectionEditing(
         const tree = planned.map((section): SectionTreeEntry => ({
             key: section.key,
             parent: section.parent,
-            label: { [current]: [section.label] },
+            label: { [editingLanguage.value]: [section.label] },
             ...rangeChanges(section),
         }));
         const created = await save(

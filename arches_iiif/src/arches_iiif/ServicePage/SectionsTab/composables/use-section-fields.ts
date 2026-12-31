@@ -4,7 +4,8 @@ import { useGettext } from "vue3-gettext";
 import { useToast } from "openvue/usetoast";
 
 import { createField, setFieldValue } from "@/arches_iiif/api.ts";
-import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
+import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
+import { textIn, withEditedText } from "@/arches_iiif/utils/language-map.ts";
 
 import type { Ref } from "vue";
 
@@ -39,6 +40,7 @@ export function useSectionFields(
     ) => void,
 ): SectionFields {
     const { $gettext, current } = useGettext();
+    const { editingLanguage } = useService();
     const toast = useToast();
 
     const isSaving = ref(false);
@@ -58,7 +60,7 @@ export function useSectionFields(
         text: string,
     ): Promise<void> {
         const existing = values.value.get(sectionId)?.get(fieldId) ?? {};
-        const value = withShownText(existing, current, text);
+        const value = withEditedText(existing, editingLanguage.value, text);
         await setFieldValue(serviceId.value, fieldId, value, {
             section: sectionId,
         });
@@ -94,7 +96,7 @@ export function useSectionFields(
             );
             if (!field) {
                 field = await createField(serviceId.value, "section", {
-                    [current]: [label],
+                    [editingLanguage.value]: [label],
                 });
                 fields.value = [...fields.value, field];
             }

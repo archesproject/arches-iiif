@@ -19,6 +19,7 @@ import {
     fetchFields,
     fetchImageServerSetup,
     fetchImageServers,
+    fetchLanguages,
     fetchSections,
     fetchService,
     fetchServiceImages,
@@ -56,6 +57,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchServiceImages: vi.fn(),
     fetchImageServers: vi.fn(),
     fetchImageServerSetup: vi.fn(),
+    fetchLanguages: vi.fn(),
     fetchFields: vi.fn(),
     fetchFieldValues: vi.fn(),
     fetchSections: vi.fn(),
@@ -374,6 +376,224 @@ describe("DetailsTab", () => {
             );
             expect(bare.wrapper.find(".provider-text strong").text()).toBe("");
             expect(bare.wrapper.find(".provider-home").text()).toBe("");
+        });
+    });
+
+    describe("languages", () => {
+        const BILINGUAL = makeService({
+            label: { en: ["Ledger"], fr: ["Registre"] },
+            summary: { en: ["Accounts"] },
+        });
+
+        function tagTexts(wrapper: VueWrapper): string[] {
+            return wrapper
+                .findAll(".service-card .language-tags > *")
+                .map((tag) => tag.text())
+                .filter(Boolean);
+        }
+
+        function otherTag(
+            wrapper: VueWrapper,
+            text: string,
+        ): DOMWrapper<HTMLButtonElement> {
+            return wrapper
+                .findAll<HTMLButtonElement>(".service-card .language-tag.other")
+                .find((tag) => tag.text().startsWith(text))!;
+        }
+
+        function dialogButton(label: string): HTMLButtonElement {
+            const dialog = [...document.querySelectorAll(".p-dialog")].pop()!;
+            return [...dialog.querySelectorAll("button")].find(
+                (button) => button.textContent?.trim() === label,
+            ) as HTMLButtonElement;
+        }
+
+        it("shows the editing language and the others with their counts", async () => {
+            const { wrapper } = await mountTab(BILINGUAL);
+
+            expect(tagTexts(wrapper)).toEqual([
+                "English",
+                "French · 1 of 2 fields",
+                "+ Language",
+            ]);
+            expect(
+                wrapper.find(".service-card .language-tag.editing").exists(),
+            ).toBe(true);
+        });
+
+        it("switches every field to another language, hinting at the rest", async () => {
+            const { wrapper } = await mountTab(BILINGUAL);
+
+            await otherTag(wrapper, "French").trigger("click");
+            await flushPromises();
+
+            expect(tagTexts(wrapper)).toEqual([
+                "French",
+                "English · 2 of 2 fields",
+                "+ Language",
+            ]);
+            const title = wrapper.find<HTMLInputElement>(
+                "#service-details-label",
+            );
+            const summary = wrapper.find<HTMLTextAreaElement>(
+                "#service-details-summary",
+            );
+            expect(title.element.value).toBe("Registre");
+            expect(summary.element.value).toBe("");
+            expect(summary.attributes("placeholder")).toBe(
+                "Accounts (English)",
+            );
+
+            await summary.setValue("Comptes");
+            vi.mocked(updateService).mockResolvedValue(BILINGUAL);
+            await saveButton(wrapper).trigger("click");
+            await flushPromises();
+
+            expect(updateService).toHaveBeenCalledWith("service-1", {
+                summary: { en: ["Accounts"], fr: ["Comptes"] },
+            });
+        });
+
+        it("waits for unsaved changes before switching", async () => {
+            const { wrapper } = await mountTab(BILINGUAL);
+
+            await wrapper.find("#service-details-label").setValue("Ledger 1");
+
+            const french = otherTag(wrapper, "French");
+            expect(french.element.disabled).toBe(true);
+            expect(french.attributes("title")).toBe(
+                "Save or discard your changes before switching language.",
+            );
+            expect(
+                wrapper.find<HTMLButtonElement>(".service-card .add-language")
+                    .element.disabled,
+            ).toBe(true);
+        });
+
+        it("adds a language Arches has, from + Language", async () => {
+            vi.mocked(fetchLanguages).mockResolvedValue([
+                { code: "en", name: "English" },
+                { code: "fr", name: "French" },
+                { code: "es", name: "Spanish" },
+                { code: "de", name: "German" },
+                { code: "qaa", name: "Local dialect" },
+            ]);
+            const { wrapper } = await mountTab(BILINGUAL);
+
+            await wrapper.find(".service-card .add-language").trigger("click");
+            await flushPromises();
+            const select = wrapper
+                .findAllComponents(Select)
+                .find(
+                    (each) => each.props("labelId") === "add-language-select",
+                )!;
+            expect(select.props("options")).toEqual([
+                { value: "de", label: "German (de)" },
+                { value: "qaa", label: "Local dialect (qaa)" },
+                { value: "es", label: "Spanish (es)" },
+            ]);
+            expect(dialogButton("Edit in this language").disabled).toBe(true);
+
+            select.vm.$emit("update:modelValue", "es");
+            await flushPromises();
+            dialogButton("Edit in this language").click();
+            await flushPromises();
+
+            expect(tagTexts(wrapper)[0]).toBe("Spanish");
+            expect(
+                wrapper.find<HTMLInputElement>("#service-details-label").element
+                    .value,
+            ).toBe("");
+            expect(
+                wrapper
+                    .find("#service-details-label")
+                    .attributes("placeholder"),
+            ).toBe("Ledger (English)");
+        });
+
+        it("chooses with Enter once a language is picked, and can be cancelled", async () => {
+            vi.mocked(fetchLanguages).mockResolvedValue([
+                { code: "es", name: "Spanish" },
+            ]);
+            const { wrapper } = await mountTab(BILINGUAL);
+            await wrapper.find(".service-card .add-language").trigger("click");
+            await flushPromises();
+            const form = document.querySelector(".add-language-form")!;
+
+            form.dispatchEvent(new Event("submit"));
+            await flushPromises();
+            expect(document.querySelector(".add-language-form")).not.toBeNull();
+
+            dialogButton("Cancel").click();
+            await flushPromises();
+            expect(tagTexts(wrapper)[0]).toBe("English");
+
+            await wrapper.find(".service-card .add-language").trigger("click");
+            await flushPromises();
+            [...document.querySelectorAll(".p-dialog")]
+                .pop()!
+                .querySelector<HTMLButtonElement>(".p-dialog-close-button")!
+                .click();
+            await flushPromises();
+            expect(tagTexts(wrapper)[0]).toBe("English");
+
+            await wrapper.find(".service-card .add-language").trigger("click");
+            await flushPromises();
+            wrapper
+                .findAllComponents(Select)
+                .find(
+                    (each) => each.props("labelId") === "add-language-select",
+                )!
+                .vm.$emit("update:modelValue", "es");
+            await flushPromises();
+            document
+                .querySelector(".add-language-form")!
+                .dispatchEvent(new Event("submit"));
+            await flushPromises();
+
+            expect(tagTexts(wrapper)[0]).toBe("Spanish");
+        });
+
+        it("says when Arches' languages can't be loaded", async () => {
+            vi.mocked(fetchLanguages).mockRejectedValue(new Error("Offline"));
+            const { wrapper } = await mountTab(BILINGUAL);
+
+            await wrapper.find(".service-card .add-language").trigger("click");
+            await flushPromises();
+
+            expect(
+                [...document.querySelectorAll(".p-dialog")].pop()!.textContent,
+            ).toContain("Arches' languages couldn't be loaded.");
+        });
+
+        it("hints at an Other field's name and value in another language", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([
+                {
+                    ...makeField("collector", "service", ""),
+                    label: { fr: ["Collecteur"] },
+                },
+            ]);
+            vi.mocked(fetchFieldValues).mockResolvedValue(
+                pageOf([
+                    {
+                        id: "value-1",
+                        definition: "collector",
+                        image: null,
+                        section: null,
+                        value: { fr: ["A. S."] },
+                    },
+                ]),
+            );
+            const { wrapper } = await mountTab();
+
+            const row = wrapper.find(".other-fields-card input.name");
+            expect((row.element as HTMLInputElement).value).toBe("");
+            expect(row.attributes("placeholder")).toBe("Collecteur (French)");
+            expect(
+                wrapper
+                    .find(".other-fields-card input.value")
+                    .attributes("placeholder"),
+            ).toBe("A. S. (French)");
         });
     });
 

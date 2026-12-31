@@ -17,7 +17,6 @@ export interface LaterFeatures {
     upload: string;
     contentState: string;
     viewLinks: string;
-    languages: string;
     otherSources: string;
     sectionPlacement: string;
 }
@@ -70,9 +69,6 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         sectionPlacement: $gettext(
             "Placing new images in a section comes with the Sections tab, in a later release.",
-        ),
-        languages: $gettext(
-            "Editing text in more than one language is coming in a later release.",
         ),
     };
 }

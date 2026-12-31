@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
-import { defineComponent, h, reactive, ref } from "vue";
+import { defineComponent, h, reactive, ref, shallowRef } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import InputNumber from "openvue/inputnumber";
 import Toast from "openvue/toast";
@@ -63,6 +63,7 @@ const hostService = ref<Service | null>(null);
 const hostFilters = reactive(noFilters());
 // True for a service linked to a partner's manifest.
 const hostReadOnly = ref(false);
+const hostLanguage = ref("en");
 const reloadService = vi.fn();
 
 // Vol. 1 (1–40) and Vol. 2 (41–80), with the Index (71–80) inside Vol. 2.
@@ -140,6 +141,9 @@ const Host = defineComponent({
             reload: reloadService,
             filters: hostFilters,
             isReadOnly: hostReadOnly,
+            edits: shallowRef(null),
+            editingLanguage: hostLanguage,
+            unsavedEditors: reactive(new Set<symbol>()),
         });
         return () => [h(SectionsTab, { serviceId: "service-1" }), h(Toast)];
     },
@@ -152,6 +156,7 @@ beforeEach(() => {
     hostService.value = makeService();
     Object.assign(hostFilters, noFilters());
     hostReadOnly.value = false;
+    hostLanguage.value = "en";
     vi.mocked(fetchFields).mockResolvedValue([]);
     vi.mocked(fetchFieldValues).mockResolvedValue(pageOf([]));
     fetchSectionsMock.mockResolvedValue([]);
@@ -994,6 +999,37 @@ describe("SectionsTab", () => {
                 label: { en: ["Volume 1"] },
             });
             expect(reloadService).toHaveBeenCalled();
+        });
+
+        it("edits the label in the page's editing language", async () => {
+            hostLanguage.value = "fr";
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+            vi.mocked(updateSection).mockResolvedValue(VOL_1);
+            await open(wrapper, "Vol. 1");
+
+            expect(wrapper.find(".section-editor .language-code").text()).toBe(
+                "FR",
+            );
+            expect(
+                wrapper
+                    .find(".section-editor .language-code")
+                    .attributes("title"),
+            ).toBe(
+                "Editing the French value. Switch languages with the language tags on the Details tab or an image panel.",
+            );
+            const label = wrapper.find<HTMLInputElement>(
+                ".section-editor input",
+            );
+            expect(label.element.value).toBe("");
+            expect(label.attributes("placeholder")).toBe("Vol. 1 (English)");
+
+            await label.setValue("Volume 1");
+            await label.trigger("change");
+            await flushPromises();
+
+            expect(updateSection).toHaveBeenCalledWith("service-1", "vol-1", {
+                label: { en: ["Vol. 1"], fr: ["Volume 1"] },
+            });
         });
 
         it("shows a label with no language as such", async () => {

@@ -34,12 +34,12 @@ const BOX = makeField("box", "image", { en: ["Box"] });
 const VALUES = new Map([["collector", { en: ["A. Smith"], fr: ["A. S."] }]]);
 
 function rows(): FieldRow[] {
-    return fieldRowsOf([COLLECTOR, BOX], VALUES, "en");
+    return fieldRowsOf([COLLECTOR, BOX], VALUES, "en", "en");
 }
 
 describe("fieldRowsOf", () => {
-    it("makes a row per field, with the service's values", () => {
-        expect(fieldRowsOf([COLLECTOR, BOX], VALUES, "fr")).toEqual([
+    it("makes a row per field in the editing language, hinting at others", () => {
+        expect(fieldRowsOf([COLLECTOR, BOX], VALUES, "fr", "en")).toEqual([
             {
                 key: "collector",
                 fieldId: "collector",
@@ -47,14 +47,18 @@ describe("fieldRowsOf", () => {
                 name: "Collecteur",
                 value: "A. S.",
                 isDeleted: false,
+                nameHint: "",
+                valueHint: "",
             },
             {
                 key: "box",
                 fieldId: "box",
                 level: "image",
-                name: "Box",
+                name: "",
                 value: "",
                 isDeleted: false,
+                nameHint: "Box (English)",
+                valueHint: "",
             },
         ]);
     });
@@ -69,6 +73,8 @@ describe("newFieldRow", () => {
             name: "",
             value: "",
             isDeleted: false,
+            nameHint: "",
+            valueHint: "",
         });
     });
 });
@@ -140,10 +146,12 @@ describe("fieldSteps", () => {
 
     it("sets a service field's first value", () => {
         const accession = makeField("accession", "service", { en: ["No."] });
-        const edited = fieldRowsOf([accession], new Map(), "en").map((row) => ({
-            ...row,
-            value: "12",
-        }));
+        const edited = fieldRowsOf([accession], new Map(), "en", "en").map(
+            (row) => ({
+                ...row,
+                value: "12",
+            }),
+        );
 
         expect(fieldSteps(edited, [accession], new Map(), "en")).toEqual([
             {

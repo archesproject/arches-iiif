@@ -2,7 +2,10 @@
 // the first IIIF Agent's name and homepage. Other agents, and the first
 // one's other properties (an imported logo, say), are kept.
 
-import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
+import {
+    editableText,
+    withEditedText,
+} from "@/arches_iiif/utils/language-map.ts";
 
 import type { LanguageMap, ProviderAgent } from "@/arches_iiif/types.ts";
 
@@ -29,7 +32,10 @@ export function providerText(
     }
     const homepage = homepagesOf(agent)[0];
     return {
-        name: textIn((agent.label as LanguageMap | undefined) ?? {}, language),
+        name: editableText(
+            (agent.label as LanguageMap | undefined) ?? {},
+            language,
+        ),
         homepage: (homepage?.id as string | undefined) ?? "",
     };
 }
@@ -43,7 +49,7 @@ export function providerWith(
 ): ProviderAgent[] {
     const [first = {}, ...others] = agents ?? [];
     const { homepage: _homepage, ...rest } = first;
-    const label = withShownText(
+    const label = withEditedText(
         (first.label as LanguageMap | undefined) ?? {},
         language,
         text.name,
@@ -57,7 +63,7 @@ export function providerWith(
                 ...page,
                 id: homepage,
                 type: "Text",
-                label: withShownText(
+                label: withEditedText(
                     (page.label as LanguageMap | undefined) ?? {},
                     language,
                     text.name,

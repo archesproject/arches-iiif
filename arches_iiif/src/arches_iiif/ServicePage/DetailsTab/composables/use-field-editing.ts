@@ -53,6 +53,8 @@ export function useFieldEditing(
     serviceId: Ref<string>,
     fieldLists: Record<FieldLevel, Ref<FieldDefinition[]>>,
     serviceValues: Ref<ValuesByField>,
+    // The language the rows edit.
+    language: Ref<string>,
 ): FieldEditing {
     const { $gettext, interpolate, current } = useGettext();
 
@@ -66,7 +68,12 @@ export function useFieldEditing(
     ]);
 
     const steps = computed((): FieldStep[] =>
-        fieldSteps(rows.value, fields.value, serviceValues.value, current),
+        fieldSteps(
+            rows.value,
+            fields.value,
+            serviceValues.value,
+            language.value,
+        ),
     );
 
     const errors = computed((): Record<string, string> =>
@@ -81,12 +88,13 @@ export function useFieldEditing(
     // Loaded fields, or ones a save changed, show as they are unless there
     // are edits still to save.
     watch(
-        [fields, serviceValues],
+        [fields, serviceValues, language],
         () => {
             if (!hasChanges.value) {
                 rows.value = fieldRowsOf(
                     fields.value,
                     serviceValues.value,
+                    language.value,
                     current,
                 );
             }

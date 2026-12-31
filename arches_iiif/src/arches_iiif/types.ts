@@ -144,6 +144,12 @@ interface DescriptiveFields {
 
 // A IIIF Agent: who provides the images. Kept as given, so an imported
 // logo or seeAlso stays.
+// A language Arches has set up (core's Language model).
+export interface ArchesLanguage {
+    code: string;
+    name: string;
+}
+
 export type ProviderAgent = Record<string, unknown>;
 
 export interface Service extends DescriptiveFields {

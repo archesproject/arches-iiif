@@ -2,7 +2,10 @@ import {
     pageModeOf,
     withPageMode,
 } from "@/arches_iiif/ServicePage/page-modes.ts";
-import { textIn, withShownText } from "@/arches_iiif/utils/language-map.ts";
+import {
+    editableText,
+    withEditedText,
+} from "@/arches_iiif/utils/language-map.ts";
 import {
     summaryForEditing,
     summaryForSaving,
@@ -81,14 +84,14 @@ export function draftFromImage(
     language: string,
 ): ImageDraft {
     return {
-        label: textIn(image.label, language),
-        summary: summaryForEditing(textIn(image.summary, language)),
+        label: editableText(image.label, language),
+        summary: summaryForEditing(editableText(image.summary, language)),
         date: dateText(image.nav_date),
         rights: image.rights,
         fields: Object.fromEntries(
             fields.map((field) => [
                 field.id,
-                textIn(values?.get(field.id) ?? {}, language),
+                editableText(values?.get(field.id) ?? {}, language),
             ]),
         ),
         pageMode: pageModeOf(image.behavior),
@@ -139,14 +142,14 @@ export function imageChanges(
     language: string,
 ): ServiceImageChanges {
     const changes: ServiceImageChanges = {};
-    if (draft.label.trim() !== textIn(image.label, language)) {
-        changes.label = withShownText(image.label, language, draft.label);
+    if (draft.label.trim() !== editableText(image.label, language)) {
+        changes.label = withEditedText(image.label, language, draft.label);
     }
     if (
         draft.summary.trim() !==
-        summaryForEditing(textIn(image.summary, language))
+        summaryForEditing(editableText(image.summary, language))
     ) {
-        changes.summary = withShownText(
+        changes.summary = withEditedText(
             image.summary,
             language,
             summaryForSaving(draft.summary),
@@ -172,8 +175,8 @@ export function fieldValueChanges(
 ): FieldValueChange[] {
     return Object.entries(draft.fields).flatMap(([fieldId, text]) => {
         const current = values?.get(fieldId) ?? {};
-        return text.trim() === textIn(current, language)
+        return text.trim() === editableText(current, language)
             ? []
-            : [{ fieldId, value: withShownText(current, language, text) }];
+            : [{ fieldId, value: withEditedText(current, language, text) }];
     });
 }

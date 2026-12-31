@@ -1,4 +1,4 @@
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import { useToast } from "openvue/usetoast";
@@ -9,7 +9,14 @@ import {
     isValidDate,
 } from "@/arches_iiif/ServicePage/image-drafts.ts";
 import { saveImageDraft } from "@/arches_iiif/ServicePage/image-edits.ts";
-import { shownLanguage } from "@/arches_iiif/utils/language-map.ts";
+import {
+    useHoldsLanguage,
+    useService,
+} from "@/arches_iiif/ServicePage/service-context.ts";
+import {
+    editedLanguage,
+    otherLanguageHint,
+} from "@/arches_iiif/utils/language-map.ts";
 
 import type { ComputedRef, Ref } from "vue";
 
@@ -35,6 +42,10 @@ export interface ImageDraftEditing {
     draft: Ref<ImageDraft>;
     // The language each text field edits, by field.
     languages: ComputedRef<Record<string, string>>;
+    // What each empty text field shows: its text in another language.
+    hints: ComputedRef<Record<string, string>>;
+    // The image's text values, for the language tags.
+    languageValues: ComputedRef<LanguageMap[]>;
     isSaving: Ref<boolean>;
     isChanged: ComputedRef<boolean>;
     canSave: ComputedRef<boolean>;
@@ -52,34 +63,65 @@ export function useImageDraft(
 ): ImageDraftEditing {
     const { $gettext, current } = useGettext();
     const toast = useToast();
+    const { editingLanguage } = useService();
 
     const savedDraft = computed((): ImageDraft =>
         draftFromImage(
             source.image,
             source.values,
             source.otherFields,
-            current,
+            editingLanguage.value,
         ),
     );
     const draft = ref<ImageDraft>(savedDraft.value);
     const isSaving = ref(false);
 
-    // The language each text field edits: the one it shows (see
-    // shownLanguage).
-    const languages = computed((): Record<string, string> => ({
-        label: shownLanguage(source.image.label, current),
-        summary: shownLanguage(source.image.summary, current),
+    // The image's text values by field key.
+    const textValues = computed((): Record<string, LanguageMap> => ({
+        label: source.image.label,
+        summary: source.image.summary,
         ...Object.fromEntries(
             source.otherFields.map((field) => [
                 field.id,
-                shownLanguage(source.values?.get(field.id) ?? {}, current),
+                source.values?.get(field.id) ?? {},
             ]),
         ),
     }));
 
+    // The language each text field edits (see editedLanguage).
+    const languages = computed((): Record<string, string> =>
+        Object.fromEntries(
+            Object.entries(textValues.value).map(([key, value]) => [
+                key,
+                editedLanguage(value, editingLanguage.value),
+            ]),
+        ),
+    );
+
+    const languageValues = computed((): LanguageMap[] =>
+        Object.values(textValues.value),
+    );
+
+    const hints = computed((): Record<string, string> =>
+        Object.fromEntries(
+            Object.entries(textValues.value).map(([key, value]) => [
+                key,
+                otherLanguageHint(value, editingLanguage.value, current),
+            ]),
+        ),
+    );
+
     const isChanged = computed(
         (): boolean => !isSameDraft(draft.value, savedDraft.value),
     );
+
+    useHoldsLanguage(isChanged);
+
+    // The tags switch language only without unsaved changes, so the draft
+    // can start again in the new language.
+    watch(editingLanguage, () => {
+        draft.value = savedDraft.value;
+    });
 
     const canSave = computed(
         (): boolean =>
@@ -102,7 +144,7 @@ export function useImageDraft(
                 source.image,
                 source.values,
                 draft.value,
-                current,
+                editingLanguage.value,
                 saved,
             );
             // The parent passes the saved image back down on its next
@@ -127,6 +169,8 @@ export function useImageDraft(
     return {
         draft,
         languages,
+        hints,
+        languageValues,
         isSaving,
         isChanged,
         canSave,

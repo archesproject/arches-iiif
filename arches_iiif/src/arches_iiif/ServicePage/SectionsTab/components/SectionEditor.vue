@@ -28,6 +28,8 @@ interface RangeChangedEvent {
 const props = defineProps<{
     sectionId: string;
     label: string;
+    // What the label shows when it is empty: its text in another language.
+    labelHint: string;
     // Such as "EN", and what it means.
     language: string;
     languageTitle: string;
@@ -101,6 +103,7 @@ function saveRange(): void {
                 <InputText
                     :id="`section-label-${props.sectionId}`"
                     v-model="labelText"
+                    :placeholder="props.labelHint"
                     :disabled="props.isSaving"
                     :readonly="props.readOnly"
                     @change="saveLabel"

@@ -17,6 +17,10 @@ import {
     isValidDate,
 } from "@/arches_iiif/ServicePage/image-drafts.ts";
 import { applyBulkEdit } from "@/arches_iiif/ServicePage/image-edits.ts";
+import {
+    useHoldsLanguage,
+    useService,
+} from "@/arches_iiif/ServicePage/service-context.ts";
 
 import type {
     ImageDraft,
@@ -55,7 +59,8 @@ const emit = defineEmits<{
     ): void;
 }>();
 
-const { $gettext, $ngettext, interpolate, current } = useGettext();
+const { $gettext, $ngettext, interpolate } = useGettext();
+const { editingLanguage } = useService();
 const confirm = useConfirm();
 const toast = useToast();
 const laterFeatures = useLaterFeatures();
@@ -72,7 +77,7 @@ const placeholders = computed((): ImageDraft => {
             image,
             props.fieldValues.get(image.id),
             props.otherFields,
-            current,
+            editingLanguage.value,
         ),
     );
     const describe = (texts: string[]): string => {
@@ -108,6 +113,10 @@ const canApply = computed(
         isValidDate(bulk.value.date) &&
         !isApplying.value,
 );
+
+const hasValues = computed((): boolean => hasBulkValues(bulk.value));
+
+useHoldsLanguage(hasValues);
 
 const applyLabel = computed((): string =>
     doneCount.value === null
@@ -150,7 +159,7 @@ async function apply(): Promise<void> {
         props.fieldValues,
         props.otherFields,
         bulk.value,
-        current,
+        editingLanguage.value,
         {
             onImageSaved: (image) => emit(IMAGE_SAVED_EVENT, { image }),
             onFieldValueSaved: (imageId, fieldId, value) =>

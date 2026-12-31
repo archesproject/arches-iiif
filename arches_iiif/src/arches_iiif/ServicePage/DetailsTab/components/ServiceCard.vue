@@ -7,13 +7,13 @@ import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 import Textarea from "openvue/textarea";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import LanguageTags from "@/arches_iiif/ServicePage/components/LanguageTags.vue";
 import PanelField from "@/arches_iiif/ServicePage/components/PanelField.vue";
 import SummaryTools from "@/arches_iiif/ServicePage/components/SummaryTools.vue";
 import ProviderDialog from "@/arches_iiif/ServicePage/DetailsTab/components/ProviderDialog.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useRightsOptions } from "@/arches_iiif/composables/use-rights-options.ts";
+import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
     providerText,
     providerWith,
@@ -23,11 +23,13 @@ import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { ProviderText } from "@/arches_iiif/ServicePage/DetailsTab/provider.ts";
 import type {
+    DraftHints,
     Layout,
     ServiceDraft,
 } from "@/arches_iiif/ServicePage/DetailsTab/service-draft.ts";
 import type {
     ImageServer,
+    LanguageMap,
     ProviderAgent,
     ServiceImage,
     ViewingDirection,
@@ -46,8 +48,10 @@ const FIRST_IMAGE = "first";
 
 // The service's own fields, as a draft the header's Save saves.
 const props = defineProps<{
-    // The language being edited, by name.
-    languageLabel: string;
+    // The service's text values, for the language tags.
+    languageValues: LanguageMap[];
+    // What empty text fields show: their text in another language.
+    hints: DraftHints;
     // The local image servers, and the one the service uses if it isn't
     // one of them.
     imageServers: ImageServer[];
@@ -67,8 +71,8 @@ const props = defineProps<{
 const draft = defineModel<ServiceDraft>("draft", { required: true });
 
 const { $gettext, interpolate, current } = useGettext();
-const laterFeatures = useLaterFeatures();
 const rightsOptions = useRightsOptions();
+const { editingLanguage } = useService();
 
 const isProviderDialogOpen = ref(false);
 
@@ -144,7 +148,7 @@ const isSiteDefault = computed(
 const providerShown = computed((): ProviderText | null =>
     providerText(
         isSiteDefault.value ? props.siteProvider : draft.value.provider,
-        current,
+        editingLanguage.value,
     ),
 );
 
@@ -200,7 +204,10 @@ function set<Key extends keyof ServiceDraft>(
 }
 
 function applyProvider(text: ProviderText): void {
-    set("provider", providerWith(draft.value.provider, current, text));
+    set(
+        "provider",
+        providerWith(draft.value.provider, editingLanguage.value, text),
+    );
 }
 </script>
 
@@ -211,16 +218,10 @@ function applyProvider(text: ProviderText): void {
     >
         <div class="card-title">
             <h2>{{ $gettext("Service") }}</h2>
-            <span class="language-tag">{{ props.languageLabel }}</span>
-            <LaterFeature :message="laterFeatures.languages">
-                <button
-                    class="add-language"
-                    type="button"
-                    :disabled="true"
-                >
-                    {{ $gettext("+ Language") }}
-                </button>
-            </LaterFeature>
+            <LanguageTags
+                :values="props.languageValues"
+                :can-add="!props.readOnly"
+            />
         </div>
         <div class="fields">
             <PanelField
@@ -236,6 +237,7 @@ function applyProvider(text: ProviderText): void {
                 <InputText
                     :id="controlId('label')"
                     :model-value="draft.title"
+                    :placeholder="props.hints.title"
                     :invalid="Boolean(props.errors.label)"
                     :aria-describedby="errorId('label')"
                     :readonly="props.readOnly"
@@ -291,6 +293,7 @@ function applyProvider(text: ProviderText): void {
                     :id="controlId('summary')"
                     rows="2"
                     :model-value="draft.summary"
+                    :placeholder="props.hints.summary"
                     :aria-describedby="errorId('summary')"
                     :readonly="props.readOnly"
                     @update:model-value="set('summary', $event ?? '')"
@@ -326,7 +329,10 @@ function applyProvider(text: ProviderText): void {
                     <InputText
                         :id="controlId('statement-label')"
                         :model-value="draft.statementLabel"
-                        :placeholder="$gettext('Attribution')"
+                        :placeholder="
+                            props.hints.statementLabel ||
+                            $gettext('Attribution')
+                        "
                         :aria-describedby="errorId('required_statement')"
                         :readonly="props.readOnly"
                         @update:model-value="
@@ -335,7 +341,10 @@ function applyProvider(text: ProviderText): void {
                     />
                     <InputText
                         :model-value="draft.statementValue"
-                        :placeholder="$gettext('Courtesy of…')"
+                        :placeholder="
+                            props.hints.statementValue ||
+                            $gettext('Courtesy of…')
+                        "
                         :aria-label="$gettext('Required statement text')"
                         :readonly="props.readOnly"
                         @update:model-value="
@@ -492,25 +501,6 @@ function applyProvider(text: ProviderText): void {
 .service-card .card-title h2 {
     flex: 1;
     font-size: 1.5rem;
-}
-
-.service-card .language-tag,
-.service-card .add-language {
-    padding: 0.3rem 0.8rem;
-    border-radius: 10rem;
-    font-size: 1.2rem;
-    font-weight: 600;
-}
-
-.service-card .language-tag {
-    background: var(--p-highlight-background);
-    color: var(--p-highlight-color);
-}
-
-.service-card .add-language {
-    border: 0;
-    background: transparent;
-    color: var(--p-primary-color);
 }
 
 .service-card .fields {

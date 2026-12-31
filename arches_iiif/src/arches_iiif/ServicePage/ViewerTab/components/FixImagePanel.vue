@@ -85,12 +85,21 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext, interpolate, current } = useGettext();
-const { draft, languages, isSaving, isChanged, canSave, updateDraft, save } =
-    useImageDraft(props, {
-        onImageSaved: (image) => emit(IMAGE_SAVED_EVENT, { image }),
-        onFieldValueSaved: (imageId, fieldId, value) =>
-            emit(FIELD_VALUE_SAVED_EVENT, { imageId, fieldId, value }),
-    });
+const {
+    draft,
+    languages,
+    hints,
+    languageValues,
+    isSaving,
+    isChanged,
+    canSave,
+    updateDraft,
+    save,
+} = useImageDraft(props, {
+    onImageSaved: (image) => emit(IMAGE_SAVED_EVENT, { image }),
+    onFieldValueSaved: (imageId, fieldId, value) =>
+        emit(FIELD_VALUE_SAVED_EVENT, { imageId, fieldId, value }),
+});
 
 const name = computed(
     (): string => textIn(props.image.label, current) || props.image.file_name,
@@ -133,12 +142,16 @@ async function saveAndNext(): Promise<void> {
             :total="props.total"
             :details="details"
         />
-        <EditingLanguage />
+        <EditingLanguage
+            :values="languageValues"
+            :can-add="true"
+        />
         <ImageFieldsForm
             :draft="draft"
             :id-prefix="FORM_ID"
             :other-fields="props.otherFields"
             :languages="languages"
+            :hints="hints"
             :shows-page-mode="props.showsPageMode"
             @update:draft="updateDraft"
         />

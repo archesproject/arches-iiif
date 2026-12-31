@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
-import { defineComponent, h, reactive, ref } from "vue";
+import { defineComponent, h, reactive, ref, shallowRef } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OpenSeadragon from "openseadragon";
 import Select from "openvue/select";
@@ -74,6 +74,9 @@ const Host = defineComponent({
             reload: () => {},
             filters: hostFilters,
             isReadOnly: hostReadOnly,
+            edits: shallowRef(null),
+            editingLanguage: ref("en"),
+            unsavedEditors: reactive(new Set<symbol>()),
         });
         return () => [h(ViewerTab, { serviceId: "service-1" }), h(Toast)];
     },

@@ -40,10 +40,12 @@ import {
 } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import {
+    editableText,
+    editedLanguage,
     languageName,
-    shownLanguage,
+    otherLanguageHint,
     textIn,
-    withShownText,
+    withEditedText,
 } from "@/arches_iiif/utils/language-map.ts";
 
 import type { PlannedSection } from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
@@ -91,7 +93,7 @@ const props = defineProps<{
 
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 const router = useRouter();
-const { filters, isReadOnly } = useService();
+const { filters, isReadOnly, editingLanguage } = useService();
 const {
     images,
     imageFields,
@@ -381,7 +383,7 @@ const openFieldRows = computed((): SectionFieldRow[] => {
                   {
                       fieldId: field.id,
                       label: fieldName(field.label),
-                      value: textIn(value, current),
+                      value: editableText(value, editingLanguage.value),
                   },
               ]
             : [];
@@ -436,18 +438,18 @@ function rangeText(section: Section): string {
 }
 
 function languageCode(section: Section): string {
-    const language = shownLanguage(section.label, current);
+    const language = editedLanguage(section.label, editingLanguage.value);
     return language === NO_LANGUAGE ? "—" : language.toUpperCase();
 }
 
 function languageTitle(section: Section): string {
     return interpolate(
         $gettext(
-            "Editing the %{language} value. Switch languages with the language menu at the top of Arches.",
+            "Editing the %{language} value. Switch languages with the language tags on the Details tab or an image panel.",
         ),
         {
             language: languageName(
-                shownLanguage(section.label, current),
+                editedLanguage(section.label, editingLanguage.value),
                 current,
             ),
         },
@@ -597,7 +599,7 @@ async function removeSelected(children: DeleteSectionChildren): Promise<void> {
 
 async function changeLabel(section: Section, text: string): Promise<void> {
     editorError.value = await change(section, {
-        label: withShownText(section.label, current, text),
+        label: withEditedText(section.label, editingLanguage.value, text),
     });
 }
 
@@ -848,7 +850,16 @@ function addImages(): void {
                     >
                         <SectionEditor
                             :section-id="row.section.id"
-                            :label="textIn(row.section.label, current)"
+                            :label="
+                                editableText(row.section.label, editingLanguage)
+                            "
+                            :label-hint="
+                                otherLanguageHint(
+                                    row.section.label,
+                                    editingLanguage,
+                                    current,
+                                )
+                            "
                             :language="languageCode(row.section)"
                             :language-title="languageTitle(row.section)"
                             :first-position="row.section.first_position"

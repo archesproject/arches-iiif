@@ -32,7 +32,7 @@ describe("behaviorWith", () => {
 });
 
 describe("draftOf", () => {
-    it("shows a service's fields as text in the language shown", () => {
+    it("shows a service's fields in the editing language", () => {
         const service = makeService({
             label: { en: ["Ledger"], fr: ["Registre"] },
             rights: CC_BY,
@@ -48,9 +48,9 @@ describe("draftOf", () => {
 
         expect(draftOf(service, "fr")).toEqual({
             title: "Registre",
-            summary: "Accounts, 1921–1924",
+            summary: "",
             rights: CC_BY,
-            statementLabel: "Attribution",
+            statementLabel: "",
             statementValue: "Museum archives",
             layout: "paged",
             direction: "right-to-left",
