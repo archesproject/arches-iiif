@@ -10,6 +10,9 @@ export interface ServiceRow {
     publishedVersion: number | null;
     // Made here, or from a partner's manifest: linked (read only) or copied.
     source: "hosted" | "linked" | "copy";
+    // Its images that core annotations point at; it can't be deleted
+    // while there are any.
+    annotatedImageCount: number;
 }
 
 export type LibraryLayout = "gallery" | "list";

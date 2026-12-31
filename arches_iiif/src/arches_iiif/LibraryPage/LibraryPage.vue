@@ -6,17 +6,15 @@ import Button from "openvue/button";
 import Message from "openvue/message";
 import Paginator from "openvue/paginator";
 import Skeleton from "openvue/skeleton";
-import { useConfirm } from "openvue/useconfirm";
-import { useToast } from "openvue/usetoast";
 
+import DeleteServiceDialog from "@/arches_iiif/components/DeleteServiceDialog.vue";
 import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
 import GetStarted from "@/arches_iiif/LibraryPage/components/GetStarted.vue";
 import LibraryFilters from "@/arches_iiif/LibraryPage/components/LibraryFilters.vue";
 import ServiceCard from "@/arches_iiif/LibraryPage/components/ServiceCard.vue";
 import ServiceTable from "@/arches_iiif/LibraryPage/components/ServiceTable.vue";
 
-import { deleteService } from "@/arches_iiif/api.ts";
-import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
+import { useServiceDeletion } from "@/arches_iiif/composables/use-service-deletion.ts";
 import { useServiceList } from "@/arches_iiif/LibraryPage/composables/use-service-list.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
@@ -33,12 +31,8 @@ const SEARCH_DELAY_MS = 300;
 const COVER_SIZE = 400;
 const LOADING_CARD_COUNT = 5;
 const LAYOUT_STORAGE_KEY = "arches-iiif.library-layout";
-const TOAST_LIFE_MS = 6000;
 
 const { $gettext, interpolate, current } = useGettext();
-const confirm = useConfirm();
-const toast = useToast();
-const servicesChanged = useServicesChanged();
 
 const searchText = ref("");
 const search = ref("");
@@ -55,6 +49,7 @@ const { services, count, isLoading, error, reload } = useServiceList(
     PAGE_SIZE,
     source,
 );
+const deletion = useServiceDeletion(reload);
 
 const rows = computed((): ServiceRow[] =>
     services.value.map((service) => ({
@@ -70,6 +65,7 @@ const rows = computed((): ServiceRow[] =>
         updatedAt: service.updated_at,
         publishedVersion: service.published_version,
         source: sourceOf(service),
+        annotatedImageCount: service.annotations.image_count,
     })),
 );
 
@@ -129,54 +125,17 @@ function changePage(event: { page: number }): void {
     page.value = event.page;
 }
 
-function titleOf(serviceId: string): string {
-    return rows.value.find((row) => row.serviceId === serviceId)?.title ?? "";
-}
-
+// The card and the table ask only for services they show.
 function requestDelete(serviceId: string): void {
-    const title = titleOf(serviceId);
-    confirm.require({
-        header: $gettext("Delete image service?"),
-        message: interpolate(
-            $gettext(
-                "“%{title}” and its images, sections and fields will be deleted. This can't be undone.",
-            ),
-            { title },
-        ),
-        icon: "pi pi-exclamation-triangle",
-        rejectProps: {
-            label: $gettext("Cancel"),
-            severity: "secondary",
-            variant: "outlined",
-        },
-        acceptProps: {
-            label: $gettext("Delete"),
-            severity: "danger",
-        },
-        accept: () => removeService(serviceId, title),
+    const row = rows.value.find(
+        (candidate) => candidate.serviceId === serviceId,
+    ) as ServiceRow;
+    deletion.request({
+        serviceId,
+        title: row.title,
+        imageCount: row.imageCount,
+        publishedVersion: row.publishedVersion,
     });
-}
-
-async function removeService(serviceId: string, title: string): Promise<void> {
-    try {
-        await deleteService(serviceId);
-        toast.add({
-            severity: "success",
-            summary: interpolate($gettext("Deleted “%{title}”"), { title }),
-            life: TOAST_LIFE_MS,
-        });
-        servicesChanged.notify();
-        reload();
-    } catch (caught) {
-        toast.add({
-            severity: "error",
-            summary: interpolate($gettext("“%{title}” wasn't deleted"), {
-                title,
-            }),
-            detail: caught instanceof Error ? caught.message : String(caught),
-            life: TOAST_LIFE_MS,
-        });
-    }
 }
 </script>
 
@@ -275,6 +234,7 @@ async function removeService(serviceId: string, title: string): Promise<void> {
                             :updated-at="row.updatedAt"
                             :published-version="row.publishedVersion"
                             :source="row.source"
+                            :annotated-image-count="row.annotatedImageCount"
                             @delete-requested="requestDelete(row.serviceId)"
                         />
                     </li>
@@ -303,6 +263,15 @@ async function removeService(serviceId: string, title: string): Promise<void> {
         </template>
 
         <PartnerServiceDialog v-model:visible="isAddingPartner" />
+        <DeleteServiceDialog
+            :visible="deletion.target.value !== null"
+            :title="deletion.target.value?.title ?? ''"
+            :image-count="deletion.target.value?.imageCount ?? 0"
+            :published-version="deletion.target.value?.publishedVersion ?? null"
+            :is-deleting="deletion.isDeleting.value"
+            @confirmed="deletion.confirm"
+            @cancelled="deletion.cancel"
+        />
     </main>
 </template>
 

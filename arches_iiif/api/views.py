@@ -297,6 +297,12 @@ def services_with_summary():
         ),
         published_version=Subquery(live_version.values("number")[:1]),
         published_at=Subquery(live_version.values("published_at")[:1]),
+        # Core annotations on its images keep it from being deleted.
+        annotated_image_count=Count(
+            "images",
+            filter=Q(images__image_service_url__in=ordering.annotated_canvases()),
+            distinct=True,
+        ),
     )
 
 

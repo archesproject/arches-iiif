@@ -184,6 +184,33 @@ class ServiceAPITests(APITestCase):
         self.assertEqual(response.status_code, 204)
         self.assertFalse(ServiceImage.objects.exists())
 
+    def test_a_service_without_annotations_says_so(self):
+        service = make_service()
+        add_images(service, 1)
+
+        response = self.client.get(reverse("api_service", args=[service.pk]))
+
+        self.assertEqual(
+            response.json()["annotations"], {"image_count": 0, "resource_count": 0}
+        )
+
+    def test_counts_annotated_images_and_their_resources(self):
+        service = make_service()
+        images = add_images(service, 3)
+        # Two of its images stand in for the canvases annotations refer to.
+        canvases = ServiceImage.objects.filter(
+            pk__in=[images[0].pk, images[2].pk]
+        ).values("image_service_url")
+        with (
+            mock.patch.object(ordering, "annotated_canvases", return_value=canvases),
+            mock.patch.object(ordering, "annotated_resource_count", return_value=1),
+        ):
+            response = self.client.get(reverse("api_service", args=[service.pk]))
+
+        self.assertEqual(
+            response.json()["annotations"], {"image_count": 2, "resource_count": 1}
+        )
+
     def test_deleting_a_service_with_annotations_is_a_conflict(self):
         service = make_service()
         add_images(service, 1)

@@ -92,9 +92,15 @@ const { $gettext, interpolate } = useGettext();
 .image-card {
     position: relative;
     overflow: hidden;
-    border: 0.1rem solid var(--iiif-card-border);
+    border: 0.2rem solid var(--iiif-card-border);
     border-radius: 0.4rem;
     background: var(--p-content-background);
+    transition: border-color 0.15s;
+}
+
+.image-card:hover,
+.image-card:focus-within {
+    border-color: var(--p-primary-color);
 }
 
 .image-card.selected {

@@ -7,7 +7,7 @@ import DataTable from "openvue/datatable";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
-import ServiceActions from "@/arches_iiif/LibraryPage/components/ServiceActions.vue";
+import DeleteServiceButton from "@/arches_iiif/LibraryPage/components/DeleteServiceButton.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
@@ -136,9 +136,9 @@ function updatedText(isoDate: string): string {
                     }}</span>
                 </template>
                 <template #body="{ data }">
-                    <ServiceActions
-                        :service-id="data.serviceId"
+                    <DeleteServiceButton
                         :title="data.title"
+                        :annotated-image-count="data.annotatedImageCount"
                         @delete-requested="
                             emit(DELETE_REQUESTED_EVENT, data.serviceId)
                         "

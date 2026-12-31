@@ -5,6 +5,7 @@ import Select from "openvue/select";
 
 import IiifApp from "@/arches_iiif/IiifApp.vue";
 import LibraryPage from "@/arches_iiif/LibraryPage/LibraryPage.vue";
+import DeleteServiceDialog from "@/arches_iiif/components/DeleteServiceDialog.vue";
 import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
 import {
     ApiError,
@@ -71,16 +72,6 @@ function bodyElement(selector: string): HTMLElement {
     return element;
 }
 
-function menuItem(label: string): HTMLElement {
-    const item = [
-        ...document.body.querySelectorAll<HTMLElement>(".p-menu-item"),
-    ].find((element) => element.textContent?.includes(label));
-    if (!item) {
-        throw new Error(`No menu item ${label}`);
-    }
-    return item.querySelector<HTMLElement>(".p-menu-item-content")!;
-}
-
 async function chooseLayout(
     wrapper: Awaited<ReturnType<typeof mountLibrary>>["wrapper"],
     label: string,
@@ -129,9 +120,12 @@ describe("LibraryPage", () => {
         expect(card.find("img").attributes("src")).toBe(
             "http://localhost:8182/iiif/3/ledger-1.jpg/full/!400,400/0/default.jpg",
         );
-        expect(card.find(".service-actions").attributes("aria-label")).toBe(
-            "More actions for Ledger",
-        );
+        expect(
+            card
+                .find(".footer .delete-service-button button")
+                .attributes("aria-label"),
+        ).toBe("Delete “Ledger”");
+        expect(card.find(".footer").text()).not.toContain("Linked resources");
         expect(wrapper.text()).toContain("Showing 1–1 of 1 image services");
         expect(fetchServicesMock).toHaveBeenCalledWith(
             { limit: 24, offset: 0 },
@@ -525,37 +519,34 @@ describe("LibraryPage", () => {
         expect(wrapper.find(".service-table img").exists()).toBe(false);
     });
 
-    describe("the actions menu", () => {
-        it("opens the service", async () => {
-            fetchServicesMock.mockResolvedValue(page([makeService()]));
-            const { wrapper, router } = await mountApp();
-
+    describe("deleting", () => {
+        async function clickDelete(
+            wrapper: Awaited<ReturnType<typeof mountApp>>["wrapper"],
+            where: string,
+        ): Promise<void> {
             await wrapper
-                .find(".service-card .service-actions")
+                .find(`${where} .delete-service-button button`)
                 .trigger("click");
-            menuItem("Open").click();
             await flushPromises();
-
-            expect(router.currentRoute.value.fullPath).toBe(
-                "/plugins/arches-iiif/services/service-1",
-            );
-        });
+        }
 
         it("deletes a service after asking, then reloads", async () => {
-            fetchServicesMock.mockResolvedValue(page([makeService()]));
+            fetchServicesMock.mockResolvedValue(
+                page([makeService({ published_version: 4 })]),
+            );
             deleteServiceMock.mockResolvedValue();
             const { wrapper } = await mountApp();
             const callsBefore = fetchServicesMock.mock.calls.length;
 
-            await wrapper
-                .find(".service-card .service-actions")
-                .trigger("click");
-            menuItem("Delete").click();
-            await flushPromises();
-            expect(bodyElement(".p-confirmdialog").textContent).toContain(
-                "“Ledger” and its images, sections and fields will be deleted.",
+            await clickDelete(wrapper, ".service-card");
+            const dialog = bodyElement(".delete-service-dialog");
+            expect(dialog.textContent).toContain("Delete “Ledger”?");
+            expect(dialog.textContent).toContain(
+                "Its 12 images, sections and other fields are deleted.",
             );
-            bodyElement(".p-confirmdialog-accept-button").click();
+            expect(dialog.textContent).toContain("Version 4 is live");
+            expect(dialog.textContent).toContain("This can't be undone.");
+            bodyElement(".delete-service-dialog .confirm").click();
             await flushPromises();
 
             expect(deleteServiceMock).toHaveBeenCalledWith("service-1");
@@ -564,21 +555,58 @@ describe("LibraryPage", () => {
             );
             // The list and the app bar's count both load again.
             expect(fetchServicesMock.mock.calls.length).toBe(callsBefore + 2);
+            expect(
+                wrapper.findComponent(DeleteServiceDialog).props("visible"),
+            ).toBe(false);
+        });
+
+        it("says nothing is live for a draft", async () => {
+            fetchServicesMock.mockResolvedValue(
+                page([makeService({ image_count: 1 })]),
+            );
+            const { wrapper } = await mountApp();
+
+            await clickDelete(wrapper, ".service-card");
+
+            const text = bodyElement(".delete-service-dialog").textContent;
+            expect(text).toContain("Its 1 image, sections");
+            expect(text).not.toContain("is live");
         });
 
         it("does nothing when the deletion is cancelled", async () => {
             fetchServicesMock.mockResolvedValue(page([makeService()]));
             const { wrapper } = await mountApp();
 
-            await wrapper
-                .find(".service-card .service-actions")
-                .trigger("click");
-            menuItem("Delete").click();
+            await clickDelete(wrapper, ".service-card");
+            bodyElement(".delete-service-dialog .cancel").click();
             await flushPromises();
-            bodyElement(".p-confirmdialog-reject-button").click();
+            await clickDelete(wrapper, ".service-card");
+            bodyElement(
+                ".delete-service-dialog .p-dialog-close-button",
+            ).click();
             await flushPromises();
 
             expect(deleteServiceMock).not.toHaveBeenCalled();
+            expect(
+                wrapper.findComponent(DeleteServiceDialog).props("visible"),
+            ).toBe(false);
+        });
+
+        it("can't delete a service whose images have annotations", async () => {
+            fetchServicesMock.mockResolvedValue(
+                page([
+                    makeService({
+                        annotations: { image_count: 2, resource_count: 1 },
+                    }),
+                ]),
+            );
+            const { wrapper } = await mountApp();
+
+            expect(
+                wrapper
+                    .find(".service-card .delete-service-button button")
+                    .attributes("disabled"),
+            ).toBeDefined();
         });
 
         it("says why a service wasn't deleted", async () => {
@@ -591,12 +619,8 @@ describe("LibraryPage", () => {
             const { wrapper } = await mountApp();
 
             for (const reason of ["Its images have annotations.", "offline"]) {
-                await wrapper
-                    .find(".service-table .service-actions")
-                    .trigger("click");
-                menuItem("Delete").click();
-                await flushPromises();
-                bodyElement(".p-confirmdialog-accept-button").click();
+                await clickDelete(wrapper, ".service-table");
+                bodyElement(".delete-service-dialog .confirm").click();
                 await flushPromises();
 
                 const toast = bodyElement(".p-toast").textContent;

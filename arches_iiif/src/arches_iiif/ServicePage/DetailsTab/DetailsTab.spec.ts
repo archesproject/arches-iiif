@@ -15,6 +15,7 @@ import {
     ApiError,
     createField,
     deleteField,
+    deleteService,
     fetchFieldValues,
     fetchFields,
     fetchImageServerSetup,
@@ -65,6 +66,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     createField: vi.fn(),
     renameField: vi.fn(),
     deleteField: vi.fn(),
+    deleteService: vi.fn(),
     setFieldValue: vi.fn(),
 }));
 
@@ -1673,6 +1675,100 @@ describe("DetailsTab", () => {
             expect(wrapper.find(".details-body > .p-message").text()).toBe(
                 "Offline",
             );
+        });
+    });
+
+    describe("deleting the service", () => {
+        it("says what goes with it", async () => {
+            vi.mocked(fetchSections).mockResolvedValue([
+                makeSection("vol-1", 1, 2),
+            ]);
+            const { wrapper } = await mountTab();
+
+            const card = wrapper.find(".delete-service-card");
+            expect(card.find("h2").text()).toBe("Delete this service");
+            expect(card.text()).toContain(
+                "Deletes the service with its 12 images, 1 section and 0 other fields. The image files stay on the image server.",
+            );
+            expect(card.find(".published").exists()).toBe(false);
+            expect(card.find(".p-message").exists()).toBe(false);
+        });
+
+        it("warns that a published service's addresses stop working", async () => {
+            const { wrapper } = await mountTab(
+                makeService({ published_version: 4 }),
+            );
+
+            expect(wrapper.find(".delete-service-card .published").text()).toBe(
+                "It's published (version 4): its manifest addresses stop working, and Arches' own copy of the manifest is removed.",
+            );
+        });
+
+        it("deletes it after asking, then opens the library", async () => {
+            vi.mocked(deleteService).mockResolvedValue();
+            const { wrapper, router } = await mountTab(
+                makeService({ published_version: 4 }),
+            );
+            // Unsaved changes don't hold up leaving a deleted service.
+            await editTitle(wrapper, "Ledger, edited");
+
+            await wrapper.find(".delete-service-card button").trigger("click");
+            await flushPromises();
+            const dialog = document.body.querySelector(
+                ".delete-service-dialog",
+            )!;
+            expect(dialog.textContent).toContain("Delete “Ledger”?");
+            expect(dialog.textContent).toContain("Version 4 is live");
+            dialogButton("Delete service").click();
+            await flushPromises();
+
+            expect(deleteService).toHaveBeenCalledWith("service-1");
+            expect(router.currentRoute.value.name).toBe("library");
+            expect(document.body.textContent).toContain("Deleted “Ledger”");
+            expect(wrapper.findComponent(LeaveDialog).exists()).toBe(false);
+        });
+
+        it("stays when it wasn't deleted", async () => {
+            vi.mocked(deleteService).mockRejectedValue(
+                new ApiError(409, "Its images have annotations."),
+            );
+            const { wrapper, router } = await mountTab();
+
+            await wrapper.find(".delete-service-card button").trigger("click");
+            await flushPromises();
+            dialogButton("Delete service").click();
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-details");
+            expect(document.body.textContent).toContain(
+                "“Ledger” wasn't deleted",
+            );
+        });
+
+        it("can't be deleted while annotations point at its images", async () => {
+            const { wrapper } = await mountTab(
+                makeService({
+                    annotations: { image_count: 3, resource_count: 2 },
+                }),
+            );
+
+            const card = wrapper.find(".delete-service-card");
+            expect(card.find(".p-message").text()).toBe(
+                "Arches can't delete it while annotations point at its images: 3 images in 2 resources have annotations. Remove those annotations first, in the resources' IIIF fields.",
+            );
+            expect(card.find("button").attributes("disabled")).toBeDefined();
+        });
+
+        it("names one annotated image in one resource", async () => {
+            const { wrapper } = await mountTab(
+                makeService({
+                    annotations: { image_count: 1, resource_count: 1 },
+                }),
+            );
+
+            expect(
+                wrapper.find(".delete-service-card .p-message").text(),
+            ).toContain("1 image in 1 resource has annotations");
         });
     });
 

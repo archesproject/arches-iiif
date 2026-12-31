@@ -69,6 +69,9 @@
         var(--p-red-100)
     );
     --iiif-tag-danger-color: var(--p-tag-danger-color, var(--p-red-700));
+    /* Deleting: the danger card's outline and its title. */
+    --iiif-danger-color: var(--p-red-700);
+    --iiif-danger-border: var(--p-red-200);
 }
 
 .arches-dark
@@ -111,6 +114,8 @@
         color-mix(in srgb, var(--p-red-500), transparent 84%)
     );
     --iiif-tag-danger-color: var(--p-tag-danger-color, var(--p-red-300));
+    --iiif-danger-color: var(--p-red-300);
+    --iiif-danger-border: color-mix(in srgb, var(--p-red-500), transparent 60%);
 }
 
 .iiif-app {

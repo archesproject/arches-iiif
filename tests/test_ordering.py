@@ -105,6 +105,11 @@ class OrderingTests(TestCase):
                 ordering.delete_service(self.service)
         self.assertTrue(Service.objects.filter(pk=self.service.pk).exists())
 
+    def test_counts_no_resources_without_annotations(self):
+        self.assertEqual(
+            ordering.annotated_resource_count(self.service.images.all()), 0
+        )
+
     def test_delete_service(self):
         ordering.delete_service(self.service)
         self.assertFalse(Service.objects.filter(pk=self.service.pk).exists())

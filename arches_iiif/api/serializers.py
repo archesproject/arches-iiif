@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
-from arches_iiif import providers, publishing, zoom
+from arches_iiif import ordering, providers, publishing, zoom
 from arches_iiif.summary_html import clean_summary
 from arches_iiif.models import (
     FieldDefinition,
@@ -156,6 +156,7 @@ class ServiceSerializer(
     source_servers = serializers.SerializerMethodField()
     site_provider = serializers.SerializerMethodField()
     max_zoom = serializers.SerializerMethodField()
+    annotations = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
@@ -174,6 +175,7 @@ class ServiceSerializer(
             "cover_image_service_url",
             "published_version",
             "published_at",
+            "annotations",
             "manifest_url",
             "manifest_v2_url",
             "source_url",
@@ -212,6 +214,19 @@ class ServiceSerializer(
         """How far viewers may zoom, as a multiple of full size (IIIF_MAX_ZOOM).
         The same for every service."""
         return zoom.max_zoom()
+
+    def get_annotations(self, service):
+        """How many of its images have core annotations, and in how many
+        resources. While any do, the service can't be deleted."""
+        image_count = service.annotated_image_count
+        return {
+            "image_count": image_count,
+            "resource_count": (
+                ordering.annotated_resource_count(service.images.all())
+                if image_count
+                else 0
+            ),
+        }
 
     def get_source_servers(self, service):
         """For a partner's service, the image servers its images are on:

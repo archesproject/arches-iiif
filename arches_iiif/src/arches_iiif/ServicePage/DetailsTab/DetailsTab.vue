@@ -15,6 +15,8 @@ import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 import { useToast } from "openvue/usetoast";
 
+import DeleteServiceDialog from "@/arches_iiif/components/DeleteServiceDialog.vue";
+import DeleteServiceCard from "@/arches_iiif/ServicePage/DetailsTab/components/DeleteServiceCard.vue";
 import LeaveDialog from "@/arches_iiif/ServicePage/DetailsTab/components/LeaveDialog.vue";
 import ManifestPanel from "@/arches_iiif/ServicePage/DetailsTab/components/ManifestPanel.vue";
 import OtherFieldsCard from "@/arches_iiif/ServicePage/DetailsTab/components/OtherFieldsCard.vue";
@@ -27,6 +29,7 @@ import {
     fetchImageServers,
     updateService,
 } from "@/arches_iiif/api.ts";
+import { useServiceDeletion } from "@/arches_iiif/composables/use-service-deletion.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { useServiceImages } from "@/arches_iiif/ServicePage/composables/use-service-images.ts";
 import { useFieldEditing } from "@/arches_iiif/ServicePage/DetailsTab/composables/use-field-editing.ts";
@@ -106,6 +109,7 @@ const {
     serviceFieldValues,
     editingLanguage,
 );
+const deletion = useServiceDeletion(goToLibrary);
 
 // The service page shows a tab only once its service has loaded.
 const service = computed((): Service => loadedService.value as Service);
@@ -116,6 +120,8 @@ const isSaving = ref(false);
 const fieldErrors = ref<Record<string, string>>({});
 const formError = ref("");
 const pendingLeave = ref<PendingLeave | null>(null);
+// Once deleted, leaving loses nothing.
+const isDeleted = ref(false);
 
 const changes = computed((): ServiceChanges =>
     changesFrom(draft.value, service.value, editingLanguage.value),
@@ -210,6 +216,13 @@ const filledCounts = computed((): Record<string, number> =>
 const topSectionCount = computed(
     (): number =>
         sections.value.filter((section) => section.parent === null).length,
+);
+
+const fieldCount = computed(
+    (): number =>
+        serviceFields.value.length +
+        imageFields.value.length +
+        sectionFields.value.length,
 );
 
 const isPanelHidden = ref(false);
@@ -311,7 +324,7 @@ function destinationOf(to: RouteLocationNormalized): string {
 // Resolves to whether to go on: straight away without changes, otherwise
 // once the leave dialog has been answered.
 function askToLeave(to: RouteLocationNormalized): Promise<boolean> | true {
-    if (!hasChanges.value) {
+    if (!hasChanges.value || isDeleted.value) {
         return true;
     }
     return new Promise((resolve) => {
@@ -353,6 +366,20 @@ function showMissing(fieldId: string): void {
         name: routeNames.serviceImages,
         params: { serviceId: props.serviceId },
     });
+}
+
+function requestDelete(): void {
+    deletion.request({
+        serviceId: props.serviceId,
+        title: serviceTitle.value,
+        imageCount: service.value.image_count,
+        publishedVersion: service.value.published_version,
+    });
+}
+
+async function goToLibrary(): Promise<void> {
+    isDeleted.value = true;
+    await router.push({ name: routeNames.library });
 }
 
 function openSections(): void {
@@ -414,6 +441,17 @@ function openSections(): void {
                     :read-only="isReadOnly"
                     @opened="openSections"
                 />
+                <DeleteServiceCard
+                    :image-count="service.image_count"
+                    :section-count="sections.length"
+                    :field-count="fieldCount"
+                    :published-version="service.published_version"
+                    :annotated-image-count="service.annotations.image_count"
+                    :annotated-resource-count="
+                        service.annotations.resource_count
+                    "
+                    @delete-requested="requestDelete"
+                />
             </template>
         </div>
         <SidePanel
@@ -439,6 +477,15 @@ function openSections(): void {
             @left="answerLeave(true)"
             @stayed="answerLeave(false)"
             @save-requested="saveAndLeave"
+        />
+        <DeleteServiceDialog
+            :visible="deletion.target.value !== null"
+            :title="serviceTitle"
+            :image-count="service.image_count"
+            :published-version="service.published_version"
+            :is-deleting="deletion.isDeleting.value"
+            @confirmed="deletion.confirm"
+            @cancelled="deletion.cancel"
         />
     </div>
 </template>

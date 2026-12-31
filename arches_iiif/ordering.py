@@ -82,9 +82,24 @@ def reorder_images(service, image_ids):
     ServiceImage.objects.bulk_update(images.values(), ["position"])
 
 
+def annotated_canvases():
+    """The image service IDs core annotations refer to."""
+    return VwAnnotation.objects.values("canvas")
+
+
 def annotated_images(images):
     """The images that core annotations refer to (by image service ID)."""
-    return images.filter(image_service_url__in=VwAnnotation.objects.values("canvas"))
+    return images.filter(image_service_url__in=annotated_canvases())
+
+
+def annotated_resource_count(images):
+    """How many resources have annotations on these images."""
+    return (
+        VwAnnotation.objects.filter(canvas__in=images.values("image_service_url"))
+        .values("resourceinstance")
+        .distinct()
+        .count()
+    )
 
 
 @transaction.atomic

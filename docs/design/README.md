@@ -133,6 +133,12 @@ The summary's **B**, **I** and **a** tools (7c, `SummaryTools`, on the Details c
 
 - There are no keyboard shortcuts for bold and italic.
 
+### Deleting a service
+
+The Details tab ends with **Delete this service** (`DeleteServiceCard`), following the delete mockup. It says what goes with the service (its images, sections and other fields; the image files stay on the image server) and, once published, that its manifest addresses stop working and core's copy is removed. **Delete service…** opens `DeleteServiceDialog`, which lists the same and says it can't be undone; once deleted, the library opens and the leave dialog doesn't ask about unsaved changes. While core annotations point at any of its images (the service's `annotations`, [API](../api.md)) the button is disabled and a note says how many images in how many resources, since the server refuses the delete then.
+
+The library's cards and table have a trash button in place of a "…" menu (`DeleteServiceButton`, at the end of the card's footer), which opens the same dialog; it is disabled, with a tooltip, while annotations point at the service's images. `useServiceDeletion` deletes, shows the toast and tells the app bar for both pages. The mockup's "type the name to confirm" option isn't built.
+
 OpenSeadragon draws with its canvas drawer, not its default WebGL one. WebGL can't use tiles from another origin unless the image server sends CORS headers, and many don't: a partner's server, or a local Cantaloupe whose `info.json` names its own address rather than the address Arches proxies it at. With WebGL those images stay blank; the canvas drawer shows them either way.
 
 ## Languages

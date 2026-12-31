@@ -172,6 +172,9 @@ export interface Service extends DescriptiveFields {
     // The live version, the latest published; null until the first publish.
     published_version: number | null;
     published_at: string | null;
+    // Core annotations on its images. While there are any, the service
+    // can't be deleted.
+    annotations: ServiceAnnotations;
     // Where viewers load the live version. They work once it is published.
     manifest_url: string;
     manifest_v2_url: string;
@@ -188,6 +191,13 @@ export interface Service extends DescriptiveFields {
     source_updated_at: string | null;
     created_at: string;
     updated_at: string;
+}
+
+export interface ServiceAnnotations {
+    // Its images that annotations point at.
+    image_count: number;
+    // The resources those annotations are in.
+    resource_count: number;
 }
 
 // Where a service's manifest comes from: made here, or a partner's
