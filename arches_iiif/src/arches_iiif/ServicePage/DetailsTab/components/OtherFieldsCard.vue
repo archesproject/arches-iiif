@@ -4,6 +4,7 @@ import { useGettext } from "vue3-gettext";
 
 import InputText from "openvue/inputtext";
 
+import TrashButton from "@/arches_iiif/components/TrashButton.vue";
 import DeleteFieldDialog from "@/arches_iiif/ServicePage/DetailsTab/components/DeleteFieldDialog.vue";
 
 import type { FieldRow } from "@/arches_iiif/ServicePage/DetailsTab/fields-draft.ts";
@@ -280,19 +281,17 @@ function confirmRemove(): void {
                         >
                             {{ filledText(row) }}
                         </span>
-                        <button
+                        <TrashButton
                             v-if="!props.readOnly"
                             class="remove"
-                            type="button"
-                            :aria-label="
+                            :label="
                                 interpolate($gettext('Delete “%{field}”'), {
                                     field: rowName(row),
                                 })
                             "
-                            @click="askToRemove(row)"
-                        >
-                            <span aria-hidden="true">×</span>
-                        </button>
+                            :tooltip="$gettext('Delete this field')"
+                            @clicked="askToRemove(row)"
+                        />
                         <span
                             v-if="props.errors[row.key]"
                             class="row-error"
@@ -404,7 +403,6 @@ function confirmRemove(): void {
 }
 
 .other-fields-card .show-missing,
-.other-fields-card .remove,
 .other-fields-card .undo,
 .other-fields-card .add-field {
     padding: 0;
@@ -416,11 +414,6 @@ function confirmRemove(): void {
 
 .other-fields-card .show-missing {
     font-size: 1.2rem;
-}
-
-.other-fields-card .remove {
-    color: var(--p-text-muted-color);
-    font-size: 1.6rem;
 }
 
 .other-fields-card .undo {

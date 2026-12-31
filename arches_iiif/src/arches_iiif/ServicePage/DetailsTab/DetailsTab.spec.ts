@@ -1415,7 +1415,9 @@ describe("DetailsTab", () => {
             const { wrapper } = await mountWithFields();
             vi.mocked(deleteField).mockResolvedValue(undefined);
 
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
             await flushPromises();
             const dialog = document.body.querySelector(".p-dialog")!;
             expect(dialog.textContent).toContain("Delete “Box”?");
@@ -1426,7 +1428,9 @@ describe("DetailsTab", () => {
             await flushPromises();
             expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
 
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
             await flushPromises();
             dialogButton("Delete field").click();
             await flushPromises();
@@ -1437,7 +1441,9 @@ describe("DetailsTab", () => {
             expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
             expect(saveButton(wrapper).element.disabled).toBe(true);
 
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
             await flushPromises();
             dialogButton("Delete field").click();
             await flushPromises();
@@ -1452,7 +1458,9 @@ describe("DetailsTab", () => {
         it("keeps the field when the delete dialog is closed", async () => {
             const { wrapper } = await mountWithFields();
 
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
             await flushPromises();
             wrapper
                 .findComponent(DeleteFieldDialog)
@@ -1492,7 +1500,9 @@ describe("DetailsTab", () => {
             ]);
             const { wrapper } = await mountTab();
 
-            await rowOf(wrapper, "section", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "section", 0)
+                .find(".remove button")
+                .trigger("click");
             await flushPromises();
 
             expect(document.body.textContent).toContain(
@@ -1504,10 +1514,16 @@ describe("DetailsTab", () => {
             const { wrapper } = await mountWithFields();
             vi.mocked(deleteField).mockResolvedValue(undefined);
 
-            await rowOf(wrapper, "section", 0).find(".remove").trigger("click");
-            await rowOf(wrapper, "service", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "section", 0)
+                .find(".remove button")
+                .trigger("click");
+            await rowOf(wrapper, "service", 0)
+                .find(".remove button")
+                .trigger("click");
             await add(wrapper, "image", "Shelf");
-            await rowOf(wrapper, "image", 2).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 2)
+                .find(".remove button")
+                .trigger("click");
             await flushPromises();
 
             expect(document.body.querySelector(".p-dialog")).toBeNull();
@@ -1530,7 +1546,9 @@ describe("DetailsTab", () => {
             vi.mocked(deleteField).mockResolvedValue(undefined);
             vi.mocked(renameField).mockRejectedValueOnce(new Error("Offline"));
 
-            await rowOf(wrapper, "section", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "section", 0)
+                .find(".remove button")
+                .trigger("click");
             await rowOf(wrapper, "image", 0).find("input").setValue("Boxes");
             await flushPromises();
             await saveAll(wrapper);
@@ -1585,7 +1603,9 @@ describe("DetailsTab", () => {
             const { wrapper } = await mountTab();
             vi.mocked(deleteField).mockRejectedValue("Offline");
 
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
             await saveAll(wrapper);
 
             expect(wrapper.find(".details-body > .p-message").text()).toBe(

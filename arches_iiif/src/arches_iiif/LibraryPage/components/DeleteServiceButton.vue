@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import Button from "openvue/button";
+import TrashButton from "@/arches_iiif/components/TrashButton.vue";
 
 const DELETE_REQUESTED_EVENT = "delete-requested" as const;
 
@@ -25,7 +25,6 @@ const buttonLabel = computed((): string =>
     interpolate($gettext("Delete “%{title}”"), { title: props.title }),
 );
 
-// A disabled button gets no hover, so the tooltip is on its wrapper.
 const tooltip = computed((): string =>
     isBlocked.value
         ? $gettext(
@@ -36,42 +35,11 @@ const tooltip = computed((): string =>
 </script>
 
 <template>
-    <span
-        v-tooltip.top="tooltip"
+    <TrashButton
         class="delete-service-button"
-    >
-        <Button
-            icon="pi pi-trash"
-            severity="danger"
-            variant="text"
-            size="small"
-            :aria-label="buttonLabel"
-            :disabled="isBlocked"
-            @click="emit(DELETE_REQUESTED_EVENT)"
-        />
-    </span>
+        :label="buttonLabel"
+        :tooltip="tooltip"
+        :disabled="isBlocked"
+        @clicked="emit(DELETE_REQUESTED_EVENT)"
+    />
 </template>
-
-<style scoped>
-.delete-service-button {
-    display: inline-flex;
-    flex: none;
-}
-
-.delete-service-button :deep(.p-button) {
-    inline-size: 2.8rem;
-    block-size: 2.8rem;
-    padding: 0;
-    border: 0.1rem solid transparent;
-    border-radius: 50%;
-}
-
-.delete-service-button :deep(.p-button:not(:disabled):hover) {
-    border-color: var(--iiif-danger-color);
-    background: var(--iiif-tag-danger-background);
-}
-
-.delete-service-button :deep(.p-button-icon) {
-    font-size: 1.3rem;
-}
-</style>
