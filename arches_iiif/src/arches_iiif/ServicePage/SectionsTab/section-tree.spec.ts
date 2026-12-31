@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
     ancestorsOf,
     descendantsOf,
+    gapsIn,
     imagesOutsideSections,
     previousSibling,
     rangeAfter,
     rangeAtEnd,
     rangeInside,
+    sectionEndingAt,
+    sectionStartingAt,
     sectionsIn,
 } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
 import { makeSection } from "@/arches_iiif/test-utils.ts";
@@ -108,5 +111,37 @@ describe("imagesOutsideSections", () => {
 
     it("is zero without sections", () => {
         expect(imagesOutsideSections([], 80)).toBe(0);
+    });
+});
+
+describe("gapsIn", () => {
+    it("lists the runs no top-level section holds, in order", () => {
+        const middle = makeSection("middle", 51, 60);
+        const overlapping = makeSection("overlapping", 55, 65);
+
+        expect(gapsIn([middle, overlapping, VOL_1], 80)).toEqual([
+            { first: 41, last: 50 },
+            { first: 66, last: 80 },
+        ]);
+        expect(gapsIn([makeSection("late", 3, 80)], 80)).toEqual([
+            { first: 1, last: 2 },
+        ]);
+    });
+
+    it("finds none when the sections hold every image, or there are none", () => {
+        expect(gapsIn(SECTIONS, 80)).toEqual([]);
+        expect(gapsIn([], 80)).toEqual([]);
+    });
+});
+
+describe("sectionEndingAt and sectionStartingAt", () => {
+    it("find the top-level sections on either side of a gap", () => {
+        const short = makeSection("short", 41, 45);
+        const sections = [short, ...SECTIONS];
+
+        expect(sectionEndingAt(sections, 40)?.id).toBe("vol-1");
+        expect(sectionEndingAt(sections, 60)).toBeNull();
+        expect(sectionStartingAt(sections, 41)?.id).toBe("vol-2");
+        expect(sectionStartingAt(sections, 42)).toBeNull();
     });
 });

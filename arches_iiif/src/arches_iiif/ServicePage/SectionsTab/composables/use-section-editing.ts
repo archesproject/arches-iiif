@@ -48,6 +48,11 @@ export interface SectionEditing {
         parentId: string | null,
         doneMessage: string,
     ) => Promise<Section | null>;
+    resize: (
+        section: Section,
+        range: PositionRange,
+        doneMessage: string,
+    ) => Promise<boolean>;
     indent: (section: Section) => Promise<void>;
     outdent: (section: Section) => Promise<void>;
     remove: (
@@ -185,6 +190,21 @@ export function useSectionEditing(
                 }),
             () => doneMessage,
         );
+    }
+
+    // Moves a section's edges as one undoable change, such as growing it
+    // over the images beside it.
+    async function resize(
+        section: Section,
+        range: PositionRange,
+        doneMessage: string,
+    ): Promise<boolean> {
+        const resized = await save(
+            () =>
+                updateSection(serviceId.value, section.id, rangeChanges(range)),
+            () => doneMessage,
+        );
+        return resized !== null;
     }
 
     async function indent(section: Section): Promise<void> {
@@ -353,6 +373,7 @@ export function useSectionEditing(
         isSaving,
         message,
         add,
+        resize,
         indent,
         outdent,
         remove,

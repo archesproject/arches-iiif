@@ -576,7 +576,7 @@ describe("SectionsTab", () => {
         it("counts the images outside every section", async () => {
             const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
 
-            expect(wrapper.find(".outside strong").text()).toBe(
+            expect(wrapper.find(".outside span").text()).toBe(
                 "40 images are not in any section",
             );
             expect(wrapper.find(".outside button").text()).toBe("Show them");
@@ -1605,16 +1605,249 @@ describe("SectionsTab", () => {
         });
     });
 
-    it("shows the images outside every section on the Images tab", async () => {
-        const { wrapper, router } = await mountTab(makeImages(80), [VOL_1]);
-        hostFilters.sectionId = "vol-1";
+    describe("images not in a section", () => {
+        // Images 11–20, 41–60 and 80 are in no section.
+        const FRONT = makeSection("front", 1, 10, {
+            label: { en: ["Front"] },
+        });
+        const MIDDLE = makeSection("middle", 21, 40, {
+            label: { en: ["Middle"] },
+        });
+        const PART = makeSection("part", 21, 30, {
+            parent: "middle",
+            label: { en: ["Part"] },
+        });
+        const BACK = makeSection("back", 61, 79, { label: { en: ["Back"] } });
+        const SECTIONS = [BACK, PART, MIDDLE, FRONT];
 
-        await wrapper.find(".outside button").trigger("click");
-        await flushPromises();
+        function entryTexts(wrapper: VueWrapper): string[] {
+            return wrapper
+                .findAll(".section-list li")
+                .map((item) =>
+                    item.find(".gap-row").exists()
+                        ? spaced(item.find(".gap-row"))
+                        : spaced(item.find(".summary")),
+                );
+        }
 
-        expect(router.currentRoute.value.name).toBe("service-images");
-        expect(hostFilters.outsideSections).toBe(true);
-        expect(hostFilters.sectionId).toBeNull();
+        async function pickGap(wrapper: VueWrapper, index: number) {
+            await wrapper.findAll(".gap-row")[index].trigger("click");
+        }
+
+        it("lists each run in its place between the sections", async () => {
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+
+            expect(entryTexts(wrapper)).toEqual([
+                "Front Images 1–10 · 10 images",
+                "Not in a section Images 11–20 · 10 images",
+                "Middle Images 21–40 · 20 images",
+                "Part Images 21–30 · 10 images",
+                "Not in a section Images 41–60 · 20 images",
+                "Back Images 61–79 · 19 images",
+                "Not in a section Image 80 only",
+            ]);
+            const indents = wrapper
+                .findAll(".section-list li")
+                .map((item) => item.attributes("style"));
+            expect(indents[1]).toBe("padding-inline-start: 0rem;");
+            expect(spaced(wrapper.find(".outside"))).toBe(
+                "31 images are not in any section Show them",
+            );
+            expect(wrapper.find(".gap-row.is-selected").exists()).toBe(false);
+        });
+
+        it("shows a picked run beside the outline, instead of a section", async () => {
+            const { wrapper, router } = await mountTab(
+                makeImages(80),
+                SECTIONS,
+            );
+
+            await wrapper.find(".outside button").trigger("click");
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-sections");
+            const gapRow = wrapper.findAll(".gap-row")[0];
+            expect(gapRow.classes()).toContain("is-selected");
+            expect(gapRow.attributes("aria-current")).toBe("true");
+            expect(wrapper.find(".section-row.is-selected").exists()).toBe(
+                false,
+            );
+            expect(wrapper.find(".section-panel").exists()).toBe(false);
+            const panel = wrapper.find(".gap-panel");
+            expect(panel.find("h3").text()).toBe("Images 11–20 · 10 images");
+            expect(panel.find(".note").text()).toBe(
+                "Viewers still show these images, in order; they just aren't in the table of contents. To list them there, add them to a section beside them or make a section of their own.",
+            );
+            const tiles = panel.findAll(".image-tile");
+            expect(tiles.map((tile) => tile.find(".number").text())).toEqual([
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20",
+            ]);
+            expect(tiles[0].attributes("title")).toBe(
+                "Open image 11 in the Viewer",
+            );
+            expect(
+                panel.findAll(".gap-actions button").map((b) => b.text()),
+            ).toEqual([
+                "Add to “Front”",
+                "Add to “Middle”",
+                "Make a section of these",
+            ]);
+
+            await wrapper.findAll(".section-row .summary")[0].trigger("click");
+
+            expect(wrapper.find(".gap-panel").exists()).toBe(false);
+            expect(wrapper.find(".gap-row.is-selected").exists()).toBe(false);
+            expect(wrapper.find(".section-panel h3 .name").text()).toBe(
+                "Front",
+            );
+        });
+
+        it("offers only the sections a run touches", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [MIDDLE]);
+
+            await pickGap(wrapper, 0);
+            expect(
+                wrapper.findAll(".gap-actions button").map((b) => b.text()),
+            ).toEqual(["Add to “Middle”", "Make a section of these"]);
+            expect(wrapper.find(".gap-actions .add-to-after").exists()).toBe(
+                true,
+            );
+
+            await pickGap(wrapper, 1);
+            expect(
+                wrapper.findAll(".gap-actions button").map((b) => b.text()),
+            ).toEqual(["Add to “Middle”", "Make a section of these"]);
+            expect(wrapper.find(".gap-actions .add-to-before").exists()).toBe(
+                true,
+            );
+        });
+
+        it("adds a run to the section before it, which can be undone", async () => {
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+            vi.mocked(updateSection).mockResolvedValue(FRONT);
+            const grown = {
+                ...FRONT,
+                last_image: "image-20",
+                last_position: 20,
+            };
+            fetchSectionsMock.mockResolvedValue([BACK, PART, MIDDLE, grown]);
+
+            await pickGap(wrapper, 0);
+            await wrapper.find(".gap-actions .add-to-before").trigger("click");
+            await flushPromises();
+
+            expect(updateSection).toHaveBeenCalledWith("service-1", "front", {
+                first_image: "image-1",
+                last_image: "image-20",
+            });
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Added images 11–20 to “Front”.",
+            );
+            expect(wrapper.find(".done-message .undo").exists()).toBe(true);
+            expect(wrapper.find(".gap-panel").exists()).toBe(false);
+            expect(wrapper.find(".section-panel h3 .name").text()).toBe(
+                "Front",
+            );
+            expect(wrapper.findAll(".gap-row")).toHaveLength(2);
+        });
+
+        it("adds a single image to the section after it", async () => {
+            const lone = makeSection("lone", 2, 5, { label: { en: ["Lone"] } });
+            const { wrapper } = await mountTab(makeImages(5), [lone]);
+            vi.mocked(updateSection).mockResolvedValue(lone);
+
+            await pickGap(wrapper, 0);
+            expect(wrapper.find(".gap-panel h3").text()).toBe("Image 1 only");
+            await wrapper.find(".gap-actions .add-to-after").trigger("click");
+            await flushPromises();
+
+            expect(updateSection).toHaveBeenCalledWith("service-1", "lone", {
+                first_image: "image-1",
+                last_image: "image-5",
+            });
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Added image 1 to “Lone”.",
+            );
+        });
+
+        it("makes a section of a run, and selects it", async () => {
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+            const made = makeSection("made", 41, 60);
+            vi.mocked(createSection).mockResolvedValue(made);
+            fetchSectionsMock.mockResolvedValue([...SECTIONS, made]);
+
+            await pickGap(wrapper, 1);
+            await wrapper.find(".gap-actions .make-section").trigger("click");
+            await flushPromises();
+
+            expect(createSection).toHaveBeenCalledWith("service-1", {
+                first_image: "image-41",
+                last_image: "image-60",
+                parent: null,
+                label: { en: ["New section"] },
+            });
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Made a section of images 41–60.",
+            );
+            expect(wrapper.find(".gap-panel").exists()).toBe(false);
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
+                "made",
+            );
+        });
+
+        it("says a single image made a section", async () => {
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+            vi.mocked(createSection).mockResolvedValue(
+                makeSection("made", 80, 80),
+            );
+
+            await pickGap(wrapper, 2);
+            await wrapper.find(".gap-actions .make-section").trigger("click");
+            await flushPromises();
+
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Made a section of image 80.",
+            );
+        });
+
+        it("keeps the run picked when adding it fails", async () => {
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+            vi.mocked(updateSection).mockRejectedValue(new Error("Offline"));
+
+            await pickGap(wrapper, 0);
+            await wrapper.find(".gap-actions .add-to-after").trigger("click");
+            await flushPromises();
+
+            expect(document.body.textContent).toContain(
+                "The sections weren't changed",
+            );
+            expect(wrapper.find(".gap-panel h3").text()).toBe(
+                "Images 11–20 · 10 images",
+            );
+        });
+
+        it("opens a run's image in the Viewer", async () => {
+            const { wrapper, router } = await mountTab(
+                makeImages(80),
+                SECTIONS,
+            );
+
+            await pickGap(wrapper, 1);
+            await wrapper.findAll(".gap-panel .image-tile")[2].trigger("click");
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-viewer");
+            expect(router.currentRoute.value.query).toEqual({ image: "43" });
+        });
     });
 });
 
@@ -1693,6 +1926,17 @@ describe("SectionsTab for a partner's service", () => {
 
         expect(router.currentRoute.value.name).toBe("service-viewer");
         expect(router.currentRoute.value.query).toEqual({ image: "3" });
+    });
+
+    it("shows a run outside the sections, without ways to change it", async () => {
+        const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+
+        await wrapper.find(".outside button").trigger("click");
+
+        expect(wrapper.find(".gap-panel .note").text()).toBe(
+            "Viewers still show these images, in order; they just aren't in the table of contents.",
+        );
+        expect(wrapper.find(".gap-actions").exists()).toBe(false);
     });
 
     it("says when the partner's manifest has no sections", async () => {

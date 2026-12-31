@@ -8,6 +8,8 @@ import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 
 import DeleteSectionDialog from "@/arches_iiif/ServicePage/SectionsTab/components/DeleteSectionDialog.vue";
+import GapPanel from "@/arches_iiif/ServicePage/SectionsTab/components/GapPanel.vue";
+import GapRow from "@/arches_iiif/ServicePage/SectionsTab/components/GapRow.vue";
 import SectionEditor from "@/arches_iiif/ServicePage/SectionsTab/components/SectionEditor.vue";
 import SectionFields from "@/arches_iiif/ServicePage/SectionsTab/components/SectionFields.vue";
 import SectionImages from "@/arches_iiif/ServicePage/SectionsTab/components/SectionImages.vue";
@@ -26,12 +28,15 @@ import { labelRuns } from "@/arches_iiif/ServicePage/SectionsTab/section-groupin
 import {
     ancestorsOf,
     descendantsOf,
+    gapsIn,
     imagesOutsideSections,
     previousSibling,
     rangeAfter,
     rangeAtEnd,
     rangeFrom,
     rangeInside,
+    sectionEndingAt,
+    sectionStartingAt,
     sectionsIn,
 } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
 import {
@@ -62,6 +67,12 @@ interface OutlineRow {
     areChildrenHidden: boolean;
     indent: string;
 }
+
+// The outline lists the sections, and between the top-level ones, the runs
+// of images that no section holds.
+type OutlineEntry =
+    | { kind: "section"; key: string; row: OutlineRow }
+    | { kind: "gap"; key: string; gap: PositionRange };
 
 const PATH_JOINER = " › ";
 const NAME_JOINER = ", ";
@@ -96,6 +107,7 @@ const {
     isSaving,
     message: doneMessage,
     add,
+    resize,
     indent,
     outdent,
     remove,
@@ -124,6 +136,9 @@ const {
 
 // The section picked in the outline; the first one is selected until one is.
 const pickedId = ref<string | null>(null);
+// The run of images picked in the outline, by its first image; while it is
+// picked, the panel shows it instead of a section.
+const pickedGapFirst = ref<number | null>(null);
 // Sections whose smaller sections are hidden.
 const collapsedIds = ref(new Set<string>());
 const editorError = ref("");
@@ -173,6 +188,54 @@ const rows = computed((): OutlineRow[] =>
                 indent: `${depth * INDENT_STEP_REM}rem`,
             };
         }),
+);
+
+const gaps = computed((): PositionRange[] =>
+    gapsIn(sections.value, images.value.length),
+);
+
+const entries = computed((): OutlineEntry[] => {
+    const waiting = [...gaps.value];
+    const listed: OutlineEntry[] = [];
+    function listGapsBefore(position: number): void {
+        while (waiting.length > 0 && waiting[0].first < position) {
+            const gap = waiting.shift() as PositionRange;
+            listed.push({ kind: "gap", key: `gap-${gap.first}`, gap });
+        }
+    }
+    for (const row of rows.value) {
+        if (row.section.parent === null) {
+            listGapsBefore(row.section.first_position);
+        }
+        listed.push({ kind: "section", key: row.section.id, row });
+    }
+    listGapsBefore(Number.POSITIVE_INFINITY);
+    return listed;
+});
+
+const selectedGap = computed(
+    (): PositionRange | null =>
+        gaps.value.find((gap) => gap.first === pickedGapFirst.value) ?? null,
+);
+
+// These three are read only while a gap is selected.
+const selectedGapImages = computed(() => {
+    const gap = selectedGap.value as PositionRange;
+    return images.value.slice(gap.first - 1, gap.last);
+});
+
+const gapBefore = computed((): Section | null =>
+    sectionEndingAt(
+        sections.value,
+        (selectedGap.value as PositionRange).first - 1,
+    ),
+);
+
+const gapAfter = computed((): Section | null =>
+    sectionStartingAt(
+        sections.value,
+        (selectedGap.value as PositionRange).last + 1,
+    ),
 );
 
 const countLabel = computed((): string => {
@@ -385,15 +448,22 @@ function fieldName(label: LanguageMap): string {
 }
 
 function rangeText(section: Section): string {
-    const count = section.last_position - section.first_position + 1;
+    return positionsText({
+        first: section.first_position,
+        last: section.last_position,
+    });
+}
+
+function positionsText(range: PositionRange): string {
+    const count = range.last - range.first + 1;
     if (count === 1) {
         return interpolate($gettext("Image %{position} only"), {
-            position: section.first_position,
+            position: range.first,
         });
     }
     return interpolate($gettext("Images %{first}–%{last} · %{count} images"), {
-        first: section.first_position,
-        last: section.last_position,
+        first: range.first,
+        last: range.last,
         count,
     });
 }
@@ -453,6 +523,11 @@ function showSaved(sectionId: string): void {
 
 function pick(section: Section): void {
     pickedId.value = section.id;
+    pickedGapFirst.value = null;
+}
+
+function pickGap(gap: PositionRange): void {
+    pickedGapFirst.value = gap.first;
 }
 
 // Undo is offered only with the message, so it goes too.
@@ -488,7 +563,7 @@ async function addAndOpen(
 ): Promise<void> {
     const added = await add(range, parentId, doneMessage);
     if (added) {
-        pickedId.value = added.id;
+        pick(added);
         if (parentId) {
             const collapsed = new Set(collapsedIds.value);
             collapsed.delete(parentId);
@@ -626,11 +701,61 @@ function showImages(section: Section): void {
 }
 
 function showOutside(): void {
-    Object.assign(filters, noFilters(), { outsideSections: true });
-    void router.push({
-        name: routeNames.serviceImages,
-        params: { serviceId: props.serviceId },
+    pickGap(gaps.value[0]);
+}
+
+function gapDoneText(gap: PositionRange, section: Section): string {
+    return interpolate(
+        $ngettext(
+            "Added image %{first} to “%{section}”.",
+            "Added images %{first}–%{last} to “%{section}”.",
+            gap.last - gap.first + 1,
+        ),
+        { first: gap.first, last: gap.last, section: nameOf(section) },
+    );
+}
+
+// Grows a section over the selected gap, then selects it.
+async function growOverGap(
+    section: Section,
+    range: PositionRange,
+): Promise<void> {
+    const gap = selectedGap.value as PositionRange;
+    if (await resize(section, range, gapDoneText(gap, section))) {
+        pick(section);
+    }
+}
+
+function addGapToBefore(): void {
+    const section = gapBefore.value as Section;
+    void growOverGap(section, {
+        first: section.first_position,
+        last: (selectedGap.value as PositionRange).last,
     });
+}
+
+function addGapToAfter(): void {
+    const section = gapAfter.value as Section;
+    void growOverGap(section, {
+        first: (selectedGap.value as PositionRange).first,
+        last: section.last_position,
+    });
+}
+
+function makeGapSection(): void {
+    const gap = selectedGap.value as PositionRange;
+    void addAndOpen(
+        gap,
+        null,
+        interpolate(
+            $ngettext(
+                "Made a section of image %{first}.",
+                "Made a section of images %{first}–%{last}.",
+                gap.last - gap.first + 1,
+            ),
+            { first: gap.first, last: gap.last },
+        ),
+    );
 }
 
 function addImages(): void {
@@ -762,7 +887,7 @@ function addImages(): void {
                     class="outside"
                     role="status"
                 >
-                    <strong>
+                    <span>
                         {{
                             interpolate(
                                 $ngettext(
@@ -773,7 +898,7 @@ function addImages(): void {
                                 { count: outsideCount },
                             )
                         }}
-                    </strong>
+                    </span>
                     <button
                         class="show-outside"
                         type="button"
@@ -860,25 +985,42 @@ function addImages(): void {
                     class="section-list"
                 >
                     <li
-                        v-for="row in rows"
-                        :key="row.section.id"
-                        :style="{ paddingInlineStart: row.indent }"
+                        v-for="entry in entries"
+                        :key="entry.key"
+                        :style="{
+                            paddingInlineStart:
+                                entry.kind === 'section'
+                                    ? entry.row.indent
+                                    : '0rem',
+                        }"
                     >
+                        <GapRow
+                            v-if="entry.kind === 'gap'"
+                            :range-text="positionsText(entry.gap)"
+                            :is-selected="selectedGap === entry.gap"
+                            @picked="pickGap(entry.gap)"
+                        />
                         <SectionRow
-                            :label="row.label"
-                            :range-text="row.rangeText"
-                            :hidden-count="row.hiddenCount"
-                            :has-children="row.hasChildren"
-                            :are-children-hidden="row.areChildrenHidden"
-                            :is-selected="selected?.id === row.section.id"
+                            v-else
+                            :label="entry.row.label"
+                            :range-text="entry.row.rangeText"
+                            :hidden-count="entry.row.hiddenCount"
+                            :has-children="entry.row.hasChildren"
+                            :are-children-hidden="entry.row.areChildrenHidden"
+                            :is-selected="
+                                selectedGap === null &&
+                                selected?.id === entry.row.section.id
+                            "
                             :can-edit="!isReadOnly"
                             :can-indent="sectionAbove !== null"
                             :can-outdent="selectedParent !== null"
                             :indent-title="indentTitle"
                             :outdent-title="outdentTitle"
                             :is-saving="isSaving"
-                            @picked="pick(row.section)"
-                            @children-toggled="toggleChildren(row.section)"
+                            @picked="pick(entry.row.section)"
+                            @children-toggled="
+                                toggleChildren(entry.row.section)
+                            "
                             @indented="indentSelected"
                             @outdented="outdentSelected"
                             @added-after="addAfter"
@@ -887,8 +1029,21 @@ function addImages(): void {
                     </li>
                 </ol>
             </section>
+            <GapPanel
+                v-if="selectedGap"
+                :range-text="positionsText(selectedGap)"
+                :images="selectedGapImages"
+                :before-label="gapBefore ? nameOf(gapBefore) : ''"
+                :after-label="gapAfter ? nameOf(gapAfter) : ''"
+                :can-edit="!isReadOnly"
+                :is-saving="isSaving"
+                @added-to-before="addGapToBefore"
+                @added-to-after="addGapToAfter"
+                @section-made="makeGapSection"
+                @viewer-requested="openInViewer($event.position)"
+            />
             <SectionPanel
-                v-if="selected"
+                v-else-if="selected"
                 :path="selectedParentPath"
                 :label="nameOf(selected)"
                 :range-text="rangeText(selected)"
@@ -1043,6 +1198,15 @@ function addImages(): void {
     font-size: 1.2rem;
 }
 
+/* An information panel. */
+.sections-tab .intro {
+    margin: 0;
+    padding: 1rem 1.2rem;
+    border: 0.1rem solid var(--p-content-border-color);
+    border-radius: 0.2rem;
+    background: var(--iiif-page-background);
+}
+
 .sections-tab .read-only-note {
     display: flex;
     flex-wrap: wrap;
@@ -1089,31 +1253,28 @@ function addImages(): void {
     gap: 0.8rem;
 }
 
+/* Images outside the sections are fine, so this is a note, not a warning. */
 .sections-tab .outside {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
-    padding: 0.8rem 1.2rem;
-    border-radius: 0.4rem;
-    background: var(--iiif-tag-warn-background);
-    color: var(--iiif-tag-warn-color);
-    font-size: 1.3rem;
-}
-
-.sections-tab .outside strong {
-    flex: 1;
+    align-items: baseline;
+    gap: 0.4rem 1rem;
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
 }
 
 .sections-tab .show-outside {
     padding: 0;
     border: 0;
     background: none;
-    color: inherit;
+    color: var(--p-primary-color);
     font: inherit;
-    font-size: 1.2rem;
-    text-decoration: underline;
+    font-weight: 600;
     cursor: pointer;
+}
+
+.sections-tab .show-outside:hover {
+    text-decoration: underline;
 }
 
 .sections-tab .done-message {
@@ -1160,7 +1321,8 @@ function addImages(): void {
     cursor: pointer;
 }
 
-.sections-tab .sections-body .section-panel {
+.sections-tab .sections-body .section-panel,
+.sections-tab .sections-body .gap-panel {
     flex: 999 1 56rem;
     min-block-size: 40rem;
 }
