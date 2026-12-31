@@ -802,6 +802,33 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".field-coverage").exists()).toBe(true);
         });
 
+        it("puts the hide button in an image's title row", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            const hideButtons = () =>
+                wrapper.findAll(".side-panel .hide-panel");
+            // Field coverage has no heading: the button sits in the corner.
+            expect(hideButtons()).toHaveLength(1);
+            expect(hideButtons()[0].classes()).toContain("corner");
+
+            await wrapper.findAll(".image-card .select")[1].setValue(true);
+            await flushPromises();
+            expect(hideButtons()).toHaveLength(1);
+            expect(
+                wrapper
+                    .find(".image-edit-panel .title-row .hide-panel")
+                    .exists(),
+            ).toBe(true);
+
+            await wrapper.findAll(".image-card .select")[1].setValue(false);
+            await flushPromises();
+            expect(hideButtons()[0].classes()).toContain("corner");
+
+            await wrapper.findAll(".image-card .select")[1].setValue(true);
+            await flushPromises();
+            await wrapper.find(".title-row .hide-panel").trigger("click");
+            expect(wrapper.find(".panel-rail").exists()).toBe(true);
+        });
+
         it("marks the language each text field edits", async () => {
             fetchFieldsMock.mockResolvedValue([SPECIMEN]);
             fetchValuesMock.mockResolvedValue(
