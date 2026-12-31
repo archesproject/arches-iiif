@@ -47,7 +47,7 @@ const resultText = computed((): string =>
 const removeLabel = computed((): string =>
     props.selectedCount > 1
         ? $gettext("Remove images")
-        : $gettext("Remove Image"),
+        : $gettext("Remove image"),
 );
 
 const selectionText = computed((): string =>

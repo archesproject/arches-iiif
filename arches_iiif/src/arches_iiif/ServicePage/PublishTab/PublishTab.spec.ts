@@ -749,7 +749,7 @@ describe("PublishTab versions", () => {
         expect(dialogText()).toContain(
             "This is the live version: viewers see it now.",
         );
-        expect(dialogButton("Restore Version 2")).toBeUndefined();
+        expect(dialogButton("Restore version 2")).toBeUndefined();
         dialogButton("Close").click();
         await flushPromises();
         expect(wrapper.findComponent(VersionDialog).props("visible")).toBe(
@@ -778,7 +778,7 @@ describe("PublishTab versions", () => {
         await rowButton(wrapper, 1, "View").trigger("click");
 
         expect(dialog().querySelector(".p-skeleton")).not.toBeNull();
-        expect(dialogButton("Restore Version 1")).toBeUndefined();
+        expect(dialogButton("Restore version 1")).toBeUndefined();
     });
 
     it("ignores a version that arrives after another was asked for", async () => {
@@ -853,7 +853,7 @@ describe("PublishTab versions", () => {
 
         await rowButton(wrapper, 1, "View").trigger("click");
         await flushPromises();
-        dialogButton("Restore Version 1").click();
+        dialogButton("Restore version 1").click();
         await flushPromises();
 
         expect(dialogText()).toContain("Restore version 1?");

@@ -711,7 +711,7 @@ describe("ImagesTab", () => {
     describe("removing images", () => {
         it("removes the selected images after asking", async () => {
             const { wrapper } = await mountTab(makeImages(3));
-            const removeButton = button(wrapper, "Remove Image");
+            const removeButton = button(wrapper, "Remove image");
             expect(removeButton.attributes("disabled")).toBeDefined();
             await wrapper.findAll(".image-card .select")[1].setValue(true);
 
