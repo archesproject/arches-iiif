@@ -562,16 +562,20 @@ function addedDetail(
                         "
                     />
                 </div>
-                <Message
-                    v-if="dateError"
-                    :id="`${DATE_INPUT_ID}-error`"
-                    class="date-error"
-                    severity="error"
-                    variant="simple"
-                    size="small"
-                >
-                    {{ dateError }}
-                </Message>
+                <!-- Keeps the date's message a line of room, so the dialog
+                     doesn't change size as it comes and goes. -->
+                <div class="date-error-space">
+                    <Message
+                        v-if="dateError"
+                        :id="`${DATE_INPUT_ID}-error`"
+                        class="date-error"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                    >
+                        {{ dateError }}
+                    </Message>
+                </div>
             </fieldset>
 
             <div class="footer">
@@ -715,8 +719,13 @@ function addedDetail(
     font-weight: 600;
 }
 
-.add-images .date-error {
+.add-images .date-error-space {
     grid-column: 1 / -1;
+    min-block-size: 1.8rem;
+}
+
+.add-images .date-error :deep(.p-message-text) {
+    font-size: 1.2rem;
 }
 
 .add-images .footer {
