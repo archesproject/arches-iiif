@@ -151,9 +151,18 @@ function barLabel(row: ContentsRow): string {
     flex: 1 1 19rem;
     flex-direction: column;
     gap: 0.2rem;
-    align-self: flex-start;
+    /*
+     * As tall as the image viewer beside it, scrolling a long list: its
+     * content's height doesn't count, so a long list can't make the viewer
+     * taller.
+     */
+    contain: size;
+    align-self: stretch;
+    /* When it wraps above a narrow viewer. */
+    min-block-size: 20rem;
     max-inline-size: 21rem;
     padding: 1rem;
+    overflow-y: auto;
     border: 0.1rem solid var(--iiif-card-border);
     border-radius: 0.4rem;
     background: var(--p-content-background);
