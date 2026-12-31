@@ -40,6 +40,8 @@ import {
     addPartnerService,
     checkManifestImages,
     addManifestImages,
+    checkImageAddresses,
+    addImageAddresses,
     checkServiceSource,
     copyServiceSource,
     fetchService,
@@ -306,6 +308,22 @@ describe("arches-iiif API client", () => {
             method: "POST",
         },
         {
+            name: "checkImageAddresses",
+            call: () => checkImageAddresses("s1", ["https://images.example/a"]),
+            url: "arches_iiif:api_service_images_from_urls_check/s1",
+            method: "POST",
+        },
+        {
+            name: "addImageAddresses",
+            call: () =>
+                addImageAddresses("s1", {
+                    images: [{ url: "https://images.example/a" }],
+                    after_position: null,
+                }),
+            url: "arches_iiif:api_service_images_from_urls/s1",
+            method: "POST",
+        },
+        {
             name: "checkManifestImages",
             call: () =>
                 checkManifestImages("s1", "https://partner.example/m.json"),
@@ -510,6 +528,25 @@ describe("arches-iiif API client", () => {
             url: "https://partner.example/m.json",
             mode: "copy",
         });
+    });
+
+    it("sends the image addresses, and what the images start with", async () => {
+        fetchMock.mockImplementation(() =>
+            Promise.resolve(jsonResponse(200, {})),
+        );
+        const images = {
+            images: [{ url: "https://images.example/a", label: { en: ["a"] } }],
+            after_position: 2,
+            rights: "",
+        };
+
+        await checkImageAddresses("s1", ["https://images.example/a", ""]);
+        await addImageAddresses("s1", images);
+
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+            urls: ["https://images.example/a", ""],
+        });
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(images);
     });
 
     it("sends another manifest's chosen canvases and where they go", async () => {

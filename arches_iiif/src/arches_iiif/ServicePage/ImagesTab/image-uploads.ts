@@ -33,6 +33,21 @@ export function labelFromFileName(
     return stem ? { [language]: [stem] } : {};
 }
 
+// The last part of an image's address, without an extension, as a label.
+export function labelFromAddress(
+    address: string,
+    language: string,
+): LanguageMap {
+    const name = address.replace(/\/+$/, "").split("/").pop() as string;
+    let decoded = name;
+    try {
+        decoded = decodeURIComponent(name);
+    } catch {
+        // A stray "%" in the address: use it as written.
+    }
+    return labelFromFileName(decoded, language);
+}
+
 // Whether a drag carries files from the computer (not an image card
 // being reordered).
 export function isFileDrag(event: DragEvent): boolean {

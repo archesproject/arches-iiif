@@ -12,17 +12,28 @@ import Select from "openvue/select";
 import { useToast } from "openvue/usetoast";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
+import ImageUrlsSource from "@/arches_iiif/ServicePage/ImagesTab/components/ImageUrlsSource.vue";
 import ManifestSource from "@/arches_iiif/ServicePage/ImagesTab/components/ManifestSource.vue";
 import UploadList from "@/arches_iiif/ServicePage/ImagesTab/components/UploadList.vue";
 
-import { addManifestImages } from "@/arches_iiif/api.ts";
+import { addImageAddresses, addManifestImages } from "@/arches_iiif/api.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useRightsOptions } from "@/arches_iiif/composables/use-rights-options.ts";
-import { isValidDate } from "@/arches_iiif/ServicePage/image-drafts.ts";
-import { uploadFiles } from "@/arches_iiif/ServicePage/ImagesTab/image-uploads.ts";
+import {
+    isValidDate,
+    navDateFromText,
+} from "@/arches_iiif/ServicePage/image-drafts.ts";
+import {
+    labelFromAddress,
+    uploadFiles,
+} from "@/arches_iiif/ServicePage/ImagesTab/image-uploads.ts";
 
 import type { RightsOption } from "@/arches_iiif/composables/use-rights-options.ts";
-import type { ManifestImagesPreview } from "@/arches_iiif/types.ts";
+import type {
+    ImageAddressesPreview,
+    ImageAddressesRequest,
+    ManifestImagesPreview,
+} from "@/arches_iiif/types.ts";
 import type {
     AddedEvent,
     AddImagesRequest,
@@ -37,13 +48,22 @@ const RIGHTS_INPUT_ID = "add-images-rights";
 const DIALOG_STYLE = { inlineSize: "64rem", maxInlineSize: "95vw" };
 const TOAST_LIFE_MS = 6000;
 
-type Source = "upload" | "manifest";
+type Source = "upload" | "manifest" | "urls";
+
+// What adding by one request (a manifest's canvases, or addresses) gave.
+interface AddedByRequest {
+    images: { id: string }[];
+    servers_added: string[];
+    warnings: string[];
+    // The toast's words, with %{count} for the number added.
+    summary: string;
+}
 type Placement = "end" | "after";
 type LabelChoice = "file-names" | "empty" | "pattern";
 
-// Adds images to the service, from uploaded files or another IIIF
-// manifest: where they go in the order and, for files, what they start
-// with (boards Svc200Add, Svc200Added).
+// Adds images to the service, from uploaded files, another IIIF manifest or
+// image addresses: where they go in the order and, for files and
+// addresses, what they start with (boards Svc200Add, Svc200Added).
 const props = defineProps<{
     serviceId: string;
     serviceTitle: string;
@@ -72,7 +92,8 @@ const source = ref<Source>("upload");
 const rows = ref<UploadRow[]>([]);
 const manifestPreview = ref<ManifestImagesPreview | null>(null);
 const chosenCanvases = ref<number[]>([]);
-const isAddingCanvases = ref(false);
+const addressesPreview = ref<ImageAddressesPreview | null>(null);
+const isAddingByRequest = ref(false);
 const addError = ref<string | null>(null);
 const placement = ref<Placement>("end");
 const labelChoice = ref<LabelChoice>("file-names");
@@ -87,7 +108,7 @@ const openedSelection = ref<number | null>(null);
 let nextKey = 0;
 
 const isBusy = computed(
-    (): boolean => isUploading.value || isAddingCanvases.value,
+    (): boolean => isUploading.value || isAddingByRequest.value,
 );
 
 // Once some files failed, the dialog only reports: no more changes.
@@ -96,6 +117,7 @@ const isLocked = computed((): boolean => isBusy.value || failedCount.value > 0);
 const sourceOptions = computed((): { value: Source; label: string }[] => [
     { value: "upload", label: $gettext("Upload files") },
     { value: "manifest", label: $gettext("From a IIIF manifest") },
+    { value: "urls", label: $gettext("From image URLs") },
 ]);
 
 const waitingRows = computed(() =>
@@ -118,8 +140,23 @@ const afterLabel = computed((): string =>
           }),
 );
 
+// The addresses that can be added. Only read once they are checked: Add
+// shows from then on.
+const readyAddresses = computed((): string[] =>
+    (addressesPreview.value as ImageAddressesPreview).images
+        .filter((image) => image.error === "")
+        .map((image) => image.address),
+);
+
 const labelOptions = computed(() => [
-    { value: "file-names", label: $gettext("File names"), disabled: false },
+    {
+        value: "file-names",
+        label:
+            source.value === "urls"
+                ? $gettext("Names from the addresses")
+                : $gettext("File names"),
+        disabled: false,
+    },
     { value: "empty", label: $gettext("Leave empty"), disabled: false },
     {
         value: "pattern",
@@ -157,11 +194,14 @@ const dateError = computed((): string =>
 );
 
 // How many images Add would add.
-const addCount = computed((): number =>
-    source.value === "upload"
-        ? waitingRows.value.length
-        : chosenCanvases.value.length,
-);
+const addCount = computed((): number => {
+    if (source.value === "upload") {
+        return waitingRows.value.length;
+    }
+    return source.value === "manifest"
+        ? chosenCanvases.value.length
+        : readyAddresses.value.length;
+});
 
 const canAdd = computed(
     (): boolean =>
@@ -170,13 +210,17 @@ const canAdd = computed(
         (source.value === "manifest" || dateError.value === ""),
 );
 
-const showsAdd = computed(
-    (): boolean =>
-        isBusy.value ||
-        (source.value === "upload"
-            ? waitingRows.value.length > 0
-            : manifestPreview.value !== null),
-);
+const showsAdd = computed((): boolean => {
+    if (isBusy.value) {
+        return true;
+    }
+    if (source.value === "upload") {
+        return waitingRows.value.length > 0;
+    }
+    return source.value === "manifest"
+        ? manifestPreview.value !== null
+        : addressesPreview.value !== null;
+});
 
 const addLabel = computed((): string =>
     interpolate(
@@ -199,6 +243,7 @@ function reset(): void {
     source.value = "upload";
     manifestPreview.value = null;
     chosenCanvases.value = [];
+    addressesPreview.value = null;
     addError.value = null;
     rows.value = [];
     addFiles(props.initialFiles);
@@ -239,7 +284,10 @@ function chosenAfterPosition(): number | null {
 }
 
 function add(): Promise<void> {
-    return source.value === "upload" ? upload() : addCanvases();
+    if (source.value === "upload") {
+        return upload();
+    }
+    return source.value === "manifest" ? addCanvases() : addAddresses();
 }
 
 async function upload(): Promise<void> {
@@ -269,32 +317,74 @@ async function upload(): Promise<void> {
     }
 }
 
-async function addCanvases(): Promise<void> {
+function addCanvases(): Promise<void> {
     const found = manifestPreview.value as ManifestImagesPreview;
-    const afterPosition = chosenAfterPosition();
-    isAddingCanvases.value = true;
-    addError.value = null;
-    try {
+    return addByRequest(async (afterPosition) => {
         const added = await addManifestImages(
             props.serviceId,
             found.manifest_url,
             chosenCanvases.value,
             afterPosition,
         );
+        return {
+            ...added,
+            summary: $ngettext(
+                "Added %{count} image from the manifest",
+                "Added %{count} images from the manifest",
+                added.images.length,
+            ),
+        };
+    });
+}
+
+function addAddresses(): Promise<void> {
+    return addByRequest(async (afterPosition) => {
+        const request: ImageAddressesRequest = {
+            images: readyAddresses.value.map((address) => ({
+                url: address,
+                label:
+                    labelChoice.value === "file-names"
+                        ? labelFromAddress(address, current)
+                        : {},
+            })),
+            after_position: afterPosition,
+            rights: rights.value,
+        };
+        const navDate = navDateFromText(date.value);
+        if (navDate) {
+            request.nav_date = navDate;
+        }
+        const added = await addImageAddresses(props.serviceId, request);
+        return {
+            ...added,
+            warnings: [],
+            summary: $ngettext(
+                "Added %{count} image from its address",
+                "Added %{count} images from their addresses",
+                added.images.length,
+            ),
+        };
+    });
+}
+
+// Adds images in one request, then reports and closes; or says why not.
+async function addByRequest(
+    request: (afterPosition: number | null) => Promise<AddedByRequest>,
+): Promise<void> {
+    const afterPosition = chosenAfterPosition();
+    isAddingByRequest.value = true;
+    addError.value = null;
+    try {
+        const added = await request(afterPosition);
         emit(ADDED_EVENT, {
             imageIds: added.images.map((image) => image.id),
             afterPosition,
         });
         toast.add({
             severity: "success",
-            summary: interpolate(
-                $ngettext(
-                    "Added %{count} image from the manifest",
-                    "Added %{count} images from the manifest",
-                    added.images.length,
-                ),
-                { count: added.images.length },
-            ),
+            summary: interpolate(added.summary, {
+                count: added.images.length,
+            }),
             detail: addedDetail(added.servers_added, added.warnings),
             life: TOAST_LIFE_MS,
         });
@@ -303,7 +393,7 @@ async function addCanvases(): Promise<void> {
         addError.value =
             caught instanceof Error ? caught.message : String(caught);
     } finally {
-        isAddingCanvases.value = false;
+        isAddingByRequest.value = false;
     }
 }
 
@@ -355,17 +445,6 @@ function addedDetail(
                 >
                     {{ option.label }}
                 </button>
-                <LaterFeature :message="laterFeatures.imageUrls">
-                    <button
-                        class="source"
-                        role="tab"
-                        type="button"
-                        aria-selected="false"
-                        :disabled="true"
-                    >
-                        {{ $gettext("From image URLs") }}
-                    </button>
-                </LaterFeature>
             </div>
 
             <UploadList
@@ -376,9 +455,15 @@ function addedDetail(
                 @file-removed="removeFile($event.key)"
             />
             <ManifestSource
-                v-else
+                v-else-if="source === 'manifest'"
                 v-model:preview="manifestPreview"
                 v-model:chosen="chosenCanvases"
+                :service-id="props.serviceId"
+                :is-busy="isBusy"
+            />
+            <ImageUrlsSource
+                v-else
+                v-model:preview="addressesPreview"
                 :service-id="props.serviceId"
                 :is-busy="isBusy"
             />
@@ -431,7 +516,7 @@ function addedDetail(
             </fieldset>
 
             <fieldset
-                v-if="source === 'upload'"
+                v-if="source !== 'manifest'"
                 class="starting"
                 :disabled="isLocked"
             >

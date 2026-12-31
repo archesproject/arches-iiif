@@ -13,12 +13,15 @@ import {
     ApiError,
     checkManifestImages,
     uploadServiceImage,
+    addImageAddresses,
+    checkImageAddresses,
 } from "@/arches_iiif/api.ts";
 import { makeImage, mountPage } from "@/arches_iiif/test-utils.ts";
 
 import type { VueWrapper } from "@vue/test-utils";
 import type { AddedEvent } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
 import type {
+    ImageAddressesPreview,
     ManifestCanvas,
     ManifestImagesPreview,
 } from "@/arches_iiif/types.ts";
@@ -28,11 +31,15 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     uploadServiceImage: vi.fn(),
     checkManifestImages: vi.fn(),
     addManifestImages: vi.fn(),
+    checkImageAddresses: vi.fn(),
+    addImageAddresses: vi.fn(),
 }));
 
 const uploadMock = vi.mocked(uploadServiceImage);
 const checkMock = vi.mocked(checkManifestImages);
 const addCanvasesMock = vi.mocked(addManifestImages);
+const checkAddressesMock = vi.mocked(checkImageAddresses);
+const addAddressesMock = vi.mocked(addImageAddresses);
 
 const MANIFEST = "https://museum.example/iiif/letters/manifest";
 const PARTNER_IMAGES = "https://images.museum.example/iiif/3/";
@@ -93,6 +100,38 @@ async function chooseFiles(wrapper: VueWrapper, files: File[]) {
     await input.trigger("change");
 }
 
+// The dialog as the Images tab hosts it, with the page's toasts.
+async function openOn(tab: string, props: Record<string, unknown> = {}) {
+    const added: AddedEvent[] = [];
+    const visible = ref(true);
+    const Host = defineComponent({
+        setup() {
+            return () =>
+                h("div", [
+                    h(AddImagesDialog, {
+                        visible: visible.value,
+                        "onUpdate:visible": (value: boolean) =>
+                            (visible.value = value),
+                        serviceId: "service-1",
+                        serviceTitle: "Ledger",
+                        serviceRights: CC_BY,
+                        imageCount: 12,
+                        selectedPosition: null,
+                        hasSections: false,
+                        initialFiles: [],
+                        onAdded: (event: AddedEvent) => added.push(event),
+                        ...props,
+                    }),
+                    h(Toast),
+                ]);
+        },
+    });
+    const { wrapper } = await mountPage(Host);
+    await flushPromises();
+    await buttonLabelled(tab).trigger("click");
+    return { wrapper, added, visible };
+}
+
 enableAutoUnmount(afterEach);
 
 beforeEach(() => {
@@ -115,7 +154,7 @@ describe("AddImagesDialog", () => {
         ).toEqual([
             ["Upload files", false],
             ["From a IIIF manifest", false],
-            ["From image URLs", true],
+            ["From image URLs", false],
         ]);
         expect(buttonLabelled("Cancel").exists()).toBe(true);
         expect(
@@ -477,37 +516,8 @@ describe("AddImagesDialog", () => {
             };
         }
 
-        // The dialog as the Images tab hosts it, with the page's toasts.
-        async function openOnManifest(props: Record<string, unknown> = {}) {
-            const added: AddedEvent[] = [];
-            const visible = ref(true);
-            const Host = defineComponent({
-                setup() {
-                    return () =>
-                        h("div", [
-                            h(AddImagesDialog, {
-                                visible: visible.value,
-                                "onUpdate:visible": (value: boolean) =>
-                                    (visible.value = value),
-                                serviceId: "service-1",
-                                serviceTitle: "Ledger",
-                                serviceRights: CC_BY,
-                                imageCount: 12,
-                                selectedPosition: null,
-                                hasSections: false,
-                                initialFiles: [],
-                                onAdded: (event: AddedEvent) =>
-                                    added.push(event),
-                                ...props,
-                            }),
-                            h(Toast),
-                        ]);
-                },
-            });
-            const { wrapper } = await mountPage(Host);
-            await flushPromises();
-            await buttonLabelled("From a IIIF manifest").trigger("click");
-            return { wrapper, added, visible };
+        function openOnManifest(props: Record<string, unknown> = {}) {
+            return openOn("From a IIIF manifest", props);
         }
 
         function addressInput(): HTMLInputElement {
@@ -765,6 +775,233 @@ describe("AddImagesDialog", () => {
                 "Drop image files here",
             );
             expect(inDialog(".starting").length).toBe(1);
+        });
+    });
+
+    describe("from image URLs", () => {
+        const READY = `${PARTNER_IMAGES}letter%201.jpg`;
+        const SECOND = `${PARTNER_IMAGES}letter-2`;
+        const GONE = `${PARTNER_IMAGES}gone`;
+
+        function previewOf(): ImageAddressesPreview {
+            return {
+                images: [
+                    {
+                        address: READY,
+                        width: 2000,
+                        height: 3000,
+                        api_version: "3",
+                        error: "",
+                    },
+                    {
+                        address: GONE,
+                        width: null,
+                        height: null,
+                        api_version: null,
+                        error: "No answer.",
+                    },
+                    {
+                        address: SECOND,
+                        width: 800,
+                        height: 600,
+                        api_version: "2",
+                        error: "",
+                    },
+                ],
+                servers: [
+                    {
+                        base_url: PARTNER_IMAGES,
+                        api_version: "3",
+                        image_count: 2,
+                        server_id: null,
+                        kind: "partner",
+                        answers: true,
+                        cors_allowed: true,
+                    },
+                ],
+            };
+        }
+
+        function addressesInput(): DOMWrapper<Element> {
+            return inDialog("#add-images-addresses")[0];
+        }
+
+        async function checkAddresses(text: string) {
+            await addressesInput().setValue(text);
+            await buttonLabelled("Check").trigger("click");
+            await flushPromises();
+        }
+
+        it("checks each address and says what it gives", async () => {
+            checkAddressesMock.mockResolvedValue(previewOf());
+            await openOn("From image URLs");
+
+            expect(inDialog(".source.active")[0].text()).toBe(
+                "From image URLs",
+            );
+            expect(inDialog(".starting").length).toBe(1);
+            expect(buttonLabelled("Check").attributes("disabled")).toBe("");
+            await checkAddresses(`${READY}\r\n${GONE}\n${SECOND}/info.json`);
+
+            expect(checkAddressesMock).toHaveBeenCalledWith("service-1", [
+                READY,
+                GONE,
+                `${SECOND}/info.json`,
+            ]);
+            expect(inDialog(".check-text")[0].text()).toContain(
+                "will be added as a partner image server",
+            );
+            expect(inDialog(".found-heading .hint")[0].text()).toBe(
+                "2 of 3 images can be added",
+            );
+            expect(
+                inDialog(".address-row").map((row) => [
+                    row.find(".address").text(),
+                    row.classes("failed"),
+                ]),
+            ).toEqual([
+                [READY, false],
+                [GONE, true],
+                [SECOND, false],
+            ]);
+            expect(inDialog(".address-row .size")[0].text()).toBe(
+                "2000 × 3000",
+            );
+            expect(inDialog(".address-row .reason")[0].text()).toBe(
+                "No answer.",
+            );
+            expect(inDialog(".address-row img")[1].attributes("src")).toBe(
+                `${SECOND}/full/!64,64/0/default.jpg`,
+            );
+            expect(buttonLabelled("Add 2 images").exists()).toBe(true);
+        });
+
+        it("adds the images that can be added, with their starting fields", async () => {
+            checkAddressesMock.mockResolvedValue(previewOf());
+            addAddressesMock.mockResolvedValue({
+                images: [makeImage(5), makeImage(6)],
+                servers_added: [PARTNER_IMAGES],
+            });
+            const { wrapper, added, visible } = await openOn(
+                "From image URLs",
+                { selectedPosition: 4 },
+            );
+            await checkAddresses(`${READY}\n${GONE}\n${SECOND}`);
+            await dateInput().setValue("1921-03");
+
+            await buttonLabelled("Add 2 images").trigger("click");
+            await flushPromises();
+
+            expect(addAddressesMock).toHaveBeenCalledWith("service-1", {
+                images: [
+                    { url: READY, label: { en: ["letter 1"] } },
+                    { url: SECOND, label: { en: ["letter-2"] } },
+                ],
+                after_position: 4,
+                rights: CC_BY,
+                nav_date: "1921-03-01T00:00:00Z",
+            });
+            expect(added).toEqual([
+                {
+                    imageIds: [makeImage(5).id, makeImage(6).id],
+                    afterPosition: 4,
+                },
+            ]);
+            expect(visible.value).toBe(false);
+            const toast = document.body.querySelector(".p-toast")!.textContent;
+            expect(toast).toContain("Added 2 images from their addresses");
+            expect(toast).toContain(
+                `${PARTNER_IMAGES} was added as a partner image server.`,
+            );
+            expect(wrapper.exists()).toBe(true);
+        });
+
+        it("can leave the labels empty, with no date", async () => {
+            checkAddressesMock.mockResolvedValue(previewOf());
+            addAddressesMock.mockResolvedValue({
+                images: [makeImage(13)],
+                servers_added: [],
+            });
+            const { wrapper } = await openOn("From image URLs");
+            await checkAddresses(READY);
+            const labels = wrapper.findAllComponents(Select)[0];
+            expect(
+                (labels.props("options") as { label: string }[]).map(
+                    (option) => option.label,
+                )[0],
+            ).toBe("Names from the addresses");
+
+            labels.vm.$emit("update:modelValue", "empty");
+            await flushPromises();
+            await buttonLabelled("Add 2 images").trigger("click");
+            await flushPromises();
+
+            const request = addAddressesMock.mock.calls[0][1];
+            expect(request.images[0].label).toEqual({});
+            expect(request.after_position).toBeNull();
+            expect(request.nav_date).toBeUndefined();
+            expect(
+                document.body.querySelector(".p-toast")!.textContent,
+            ).toContain("Added 1 image from its address");
+        });
+
+        it("waits for a valid date, and says why adding failed", async () => {
+            checkAddressesMock.mockResolvedValue(previewOf());
+            addAddressesMock.mockRejectedValue(
+                new ApiError(
+                    400,
+                    "https://images.example/gone: No answer.",
+                    {},
+                ),
+            );
+            const { visible } = await openOn("From image URLs");
+            await checkAddresses(READY);
+
+            await dateInput().setValue("March");
+            expect(buttonLabelled("Add 2 images").attributes("disabled")).toBe(
+                "",
+            );
+            await dateInput().setValue("");
+            await buttonLabelled("Add 2 images").trigger("click");
+            await flushPromises();
+
+            expect(inDialog(".note.failed")[0].text()).toBe(
+                "https://images.example/gone: No answer.",
+            );
+            expect(visible.value).toBe(true);
+        });
+
+        it("says why the addresses couldn't be checked, until they change", async () => {
+            checkAddressesMock.mockRejectedValueOnce(
+                new ApiError(400, "Add at most 100 images at a time.", {}),
+            );
+            checkAddressesMock.mockRejectedValueOnce("offline");
+            await openOn("From image URLs");
+
+            await checkAddresses(READY);
+            expect(inDialog(".p-message")[0].text()).toContain(
+                "Add at most 100 images at a time.",
+            );
+            await checkAddresses(SECOND);
+            expect(inDialog(".p-message")[0].text()).toContain("offline");
+
+            await addressesInput().setValue("");
+            expect(inDialog(".p-message")).toEqual([]);
+        });
+
+        it("forgets what was found when the addresses change", async () => {
+            checkAddressesMock.mockResolvedValue(previewOf());
+            await openOn("From image URLs");
+            await checkAddresses(READY);
+
+            await addressesInput().setValue(SECOND);
+
+            expect(inDialog(".address-row")).toEqual([]);
+            expect(
+                inDialog(".footer button").some((button) =>
+                    button.text().startsWith("Add "),
+                ),
+            ).toBe(false);
         });
     });
 });

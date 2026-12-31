@@ -56,7 +56,7 @@ The Images and Viewer tabs change with the number of images in a service.
 |---|---|---|
 | Main, NewService | 2 | `LibraryPage`, `ServiceCard`, `NewServicePage` |
 | Svc1Images, Svc3Images, Svc20Images, Svc200Images | 2 | `ServicePage`, `ServiceHeader`, `ImagesTab`, `ImageGrid`, `ImageCard`, `FieldCoverage`, `ImageEditPanel`, `BulkEditPanel`, `ImageFieldsForm` |
-| Svc200Add, Svc200Added | 2 | `AddImagesDialog`, `UploadList`, `ImagesTab` (the "Just added" banner and filter); its **From a IIIF manifest** tab, `ManifestSource` (7e) |
+| Svc200Add, Svc200Added | 2 | `AddImagesDialog`, `UploadList`, `ImagesTab` (the "Just added" banner and filter); its **From a IIIF manifest** tab, `ManifestSource` (7e); its **From image URLs** tab, `ImageUrlsSource` (7f) |
 | Svc1Viewer, Svc3Viewer | 3 | `ViewerTab`, `ViewerToolbar`, `OpenSeadragonViewer`, `ThumbnailStrip`, `ImageEditPanel`, `SidePanel` |
 | Svc20Viewer, Svc20ViewerFix, Svc200Viewer | 3 | `ThumbnailStrip` (whole and marked), `OverviewBar`, `FixImagePanel`, `useViewerStrip` |
 | Svc200ViewerRead, Svc20ViewerSections | 3 | `ContentsPanel`, `useServiceChoices` (cover and open-here in `FixImagePanel`) |
@@ -193,7 +193,10 @@ Its tabs (6g) follow RemoteImages, RemoteViewer, RemoteSections and RemoteDetail
 
 The Add images dialog's **From a IIIF manifest** tab (7e, `ManifestSource`) adds some of another manifest's canvases to an editable service ([Partner services](../partner-services.md#adding-images-from-a-manifest)). Paste or drop the address and **Check**. The tab then shows the manifest's title, provider, image count and Presentation version, and the same server checks as `PartnerServiceDialog`. Below them is a grid of every canvas with its thumbnail, number and label. Every canvas with a IIIF image starts ticked, with **All** and **None** and "N of M chosen"; a canvas without one is shown greyed out ("No IIIF image") and can't be ticked. **Where they go** is the same as for uploads: at the end, or after the selected image. Add closes the dialog, says how many were added and names any partner server added, and the Images tab shows just the new images, as after an upload.
 
-Svc200Add draws only the Upload files tab, so this tab follows the dialog's own layout and the partner dialog's checks. Differences from what an upload offers:
+Svc200Add draws only the Upload files tab, so this tab follows the dialog's own layout and the partner dialog's checks. There is no **Start them with**: the images keep the manifest's labels, rights and other fields, as the tab says.
 
-- There is no **Start them with**: the images keep the manifest's labels, rights and other fields, as the tab says.
-- **From image URLs** stays disabled until 7f.
+### Adding images by address
+
+The Add images dialog's **From image URLs** tab (7f, `ImageUrlsSource`) takes IIIF image addresses, one per line ([Partner services](../partner-services.md#adding-images-by-address)). **Check** lists each image with its thumbnail, address and size, or why it can't be added (in red), under the server checks, with "N of M images can be added". **Where they go** and **Start them with** are as for uploads; the labels option reads "Names from the addresses": the last part of each address, without an extension. Add adds the images that can be added, and the tab reports as the manifest tab does.
+
+Svc200Add doesn't draw this tab either; it follows the Upload files tab, with the address box in place of the file list.

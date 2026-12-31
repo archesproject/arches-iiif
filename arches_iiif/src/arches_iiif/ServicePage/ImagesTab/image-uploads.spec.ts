@@ -4,6 +4,7 @@ import {
     droppedFiles,
     fileSize,
     isFileDrag,
+    labelFromAddress,
     labelFromFileName,
     uploadFiles,
     uploadFor,
@@ -58,6 +59,25 @@ function dragWith(types: string[], files: File[] = []): DragEvent {
 
 beforeEach(() => {
     vi.resetAllMocks();
+});
+
+describe("labelFromAddress", () => {
+    it("uses the address's last part, decoded, without its extension", () => {
+        expect(
+            labelFromAddress("https://images.example/iiif/3/p%2012.jpg/", "en"),
+        ).toEqual({ en: ["p 12"] });
+        expect(
+            labelFromAddress("https://images.example/iiif/2/a", "fr"),
+        ).toEqual({ fr: ["a"] });
+    });
+
+    it("keeps an address that isn't encoded as it is", () => {
+        expect(
+            labelFromAddress("https://images.example/50%.tif", "en"),
+        ).toEqual({
+            en: ["50%"],
+        });
+    });
 });
 
 describe("labelFromFileName", () => {

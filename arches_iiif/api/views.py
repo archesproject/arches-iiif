@@ -24,6 +24,7 @@ from arches.app.models.models import Plugin
 
 from arches_iiif import (
     checks,
+    image_urls,
     manifest_images,
     ordering,
     partners,
@@ -36,6 +37,8 @@ from arches_iiif.api.serializers import (
     FieldValueSerializer,
     ImageServerDetailSerializer,
     ImageServerSerializer,
+    ImageAddressesAddSerializer,
+    ImageAddressesSerializer,
     ImageUploadSerializer,
     ManifestImagesSerializer,
     PartnerCheckSerializer,
@@ -512,6 +515,47 @@ class ManifestImagesView(ServiceImagesMixin, APIView):
             {
                 "images": ServiceImageSerializer(images, many=True).data,
                 "warnings": warnings,
+                "servers_added": [server.base_url for server in servers],
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ImageAddressesCheckView(ServiceImagesMixin, APIView):
+    """Say what each image address gives. Nothing is saved."""
+
+    def post(self, request, service_id):
+        serializer = ImageAddressesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            found = image_urls.check(
+                serializer.validated_data["urls"], origin=site_origin(request)
+            )
+        except image_urls.AddressError as error:
+            raise ValidationError({"urls": [str(error)]})
+        return Response(found)
+
+
+class ImageAddressesView(ServiceImagesMixin, APIView):
+    """Add images by their IIIF image addresses."""
+
+    def post(self, request, service_id):
+        serializer = ImageAddressesAddSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        fields = {key: data[key] for key in ("rights", "nav_date") if data.get(key)}
+        try:
+            images, servers = image_urls.add(
+                self.get_service(),
+                data["images"],
+                after_position=data.get("after_position"),
+                fields=fields,
+            )
+        except image_urls.AddressError as error:
+            raise ValidationError({"urls": [str(error)]})
+        return Response(
+            {
+                "images": ServiceImageSerializer(images, many=True).data,
                 "servers_added": [server.base_url for server in servers],
             },
             status=status.HTTP_201_CREATED,

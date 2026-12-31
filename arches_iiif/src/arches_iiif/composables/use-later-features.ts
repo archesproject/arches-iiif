@@ -17,7 +17,6 @@ export interface LaterFeatures {
     upload: string;
     contentState: string;
     viewLinks: string;
-    imageUrls: string;
     sectionPlacement: string;
 }
 
@@ -63,9 +62,6 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         viewLinks: $gettext(
             "Copying a link to what is on screen is coming in a later release.",
-        ),
-        imageUrls: $gettext(
-            "Adding images from image URLs is coming in a later release.",
         ),
         sectionPlacement: $gettext(
             "Placing new images in a section comes with the Sections tab, in a later release.",
