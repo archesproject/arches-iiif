@@ -32,6 +32,8 @@ const props = defineProps<{
     thumbnails: string[];
     canEdit: boolean;
     isSaving: boolean;
+    // Just saved by its Save.
+    isSaved: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -129,12 +131,26 @@ const { $gettext, interpolate } = useGettext();
                 v-if="props.isOpen && props.canEdit"
                 class="row-actions"
             >
+                <span
+                    v-if="props.isSaved"
+                    class="saved"
+                    role="status"
+                >
+                    <i
+                        class="pi pi-check"
+                        aria-hidden="true"
+                    />
+                    <span>{{ $gettext("Saved") }}</span>
+                </span>
+                <!-- Keeps the focus in the field, so Save saves what is
+                     being typed rather than leaving the field saving it. -->
                 <Button
                     class="save"
                     size="small"
                     :label="$gettext('Save')"
                     :loading="props.isSaving"
                     :disabled="props.isSaving"
+                    @mousedown.prevent
                     @click="emit(SAVE_REQUESTED_EVENT)"
                 />
                 <TrashButton
@@ -183,6 +199,15 @@ const { $gettext, interpolate } = useGettext();
     flex: none;
     align-items: center;
     gap: 0.6rem;
+}
+
+.section-row .summary-line .saved {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--iiif-success-color);
+    font-size: 1.2rem;
+    font-weight: 600;
 }
 
 .section-row .twisty,

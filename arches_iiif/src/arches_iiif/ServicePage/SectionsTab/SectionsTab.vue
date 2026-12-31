@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from "vue";
+import { computed, onBeforeUnmount, ref, toRef, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
@@ -51,6 +51,7 @@ import type {
     DeleteSectionChildren,
     LanguageMap,
     Section,
+    SectionChanges,
 } from "@/arches_iiif/types.ts";
 
 interface OutlineRow {
@@ -72,6 +73,8 @@ const INDENT_STEP_REM = 2.6;
 // Below this depth (0 is the top level) the outline gets a note.
 const DEEP_LEVEL = 3;
 const ROW_THUMBNAILS = 3;
+// How long a section's "Saved" shows.
+const SAVED_SHOWN_MS = 3000;
 const THUMBNAIL_SIZE = 48;
 // IIIF's key for text in no particular language.
 const NO_LANGUAGE = "none";
@@ -132,6 +135,9 @@ const editorError = ref("");
 const deleteDialogVisible = ref(false);
 // The open section's editor (only the open row has one).
 const openEditors = ref<InstanceType<typeof SectionEditor>[]>([]);
+// The section just saved by its Save, while "Saved" shows.
+const savedId = ref<string | null>(null);
+let savedTimer: ReturnType<typeof setTimeout> | undefined;
 
 const band = computed(() => sizeBand(images.value.length));
 // A partner's sections can't be changed here.
@@ -387,7 +393,10 @@ const toDelete = computed(() => {
 
 watch(openId, () => {
     editorError.value = "";
+    savedId.value = null;
 });
+
+onBeforeUnmount(() => clearTimeout(savedTimer));
 
 function nameOf(section: Section): string {
     return textIn(section.label, current) || $gettext("Untitled section");
@@ -430,9 +439,36 @@ function languageTitle(section: Section): string {
     );
 }
 
-// Its fields save when left; Save saves what is still being typed.
-function saveOpen(): void {
-    openEditors.value[0]?.save();
+// Its fields save when left; Save saves what is still being typed, in one
+// change, then says so.
+async function saveOpen(section: Section): Promise<void> {
+    const edits = openEditors.value[0].unsavedEdits();
+    const changes: SectionChanges = {
+        ...(edits.label === null
+            ? {}
+            : {
+                  label: withEditedText(
+                      section.label,
+                      editingLanguage.value,
+                      edits.label,
+                  ),
+              }),
+        ...(edits.range ? rangeChanges(edits.range) : {}),
+    };
+    if (edits.label !== null || edits.range) {
+        editorError.value = await change(section, changes);
+    }
+    if (!editorError.value) {
+        showSaved(section.id);
+    }
+}
+
+function showSaved(sectionId: string): void {
+    clearTimeout(savedTimer);
+    savedId.value = sectionId;
+    savedTimer = setTimeout(() => {
+        savedId.value = null;
+    }, SAVED_SHOWN_MS);
 }
 
 function pick(section: Section): void {
@@ -804,9 +840,10 @@ function addImages(): void {
                         :thumbnails="row.thumbnails"
                         :can-edit="!isReadOnly"
                         :is-saving="isSaving"
+                        :is-saved="savedId === row.section.id"
                         @picked="pick(row.section)"
                         @children-toggled="toggleChildren(row.section)"
-                        @save-requested="saveOpen"
+                        @save-requested="saveOpen(row.section)"
                         @delete-requested="deleteDialogVisible = true"
                     >
                         <SectionEditor

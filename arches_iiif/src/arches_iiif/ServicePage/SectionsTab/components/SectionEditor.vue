@@ -9,6 +9,8 @@ import Message from "openvue/message";
 
 import PanelField from "@/arches_iiif/ServicePage/components/PanelField.vue";
 
+import type { SectionEdits } from "@/arches_iiif/ServicePage/SectionsTab/types.ts";
+
 const LABEL_CHANGED_EVENT = "label-changed" as const;
 const RANGE_CHANGED_EVENT = "range-changed" as const;
 const VIEWER_REQUESTED_EVENT = "viewer-requested" as const;
@@ -23,8 +25,8 @@ interface RangeChangedEvent {
     last: number;
 }
 
-// An open section's own fields, each saved when it is left or by save()
-// (its row's Save), then the default slot (its images and Other fields),
+// An open section's own fields, each saved when it is left (its row's Save
+// saves what unsavedEdits() gives), then the default slot (its images and Other fields),
 // then links to its images.
 const props = defineProps<{
     sectionId: string;
@@ -51,7 +53,7 @@ const emit = defineEmits<{
     (event: typeof IMAGES_REQUESTED_EVENT): void;
 }>();
 
-defineExpose({ save });
+defineExpose({ unsavedEdits });
 
 const { $gettext } = useGettext();
 
@@ -69,30 +71,47 @@ watch(
     },
 );
 
-function saveLabel(): void {
-    if (labelText.value.trim() !== props.label) {
-        emit(LABEL_CHANGED_EVENT, { label: labelText.value });
-    }
-}
-
-function save(): void {
-    saveLabel();
-    saveRange();
+function labelEdit(): string | null {
+    return labelText.value.trim() !== props.label ? labelText.value : null;
 }
 
 // A blank edge goes back to what it was.
-function saveRange(): void {
+function rangeEdit(): RangeChangedEvent | null {
     const chosen = {
         first: first.value ?? props.firstPosition,
         last: last.value ?? props.lastPosition,
     };
     first.value = chosen.first;
     last.value = chosen.last;
-    if (
-        chosen.first !== props.firstPosition ||
+    return chosen.first !== props.firstPosition ||
         chosen.last !== props.lastPosition
-    ) {
-        emit(RANGE_CHANGED_EVENT, chosen);
+        ? chosen
+        : null;
+}
+
+function unsavedEdits(): SectionEdits {
+    return { label: labelEdit(), range: rangeEdit() };
+}
+
+// Not while saving: Save disables the field it left the focus in, which
+// fires its change before the saved label arrives.
+function saveLabel(): void {
+    if (props.isSaving) {
+        return;
+    }
+    const label = labelEdit();
+    if (label !== null) {
+        emit(LABEL_CHANGED_EVENT, { label });
+    }
+}
+
+function saveRange(): void {
+    if (props.isSaving) {
+        return;
+    }
+    const range = rangeEdit();
+    if (range) {
+        emit(RANGE_CHANGED_EVENT, range);
     }
 }
 </script>

@@ -180,6 +180,15 @@ async function open(wrapper: VueWrapper, label: string): Promise<void> {
         .trigger("click");
 }
 
+// Types into an input without leaving it (setValue also fires change).
+async function typeInto(
+    input: DOMWrapper<Element>,
+    text: string,
+): Promise<void> {
+    (input.element as HTMLInputElement).value = text;
+    await input.trigger("input");
+}
+
 // The open section's own Delete, on its summary line.
 function deleteButton(wrapper: VueWrapper): DOMWrapper<HTMLButtonElement> {
     return wrapper.find<HTMLButtonElement>(
@@ -958,25 +967,79 @@ describe("SectionsTab", () => {
             );
         });
 
-        it("saves the label still being typed with Save", async () => {
-            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
-            vi.mocked(updateSection).mockResolvedValue(VOL_1);
-            await open(wrapper, "Vol. 1");
+        it("saves the label and edges still being typed in one change with Save, then says so", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_2, INDEX]);
+            vi.mocked(updateSection).mockResolvedValue(INDEX);
+            await open(wrapper, "Index");
 
-            await wrapper.find(".section-editor input").setValue("Volume 1");
+            await typeInto(wrapper.find(".section-editor input"), "Indexes");
+            const edges = wrapper.findAllComponents(InputNumber);
+            edges[0].vm.$emit("update:modelValue", 70);
+            await edges[0].vm.$nextTick();
+            const save = wrapper.find(
+                ".section-row.is-open .row-actions .save",
+            );
+            const press = new MouseEvent("mousedown", { cancelable: true });
+            save.element.dispatchEvent(press);
+            expect(press.defaultPrevented).toBe(true);
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+            try {
+                await save.trigger("click");
+                await flushPromises();
+
+                expect(updateSection).toHaveBeenCalledTimes(1);
+                expect(updateSection).toHaveBeenCalledWith(
+                    "service-1",
+                    "index",
+                    {
+                        label: { en: ["Indexes"] },
+                        first_image: "image-70",
+                        last_image: "image-80",
+                    },
+                );
+                expect(wrapper.find(".row-actions .saved").text()).toBe(
+                    "Saved",
+                );
+
+                vi.advanceTimersByTime(3000);
+                await flushPromises();
+                expect(wrapper.find(".row-actions .saved").exists()).toBe(
+                    false,
+                );
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("doesn't save again when Save disables the field being typed in", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+            let finishSaving = (): void => {};
+            vi.mocked(updateSection).mockReturnValue(
+                new Promise((resolve) => {
+                    finishSaving = () => resolve(VOL_1);
+                }),
+            );
+            await open(wrapper, "Vol. 1");
+            const label = wrapper.find(".section-editor input");
+
+            await typeInto(label, "Volume 1");
             await wrapper
                 .find(".section-row.is-open .row-actions .save")
                 .trigger("click");
+            // Disabling it fires change; trigger() skips a disabled field.
+            label.element.dispatchEvent(new Event("change"));
+            wrapper
+                .findAllComponents(InputNumber)[0]
+                .vm.$emit("blur", new FocusEvent("blur"));
+            await flushPromises();
+            finishSaving();
             await flushPromises();
 
             expect(updateSection).toHaveBeenCalledTimes(1);
-            expect(updateSection).toHaveBeenCalledWith("service-1", "vol-1", {
-                label: { en: ["Volume 1"] },
-            });
         });
 
-        it("saves nothing with Save when nothing changed", async () => {
-            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+        it("says Saved with nothing to save, until another section opens", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
             await open(wrapper, "Vol. 1");
 
             await wrapper
@@ -985,6 +1048,28 @@ describe("SectionsTab", () => {
             await flushPromises();
 
             expect(updateSection).not.toHaveBeenCalled();
+            expect(wrapper.find(".row-actions .saved").exists()).toBe(true);
+
+            await open(wrapper, "Vol. 2");
+            await open(wrapper, "Vol. 1");
+            expect(wrapper.find(".row-actions .saved").exists()).toBe(false);
+        });
+
+        it("doesn't say Saved when Save fails", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+            vi.mocked(updateSection).mockRejectedValue(new Error("Offline"));
+            await open(wrapper, "Vol. 1");
+
+            await typeInto(wrapper.find(".section-editor input"), "Volume 1");
+            await wrapper
+                .find(".section-row.is-open .row-actions .save")
+                .trigger("click");
+            await flushPromises();
+
+            expect(wrapper.find(".section-editor .save-error").text()).toBe(
+                "Offline",
+            );
+            expect(wrapper.find(".row-actions .saved").exists()).toBe(false);
         });
 
         it("edits the label in the page's editing language", async () => {

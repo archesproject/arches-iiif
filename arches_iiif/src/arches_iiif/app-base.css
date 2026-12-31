@@ -72,6 +72,8 @@
     /* Deleting: the danger card's outline and its title. */
     --iiif-danger-color: var(--p-red-700);
     --iiif-danger-border: var(--p-red-200);
+    /* Done: such as a section's "Saved". */
+    --iiif-success-color: var(--p-green-700);
 }
 
 .arches-dark
@@ -116,6 +118,7 @@
     --iiif-tag-danger-color: var(--p-tag-danger-color, var(--p-red-300));
     --iiif-danger-color: var(--p-red-300);
     --iiif-danger-border: color-mix(in srgb, var(--p-red-500), transparent 60%);
+    --iiif-success-color: var(--p-green-300);
 }
 
 .iiif-app {
