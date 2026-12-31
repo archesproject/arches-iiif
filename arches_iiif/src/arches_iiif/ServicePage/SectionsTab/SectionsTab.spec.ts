@@ -230,7 +230,7 @@ describe("SectionsTab", () => {
             expect(router.currentRoute.value.query).toEqual({ add: "1" });
         });
 
-        it("adds a section by hand over every image, and opens it", async () => {
+        it("adds a first section over every image, and opens it", async () => {
             const { wrapper } = await mountTab(makeImages(3));
             const added = makeSection("new", 1, 3, {
                 label: { en: ["New section"] },
@@ -240,6 +240,9 @@ describe("SectionsTab", () => {
 
             expect(wrapper.find(".empty").text()).toContain(
                 "front, back and detail",
+            );
+            expect(wrapper.find(".empty button").text()).toBe(
+                "Add first section",
             );
             await wrapper.find(".empty button").trigger("click");
             await flushPromises();

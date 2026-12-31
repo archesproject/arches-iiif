@@ -902,7 +902,7 @@ function addImages(): void {
                         <Button
                             v-if="canAdd"
                             variant="outlined"
-                            :label="$gettext('Add one section by hand')"
+                            :label="$gettext('Add first section')"
                             :disabled="isSaving"
                             @click="addSection"
                         />
