@@ -86,24 +86,6 @@ function makeSectionField(id: string, label: string): FieldDefinition {
     };
 }
 
-function makeImageField(id: string, label: string): FieldDefinition {
-    return { ...makeSectionField(id, label), level: "image" };
-}
-
-function makeImageValue(
-    definition: string,
-    position: number,
-    text: string,
-): FieldValue {
-    return {
-        id: `${definition}-${position}`,
-        definition,
-        image: `image-${position}`,
-        section: null,
-        value: { en: [text] },
-    };
-}
-
 // Images labelled "Vol. 1, p. 1" to "Vol. 1, p. 20", then "Vol. 2, p. 1"
 // to "Vol. 2, p. 10".
 function makeLabelledImages(): ServiceImage[] {
@@ -198,6 +180,13 @@ async function open(wrapper: VueWrapper, label: string): Promise<void> {
         .trigger("click");
 }
 
+// The open section's own Delete, on its summary line.
+function deleteButton(wrapper: VueWrapper): DOMWrapper<HTMLButtonElement> {
+    return wrapper.find<HTMLButtonElement>(
+        ".section-row.is-open .row-actions .delete button",
+    );
+}
+
 function titleButton(
     wrapper: VueWrapper,
     name: string,
@@ -262,14 +251,14 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".empty").exists()).toBe(false);
         });
 
-        it("offers to create sections from fields, and from labels only when they fall into runs", async () => {
+        it("offers to create sections from labels only when they fall into runs", async () => {
             const { wrapper } = await mountTab(makeImages(20));
 
             expect(
                 wrapper
                     .findAll(".title-line button")
                     .map((button) => button.text()),
-            ).toEqual(["Create from fields…", "+ Add section"]);
+            ).toEqual(["+ Add section"]);
             expect(wrapper.find(".empty").text()).toContain(
                 "front, back and detail",
             );
@@ -348,55 +337,6 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".section-row.is-open").exists()).toBe(false);
         });
 
-        it("creates sections from fields picked in a dialog", async () => {
-            vi.mocked(fetchFields).mockResolvedValue([
-                makeImageField("box", "Box"),
-            ]);
-            vi.mocked(fetchFieldValues).mockResolvedValue(
-                // Image 20 has no box.
-                pageOf(
-                    makeImages(19).map((image) =>
-                        makeImageValue(
-                            "box",
-                            image.position,
-                            image.position <= 12 ? "Box 1" : "Box 2",
-                        ),
-                    ),
-                ),
-            );
-            const { wrapper } = await mountTab(makeImages(20));
-            vi.mocked(replaceSections).mockResolvedValue([]);
-
-            await titleButton(wrapper, "Create from fields…").trigger("click");
-            await flushPromises();
-
-            const dialog = document.body.querySelector(".p-dialog")!;
-            expect(dialog.textContent).toContain("Create sections from fields");
-            expect(dialog.textContent).toContain("Box 1Images 1–12");
-            dialogButton("Create sections").click();
-            await flushPromises();
-
-            expect(replaceSections).toHaveBeenCalledWith("service-1", [
-                {
-                    key: "0",
-                    parent: null,
-                    label: { en: ["Box 1"] },
-                    first_image: "image-1",
-                    last_image: "image-12",
-                },
-                {
-                    key: "1",
-                    parent: null,
-                    label: { en: ["Box 2"] },
-                    first_image: "image-13",
-                    last_image: "image-19",
-                },
-            ]);
-            expect(wrapper.find(".done-message span").text()).toBe(
-                "Created 2 sections from fields.",
-            );
-        });
-
         it("says when the sections weren't created", async () => {
             const { wrapper } = await mountTab(makeLabelledImages(), [
                 VOL_1_RUN,
@@ -422,7 +362,7 @@ describe("SectionsTab", () => {
             vi.mocked(deleteSection).mockResolvedValue();
             fetchSectionsMock.mockResolvedValue([VOL_1]);
             await open(wrapper, "Vol. 2");
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             dialogButton("Delete").click();
             await flushPromises();
@@ -846,7 +786,7 @@ describe("SectionsTab", () => {
             ]);
 
             await open(wrapper, "Vol. 2");
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
 
             const dialog = document.body.querySelector(".p-dialog")!;
@@ -882,7 +822,7 @@ describe("SectionsTab", () => {
             fetchSectionsMock.mockResolvedValue([]);
 
             await open(wrapper, "Index");
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             expect(
                 document.body.querySelector(".p-dialog")!.textContent,
@@ -913,7 +853,7 @@ describe("SectionsTab", () => {
                 INDEX,
             ]);
             await open(wrapper, "Vol. 2");
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
 
             document.body
@@ -944,7 +884,8 @@ describe("SectionsTab", () => {
             vi.mocked(deleteSection).mockResolvedValue();
             fetchSectionsMock.mockResolvedValue([]);
 
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await open(wrapper, "Untitled section");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             dialogButton("Delete section").click();
             await flushPromises();
@@ -959,7 +900,8 @@ describe("SectionsTab", () => {
             vi.mocked(deleteSection).mockResolvedValue();
             fetchSectionsMock.mockResolvedValue([]);
 
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await open(wrapper, "Vol. 1");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             expect(
                 document.body.querySelector(".p-dialog fieldset"),
@@ -969,7 +911,7 @@ describe("SectionsTab", () => {
 
             expect(deleteSection).not.toHaveBeenCalled();
 
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             dialogButton("Delete section").click();
             await flushPromises();
@@ -999,6 +941,50 @@ describe("SectionsTab", () => {
                 label: { en: ["Volume 1"] },
             });
             expect(reloadService).toHaveBeenCalled();
+        });
+
+        it("has Save and Delete on its summary line only while open", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+
+            expect(wrapper.find(".row-actions").exists()).toBe(false);
+            await open(wrapper, "Vol. 1");
+
+            expect(wrapper.findAll(".row-actions")).toHaveLength(1);
+            expect(
+                wrapper.find(".section-row.is-open .row-actions .save").text(),
+            ).toBe("Save");
+            expect(deleteButton(wrapper).attributes("aria-label")).toBe(
+                "Delete Vol. 1",
+            );
+        });
+
+        it("saves the label still being typed with Save", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+            vi.mocked(updateSection).mockResolvedValue(VOL_1);
+            await open(wrapper, "Vol. 1");
+
+            await wrapper.find(".section-editor input").setValue("Volume 1");
+            await wrapper
+                .find(".section-row.is-open .row-actions .save")
+                .trigger("click");
+            await flushPromises();
+
+            expect(updateSection).toHaveBeenCalledTimes(1);
+            expect(updateSection).toHaveBeenCalledWith("service-1", "vol-1", {
+                label: { en: ["Volume 1"] },
+            });
+        });
+
+        it("saves nothing with Save when nothing changed", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+            await open(wrapper, "Vol. 1");
+
+            await wrapper
+                .find(".section-row.is-open .row-actions .save")
+                .trigger("click");
+            await flushPromises();
+
+            expect(updateSection).not.toHaveBeenCalled();
         });
 
         it("edits the label in the page's editing language", async () => {
@@ -1533,6 +1519,7 @@ describe("SectionsTab for a partner's service", () => {
         expect(fields.find(".field-row input").attributes("readonly")).toBe("");
         expect(fields.find(".remove-field").exists()).toBe(false);
         expect(fields.find(".add-field").exists()).toBe(false);
+        expect(wrapper.find(".row-actions").exists()).toBe(false);
     });
 
     it("opens a picked image in the Viewer, instead of moving an edge", async () => {

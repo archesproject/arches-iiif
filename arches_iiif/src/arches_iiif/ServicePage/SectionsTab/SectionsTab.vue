@@ -7,7 +7,6 @@ import Button from "openvue/button";
 import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 
-import CreateFromFieldsDialog from "@/arches_iiif/ServicePage/SectionsTab/components/CreateFromFieldsDialog.vue";
 import DeleteSectionDialog from "@/arches_iiif/ServicePage/SectionsTab/components/DeleteSectionDialog.vue";
 import OutlineToolbar from "@/arches_iiif/ServicePage/SectionsTab/components/OutlineToolbar.vue";
 import SectionEditor from "@/arches_iiif/ServicePage/SectionsTab/components/SectionEditor.vue";
@@ -23,10 +22,7 @@ import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { sizeBand } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { useSectionEditing } from "@/arches_iiif/ServicePage/SectionsTab/composables/use-section-editing.ts";
 import { useSectionFields } from "@/arches_iiif/ServicePage/SectionsTab/composables/use-section-fields.ts";
-import {
-    labelHead,
-    labelRuns,
-} from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
+import { labelRuns } from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
 import {
     ancestorsOf,
     descendantsOf,
@@ -50,10 +46,7 @@ import {
 
 import type { PlannedSection } from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
 import type { PositionRange } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
-import type {
-    GroupingColumn,
-    SectionFieldRow,
-} from "@/arches_iiif/ServicePage/SectionsTab/types.ts";
+import type { SectionFieldRow } from "@/arches_iiif/ServicePage/SectionsTab/types.ts";
 import type {
     DeleteSectionChildren,
     LanguageMap,
@@ -82,8 +75,6 @@ const ROW_THUMBNAILS = 3;
 const THUMBNAIL_SIZE = 48;
 // IIIF's key for text in no particular language.
 const NO_LANGUAGE = "none";
-// The grouping column for the images' labels.
-const LABEL_COLUMN = "label";
 // Labels shown in the empty outline, as examples.
 const EXAMPLE_LABELS = 2;
 
@@ -96,8 +87,6 @@ const router = useRouter();
 const { filters, isReadOnly, editingLanguage } = useService();
 const {
     images,
-    imageFields,
-    fieldValues,
     sections,
     sectionFields,
     sectionFieldValues,
@@ -141,7 +130,8 @@ const openId = ref<string | null>(null);
 const collapsedIds = ref(new Set<string>());
 const editorError = ref("");
 const deleteDialogVisible = ref(false);
-const fieldsDialogVisible = ref(false);
+// The open section's editor (only the open row has one).
+const openEditors = ref<InstanceType<typeof SectionEditor>[]>([]);
 
 const band = computed(() => sizeBand(images.value.length));
 // A partner's sections can't be changed here.
@@ -263,22 +253,6 @@ const labelsTitle = computed((): string =>
         { count: labelGroups.value.length },
     ),
 );
-
-const groupingColumns = computed((): GroupingColumn[] => [
-    {
-        id: LABEL_COLUMN,
-        label: $gettext("Label, up to the first comma"),
-        values: imageLabels.value.map((label) => labelHead(label)),
-    },
-    ...imageFields.value.map((field) => ({
-        id: field.id,
-        label: fieldName(field.label),
-        values: images.value.map((image) => {
-            const value = fieldValues.value.get(image.id)?.get(field.id);
-            return value ? textIn(value, current) : "";
-        }),
-    })),
-]);
 
 const emptyText = computed((): string => {
     if (isReadOnly.value) {
@@ -456,6 +430,11 @@ function languageTitle(section: Section): string {
     );
 }
 
+// Its fields save when left; Save saves what is still being typed.
+function saveOpen(): void {
+    openEditors.value[0]?.save();
+}
+
 function pick(section: Section): void {
     openId.value = openId.value === section.id ? null : section.id;
 }
@@ -552,20 +531,6 @@ function createFromLabels(): void {
                 groups.length,
             ),
             { count: groups.length },
-        ),
-    );
-}
-
-function createFromFields(planned: PlannedSection[]): void {
-    void replaceWith(
-        planned,
-        interpolate(
-            $ngettext(
-                "Created %{count} section from fields.",
-                "Created %{count} sections from fields.",
-                planned.length,
-            ),
-            { count: planned.length },
         ),
     );
 }
@@ -682,13 +647,6 @@ function addImages(): void {
                     />
                     <Button
                         size="small"
-                        variant="outlined"
-                        :label="$gettext('Create from fields…')"
-                        :disabled="isSaving"
-                        @click="fieldsDialogVisible = true"
-                    />
-                    <Button
-                        size="small"
                         :label="$gettext('+ Add section')"
                         :disabled="isSaving"
                         @click="addSection"
@@ -799,7 +757,6 @@ function addImages(): void {
                 @outdented="outdentSelected"
                 @added-after="addAfter"
                 @added-inside="addInside"
-                @delete-requested="deleteDialogVisible = true"
             />
             <div
                 v-if="doneMessage"
@@ -845,10 +802,15 @@ function addImages(): void {
                         :are-children-hidden="row.areChildrenHidden"
                         :is-open="openId === row.section.id"
                         :thumbnails="row.thumbnails"
+                        :can-edit="!isReadOnly"
+                        :is-saving="isSaving"
                         @picked="pick(row.section)"
                         @children-toggled="toggleChildren(row.section)"
+                        @save-requested="saveOpen"
+                        @delete-requested="deleteDialogVisible = true"
                     >
                         <SectionEditor
+                            ref="openEditors"
                             :section-id="row.section.id"
                             :label="
                                 editableText(row.section.label, editingLanguage)
@@ -938,13 +900,6 @@ function addImages(): void {
             :inside-count="toDelete.insideCount"
             :parent-label="toDelete.parentLabel"
             @confirmed="removeSelected($event.children)"
-        />
-        <CreateFromFieldsDialog
-            v-model:visible="fieldsDialogVisible"
-            :columns="groupingColumns"
-            :image-count="images.length"
-            :section-count="sections.length"
-            @created="createFromFields($event.planned)"
         />
     </div>
 </template>

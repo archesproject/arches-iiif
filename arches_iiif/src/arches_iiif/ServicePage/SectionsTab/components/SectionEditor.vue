@@ -23,8 +23,9 @@ interface RangeChangedEvent {
     last: number;
 }
 
-// An open section's own fields, each saved when it is left, then the
-// default slot (its images and Other fields), then links to its images.
+// An open section's own fields, each saved when it is left or by save()
+// (its row's Save), then the default slot (its images and Other fields),
+// then links to its images.
 const props = defineProps<{
     sectionId: string;
     label: string;
@@ -50,6 +51,8 @@ const emit = defineEmits<{
     (event: typeof IMAGES_REQUESTED_EVENT): void;
 }>();
 
+defineExpose({ save });
+
 const { $gettext } = useGettext();
 
 const labelText = ref(props.label);
@@ -70,6 +73,11 @@ function saveLabel(): void {
     if (labelText.value.trim() !== props.label) {
         emit(LABEL_CHANGED_EVENT, { label: labelText.value });
     }
+}
+
+function save(): void {
+    saveLabel();
+    saveRange();
 }
 
 // A blank edge goes back to what it was.

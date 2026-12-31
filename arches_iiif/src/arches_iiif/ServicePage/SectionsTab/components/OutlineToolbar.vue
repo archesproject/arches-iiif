@@ -5,10 +5,9 @@ const INDENTED_EVENT = "indented" as const;
 const OUTDENTED_EVENT = "outdented" as const;
 const ADDED_AFTER_EVENT = "added-after" as const;
 const ADDED_INSIDE_EVENT = "added-inside" as const;
-const DELETE_REQUESTED_EVENT = "delete-requested" as const;
 
 // What can be done to the selected section: move it in or out a level, add
-// a section next to it or inside it, or delete it.
+// a section next to it or inside it. Its row saves and deletes it.
 const props = defineProps<{
     // Such as "Vol. 4 › Index".
     path: string;
@@ -25,7 +24,6 @@ const emit = defineEmits<{
     (event: typeof OUTDENTED_EVENT): void;
     (event: typeof ADDED_AFTER_EVENT): void;
     (event: typeof ADDED_INSIDE_EVENT): void;
-    (event: typeof DELETE_REQUESTED_EVENT): void;
 }>();
 
 const { $gettext } = useGettext();
@@ -91,14 +89,6 @@ const { $gettext } = useGettext();
         >
             <span>{{ $gettext("+ Smaller section inside") }}</span>
         </button>
-        <button
-            class="action delete"
-            type="button"
-            :disabled="props.isSaving"
-            @click="emit(DELETE_REQUESTED_EVENT)"
-        >
-            <span>{{ $gettext("Delete…") }}</span>
-        </button>
     </div>
 </template>
 
@@ -148,10 +138,6 @@ const { $gettext } = useGettext();
 .outline-toolbar .action:disabled {
     cursor: default;
     opacity: 0.45;
-}
-
-.outline-toolbar .action.delete {
-    color: var(--p-red-700);
 }
 
 .outline-toolbar svg {

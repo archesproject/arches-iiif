@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { useGettext } from "vue3-gettext";
 
+import Button from "openvue/button";
+
+import TrashButton from "@/arches_iiif/components/TrashButton.vue";
+
 const PICKED_EVENT = "picked" as const;
 const CHILDREN_TOGGLED_EVENT = "children-toggled" as const;
+const SAVE_REQUESTED_EVENT = "save-requested" as const;
+const DELETE_REQUESTED_EVENT = "delete-requested" as const;
 // The twisty's arrow: pointing right when the sections inside are hidden.
 const TWISTY_CLOSED = "M4.5 3l3 3-3 3";
 const TWISTY_OPEN = "M3 4.5l3 3 3-3";
@@ -10,7 +16,8 @@ const CHEVRON_DOWN = "M3 4.5l3 3 3-3";
 const CHEVRON_UP = "M3 7.5l3-3 3 3";
 
 // One section in the outline: a summary that opens it, a twisty when it has
-// sections inside, and its editor (the default slot) while it is open.
+// sections inside, and its editor (the default slot) while it is open. An
+// open, editable section has Save and Delete on its summary line.
 const props = defineProps<{
     label: string;
     rangeText: string;
@@ -23,11 +30,15 @@ const props = defineProps<{
     isOpen: boolean;
     // A few of its first images, as thumbnail URLs.
     thumbnails: string[];
+    canEdit: boolean;
+    isSaving: boolean;
 }>();
 
 const emit = defineEmits<{
     (event: typeof PICKED_EVENT): void;
     (event: typeof CHILDREN_TOGGLED_EVENT): void;
+    (event: typeof SAVE_REQUESTED_EVENT): void;
+    (event: typeof DELETE_REQUESTED_EVENT): void;
 }>();
 
 const { $gettext, interpolate } = useGettext();
@@ -114,6 +125,30 @@ const { $gettext, interpolate } = useGettext();
                     <path :d="props.isOpen ? CHEVRON_UP : CHEVRON_DOWN" />
                 </svg>
             </button>
+            <div
+                v-if="props.isOpen && props.canEdit"
+                class="row-actions"
+            >
+                <Button
+                    class="save"
+                    size="small"
+                    :label="$gettext('Save')"
+                    :loading="props.isSaving"
+                    :disabled="props.isSaving"
+                    @click="emit(SAVE_REQUESTED_EVENT)"
+                />
+                <TrashButton
+                    class="delete"
+                    :label="
+                        interpolate($gettext('Delete %{section}'), {
+                            section: props.label,
+                        })
+                    "
+                    :tooltip="$gettext('Delete this section')"
+                    :disabled="props.isSaving"
+                    @clicked="emit(DELETE_REQUESTED_EVENT)"
+                />
+            </div>
         </div>
         <div
             v-if="props.isOpen"
@@ -141,6 +176,13 @@ const { $gettext, interpolate } = useGettext();
     align-items: center;
     gap: 1rem;
     padding: 0.8rem 1rem;
+}
+
+.section-row .summary-line .row-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.6rem;
 }
 
 .section-row .twisty,
