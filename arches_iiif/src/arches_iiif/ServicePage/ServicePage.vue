@@ -210,10 +210,12 @@ function applyService(changed: Service): void {
 </template>
 
 <style scoped>
+/* As tall as the app leaves it: the header stays and the tab scrolls. */
 .service-page {
     display: flex;
     flex: 1;
     flex-direction: column;
+    min-block-size: 0;
 }
 
 .service-page .header-placeholder {
@@ -230,12 +232,15 @@ function applyService(changed: Service): void {
     text-decoration: none;
 }
 
-/* Each tab sets its own padding, so side panels can reach the edges. */
+/* Each tab sets its own padding, so side panels can reach the edges. A tab
+   that doesn't scroll its own parts (as the Images grid does) scrolls here. */
 .service-page .tab-body {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-inline-size: 0;
+    min-block-size: 0;
+    overflow-y: auto;
 }
 
 .service-page .load-error {

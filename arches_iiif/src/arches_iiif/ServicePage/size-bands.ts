@@ -8,7 +8,7 @@ export const BAND_LAYOUTS: Record<SizeBand, BandLayout> = {
         cardMinWidth: "30rem",
         aspectRatio: "4 / 3",
         thumbnailSize: 600,
-        pageSize: null,
+        batchSize: null,
         canDrag: false,
         hasToolbar: false,
     },
@@ -16,7 +16,7 @@ export const BAND_LAYOUTS: Record<SizeBand, BandLayout> = {
         cardMinWidth: "22rem",
         aspectRatio: "4 / 3",
         thumbnailSize: 440,
-        pageSize: null,
+        batchSize: null,
         canDrag: true,
         hasToolbar: false,
     },
@@ -24,18 +24,18 @@ export const BAND_LAYOUTS: Record<SizeBand, BandLayout> = {
         cardMinWidth: "14rem",
         aspectRatio: "4 / 3",
         thumbnailSize: 280,
-        pageSize: null,
+        batchSize: null,
         canDrag: true,
         hasToolbar: true,
     },
     // Large services are mostly pages of books and ledgers, so their cards
-    // are portrait. They are ordered with Move to… rather than by dragging
-    // across pages.
+    // are portrait. Their grid draws more cards as it is scrolled, and they
+    // are ordered with Move to… rather than by dragging.
     many: {
         cardMinWidth: "11.2rem",
         aspectRatio: "3 / 4",
         thumbnailSize: 240,
-        pageSize: 24,
+        batchSize: 48,
         canDrag: false,
         hasToolbar: true,
     },

@@ -36,6 +36,16 @@ class ResizeObserverStub {
 }
 globalThis.ResizeObserver ??= ResizeObserverStub;
 
+// jsdom has no IntersectionObserver; the image grid draws more cards with
+// one. Specs that scroll the grid put in their own.
+class IntersectionObserverStub {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+}
+globalThis.IntersectionObserver ??=
+    IntersectionObserverStub as unknown as typeof IntersectionObserver;
+
 // jsdom has no matchMedia; OpenVue's Select checks the screen size with it.
 window.matchMedia ??= (query: string) =>
     ({

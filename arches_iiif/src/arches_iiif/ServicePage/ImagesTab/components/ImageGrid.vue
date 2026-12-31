@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    useTemplateRef,
+    watch,
+} from "vue";
 import { useGettext } from "vue3-gettext";
 
 import ImageCard from "@/arches_iiif/ServicePage/ImagesTab/components/ImageCard.vue";
@@ -19,6 +26,10 @@ const IMAGE_OPENED_EVENT = "image-opened" as const;
 const IMAGE_VIEWED_EVENT = "image-viewed" as const;
 const IMAGE_DROPPED_EVENT = "image-dropped" as const;
 const ADD_REQUESTED_EVENT = "add-requested" as const;
+const MORE_REQUESTED_EVENT = "more-requested" as const;
+// More cards are drawn when the end of the grid comes within this much of
+// the bottom of its box, so scrolling rarely has to wait for them.
+const LOAD_AHEAD = "0px 0px 50% 0px";
 
 interface ImageEvent {
     imageId: string;
@@ -43,6 +54,9 @@ const props = defineProps<{
     thumbnailSize: number;
     canDrag: boolean;
     showAddTile: boolean;
+    // How many of the images aren't drawn yet: the grid shows a "Show more"
+    // button at its end, which it also presses when scrolled to it.
+    remainingCount: number;
 }>();
 
 const emit = defineEmits<{
@@ -51,13 +65,67 @@ const emit = defineEmits<{
     (event: typeof IMAGE_VIEWED_EVENT, payload: ImageEvent): void;
     (event: typeof IMAGE_DROPPED_EVENT, payload: ImageDroppedEvent): void;
     (event: typeof ADD_REQUESTED_EVENT, payload: AddRequestedEvent): void;
+    (event: typeof MORE_REQUESTED_EVENT): void;
 }>();
 
-const { $gettext, current } = useGettext();
+defineExpose({ scrollToTop });
+
+const { $gettext, $ngettext, interpolate, current } = useGettext();
 
 const draggedId = ref<string | null>(null);
 const dropTargetId = ref<string | null>(null);
 const isAddTarget = ref(false);
+const grid = useTemplateRef<HTMLUListElement>("grid");
+const loadMore = useTemplateRef<HTMLLIElement>("loadMore");
+// Created when the grid mounts, before anything can call on it.
+let observer: IntersectionObserver;
+
+const moreLabel = computed((): string =>
+    interpolate(
+        $ngettext(
+            "Show %{count} more image",
+            "Show %{count} more images",
+            props.remainingCount,
+        ),
+        { count: props.remainingCount },
+    ),
+);
+
+// Watching again after each batch: if the end is still in view (a tall
+// screen), the observer reports it at once and the next batch follows.
+watch(
+    () => [props.images.length, loadMore.value] as const,
+    () => watchEnd(),
+    { flush: "post" },
+);
+
+onMounted(() => {
+    observer = new IntersectionObserver(
+        (entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                emit(MORE_REQUESTED_EVENT);
+            }
+        },
+        { root: grid.value as HTMLUListElement, rootMargin: LOAD_AHEAD },
+    );
+    watchEnd();
+});
+
+onBeforeUnmount(() => {
+    observer.disconnect();
+});
+
+function watchEnd(): void {
+    observer.disconnect();
+    if (loadMore.value) {
+        observer.observe(loadMore.value);
+    }
+}
+
+function scrollToTop(): void {
+    // The grid is in the template, so it exists once mounted.
+    (grid.value as HTMLUListElement).scrollTop = 0;
+}
 
 function imageName(image: ServiceImage): string {
     return (
@@ -122,6 +190,7 @@ function endDrag(): void {
 
 <template>
     <ul
+        ref="grid"
         class="image-grid"
         :style="{
             gridTemplateColumns: `repeat(auto-fill, minmax(${props.cardMinWidth}, 1fr))`,
@@ -185,16 +254,59 @@ function endDrag(): void {
                 <span>{{ $gettext("drop files here") }}</span>
             </button>
         </li>
+        <li
+            v-if="props.remainingCount > 0"
+            ref="loadMore"
+            class="load-more"
+        >
+            <button
+                type="button"
+                @click="emit(MORE_REQUESTED_EVENT)"
+            >
+                {{ moreLabel }}
+            </button>
+        </li>
     </ul>
 </template>
 
 <style scoped>
+/* The grid scrolls in its own box, which fills the rest of the tab's main
+   column; on a short screen the box keeps a usable height and the tab
+   scrolls. The padding leaves room for the selection and drop outlines. */
 .image-grid {
     display: grid;
+    flex: 1 1 0;
+    align-content: start;
     gap: 1.2rem;
-    padding: 0;
+    min-block-size: 24rem;
+    padding: 0.4rem;
     margin: 0;
+    overflow-y: auto;
     list-style: none;
+}
+
+/* A whole row, under the last card. */
+.image-grid .load-more {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: center;
+    padding-block: 0.8rem;
+}
+
+.image-grid .load-more button {
+    padding: 0.6rem 1.4rem;
+    border: 0.1rem solid var(--p-content-border-color);
+    border-radius: 0.4rem;
+    background: var(--p-content-background);
+    color: var(--p-text-color);
+    font: inherit;
+    font-size: 1.2rem;
+    cursor: pointer;
+}
+
+.image-grid .load-more button:hover {
+    border-color: var(--p-primary-color);
+    color: var(--p-primary-color);
 }
 
 .image-grid li.dragging {

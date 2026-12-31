@@ -428,27 +428,94 @@ describe("ImagesTab", () => {
     describe("more than 60 images", () => {
         const IMAGES = makeImages(61);
 
-        it("pages 24 at a time, without dragging", async () => {
-            const { wrapper } = await mountTab(IMAGES);
+        describe("drawing cards as the grid scrolls", () => {
+            // Stands in for the browser's IntersectionObserver: the spec
+            // says when the end of the grid comes into view.
+            class FakeObserver {
+                static last: FakeObserver;
+                target: Element | null = null;
+                constructor(
+                    readonly report: (
+                        entries: { isIntersecting: boolean }[],
+                    ) => void,
+                    readonly options: IntersectionObserverInit,
+                ) {
+                    FakeObserver.last = this;
+                }
+                observe(target: Element): void {
+                    this.target = target;
+                }
+                disconnect(): void {
+                    this.target = null;
+                }
+            }
 
-            expect(wrapper.findAll(".image-card")).toHaveLength(24);
-            expect(wrapper.find(".image-pager").text()).toContain(
-                "Page 1 of 3 · 61 images",
-            );
-            expect(wrapper.find(".results-bar .hint").text()).toBe("");
-            expect(wrapper.find(".add-tile").exists()).toBe(false);
+            async function scrollToEnd(inView = true) {
+                FakeObserver.last.report([{ isIntersecting: inView }]);
+                await flushPromises();
+            }
 
-            const [previous, next] = wrapper.findAll(".image-pager button");
-            expect(previous.attributes("disabled")).toBeDefined();
-            await next.trigger("click");
-            await next.trigger("click");
-            expect(next.attributes("disabled")).toBeDefined();
-            expect(wrapper.findAll(".image-card")).toHaveLength(13);
-            await previous.trigger("click");
-            expect(wrapper.find(".image-card .position").text()).toBe("25");
+            beforeEach(() => {
+                vi.stubGlobal("IntersectionObserver", FakeObserver);
+            });
 
-            await wrapper.find(".images-toolbar input").setValue("page 6");
-            expect(wrapper.find(".image-pager").exists()).toBe(false);
+            afterEach(() => {
+                vi.unstubAllGlobals();
+            });
+
+            it("draws 48 cards, then more at the end, without dragging", async () => {
+                const { wrapper } = await mountTab(makeImages(120));
+
+                expect(wrapper.findAll(".image-card")).toHaveLength(48);
+                expect(FakeObserver.last.options.root).toBe(
+                    wrapper.find(".image-grid").element,
+                );
+                expect(FakeObserver.last.target).toBe(
+                    wrapper.find(".image-grid .load-more").element,
+                );
+                expect(wrapper.find(".load-more button").text()).toBe(
+                    "Show 72 more images",
+                );
+                expect(barText(wrapper)).toBe("120 of 120 images");
+                expect(wrapper.find(".results-bar .hint").text()).toBe("");
+                expect(wrapper.find(".add-tile").exists()).toBe(false);
+
+                await scrollToEnd(false);
+                expect(wrapper.findAll(".image-card")).toHaveLength(48);
+
+                await scrollToEnd();
+                expect(wrapper.findAll(".image-card")).toHaveLength(96);
+
+                await wrapper.find(".load-more button").trigger("click");
+                expect(wrapper.findAll(".image-card")).toHaveLength(120);
+                expect(wrapper.find(".load-more").exists()).toBe(false);
+                expect(FakeObserver.last.target).toBeNull();
+            });
+
+            it("starts again from one batch when the filter changes", async () => {
+                const { wrapper } = await mountTab(makeImages(120));
+                await scrollToEnd();
+                expect(wrapper.findAll(".image-card")).toHaveLength(96);
+
+                await wrapper.find(".images-toolbar input").setValue("page");
+                await flushPromises();
+
+                expect(wrapper.findAll(".image-card")).toHaveLength(48);
+                expect(wrapper.find(".image-grid").element.scrollTop).toBe(0);
+
+                await wrapper.find(".images-toolbar input").setValue("page 6");
+                await flushPromises();
+                expect(wrapper.find(".load-more").exists()).toBe(false);
+            });
+
+            it("says when one image is left", async () => {
+                const { wrapper } = await mountTab(makeImages(97));
+                await scrollToEnd();
+
+                expect(wrapper.find(".load-more button").text()).toBe(
+                    "Show 1 more image",
+                );
+            });
         });
 
         it("filters by section, indenting sections inside others", async () => {
@@ -477,7 +544,7 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".results-bar .filter").text()).toBe(
                 "Section: Index",
             );
-            expect(wrapper.find(".image-pager").exists()).toBe(false);
+            expect(wrapper.find(".load-more").exists()).toBe(false);
 
             select.vm.$emit("update:modelValue", "Orphan");
             await flushPromises();

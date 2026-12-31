@@ -701,15 +701,12 @@ function followFullScreen(): void {
     background: var(--iiif-viewer-background);
 }
 
-/* The stage takes whatever height the toolbar and strip leave, but no less
-   than the boards' 44rem, or 56rem for a single image, which has no strip. */
+/* The stage takes whatever height the toolbar and strip leave in the tab,
+   which the app keeps within Arches' plugin area. Below 30rem the tab
+   scrolls instead. */
 .viewer-tab .image-viewer .deep-zoom {
     flex: 1;
-    min-block-size: 44rem;
-}
-
-.viewer-tab .image-viewer.one-image .deep-zoom {
-    min-block-size: 56rem;
+    min-block-size: 30rem;
 }
 
 .viewer-tab .image-viewer:fullscreen {

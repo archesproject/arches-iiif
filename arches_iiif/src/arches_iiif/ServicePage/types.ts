@@ -11,8 +11,9 @@ export interface BandLayout {
     aspectRatio: string;
     // Thumbnails are requested to fit a square of this many pixels.
     thumbnailSize: number;
-    // Images per page, or null for every image on one page.
-    pageSize: number | null;
+    // Cards drawn at first, and added each time the grid is scrolled to its
+    // end; null to draw every image at once.
+    batchSize: number | null;
     canDrag: boolean;
     hasToolbar: boolean;
 }

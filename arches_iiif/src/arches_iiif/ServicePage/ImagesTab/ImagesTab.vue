@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, toRef, toRefs, watch } from "vue";
+import { computed, ref, toRef, toRefs, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
@@ -13,7 +13,6 @@ import BulkEditPanel from "@/arches_iiif/ServicePage/ImagesTab/components/BulkEd
 import FieldCoverage from "@/arches_iiif/ServicePage/ImagesTab/components/FieldCoverage.vue";
 import ImageEditPanel from "@/arches_iiif/ServicePage/components/ImageEditPanel.vue";
 import ImageGrid from "@/arches_iiif/ServicePage/ImagesTab/components/ImageGrid.vue";
-import ImagePager from "@/arches_iiif/ServicePage/ImagesTab/components/ImagePager.vue";
 import ImagesToolbar from "@/arches_iiif/ServicePage/ImagesTab/components/ImagesToolbar.vue";
 import MoveImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/MoveImagesDialog.vue";
 import ResultsBar from "@/arches_iiif/ServicePage/ImagesTab/components/ResultsBar.vue";
@@ -54,7 +53,7 @@ import type {
     MissingChip,
     SectionOption,
 } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
-import type { Section } from "@/arches_iiif/types.ts";
+import type { Section, ServiceImage } from "@/arches_iiif/types.ts";
 
 const TOAST_LIFE_MS = 6000;
 // An em space: ordinary spaces would collapse in the list.
@@ -98,7 +97,9 @@ const {
     onlyIds: justAddedIds,
 } = toRefs(filters);
 const selectedIds = ref(new Set<string>());
-const page = ref(0);
+// How many of the shown images the grid draws, for a large service.
+const drawnCount = ref(0);
+const imageGrid = useTemplateRef<InstanceType<typeof ImageGrid>>("imageGrid");
 const isMoving = ref(false);
 const moveDialogVisible = ref(false);
 const isPanelHidden = ref(false);
@@ -147,22 +148,16 @@ const shownImages = computed(() =>
     filterImages(images.value, filters, fields.value, sections.value),
 );
 
-const pageCount = computed((): number => {
-    const pageSize = layout.value.pageSize;
-    return pageSize
-        ? Math.max(1, Math.ceil(shownImages.value.length / pageSize))
-        : 1;
-});
-
-const pageImages = computed(() => {
-    const pageSize = layout.value.pageSize;
-    return pageSize
+// A large service's grid starts with one batch and draws more as it is
+// scrolled; a smaller one draws every image.
+const gridImages = computed((): ServiceImage[] =>
+    layout.value.batchSize
         ? shownImages.value.slice(
-              page.value * pageSize,
-              (page.value + 1) * pageSize,
+              0,
+              Math.max(drawnCount.value, layout.value.batchSize),
           )
-        : shownImages.value;
-});
+        : shownImages.value,
+);
 
 const missingChips = computed((): MissingChip[] =>
     fields.value
@@ -273,8 +268,10 @@ const firstImageDetails = computed((): string =>
         : "",
 );
 
+// A new filter starts the grid again from the top, with one batch.
 watch([search, missingKey, sectionId, outsideSections, justAddedIds], () => {
-    page.value = 0;
+    drawnCount.value = 0;
+    imageGrid.value?.scrollToTop();
     selectedIds.value = new Set();
 });
 
@@ -300,9 +297,10 @@ watch(sectionId, (id) => {
     }
 });
 
-watch(pageCount, (count) => {
-    page.value = Math.min(page.value, count - 1);
-});
+function drawMore(): void {
+    drawnCount.value =
+        gridImages.value.length + (layout.value.batchSize as number);
+}
 
 function sectionDepth(section: Section): number {
     let depth = 0;
@@ -544,7 +542,8 @@ async function remove(imageIds: string[]): Promise<void> {
                     </p>
                     <ImageGrid
                         v-else
-                        :images="pageImages"
+                        ref="imageGrid"
+                        :images="gridImages"
                         :fields="fields"
                         :selected-ids="selectedIds"
                         :card-min-width="layout.cardMinWidth"
@@ -554,6 +553,9 @@ async function remove(imageIds: string[]): Promise<void> {
                         :show-add-tile="
                             band !== 'many' && !isFiltered && !isReadOnly
                         "
+                        :remaining-count="
+                            shownImages.length - gridImages.length
+                        "
                         @selection-toggled="toggleSelected($event.imageId)"
                         @image-opened="selectOnly($event.imageId)"
                         @image-viewed="view($event.imageId)"
@@ -561,12 +563,7 @@ async function remove(imageIds: string[]): Promise<void> {
                             dropImage($event.draggedId, $event.targetId)
                         "
                         @add-requested="requestAdd($event.files)"
-                    />
-                    <ImagePager
-                        v-if="pageCount > 1"
-                        v-model:page="page"
-                        :page-count="pageCount"
-                        :shown-count="shownImages.length"
+                        @more-requested="drawMore"
                     />
                     <p
                         v-if="isReadOnly"

@@ -72,6 +72,12 @@ const { $gettext } = useGettext();
     flex-direction: column;
     gap: 1.2rem;
     max-inline-size: 33rem;
+    /* A long panel scrolls on its own, beside the image or grid, and no
+       taller than the tab: otherwise its content would set the height of
+       the tab's row, and the image or grid would stretch with it. */
+    min-block-size: 0;
+    max-block-size: 100%;
+    overflow-y: auto;
     padding: 3.8rem 2rem 1.8rem;
     border-inline-start: 0.1rem solid var(--p-content-border-color);
     background: var(--p-content-background);

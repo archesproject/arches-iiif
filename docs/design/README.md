@@ -41,6 +41,12 @@ IIIF images (/plugins/arches-iiif)
 
 Each tab is a route. Switching services from the header (the service menu, or the previous/next arrows) keeps the tab that is open, so going through services on Details stays on Details. Publish and Source swap when the other service needs the other one. A link to a service without a tab opens the tab its size suits ("Opens on", below).
 
+### Scrolling
+
+Arches gives a plugin a fixed area and clips whatever overflows it, so the app fills that area and scrolls inside it (`IiifApp`'s `app-body`): the app bar stays and the page below it scrolls. On a service page the header stays and the tab scrolls (`tab-body`). The Images tab's grid scrolls in its own box, which fills the rest of the tab's main column, and a side panel scrolls on its own, no taller than the tab, so a long panel doesn't stretch the grid or the viewer beside it.
+
+A large service's grid (61+ images) draws 48 cards at first. A "Show N more images" button ends the grid; an `IntersectionObserver` on the grid presses it as it comes within half the grid's height of view, so scrolling rarely waits. A new search or filter starts again from the top with one batch. Every image is already loaded for the tab's filters, so a batch only draws cards.
+
 ## Size bands
 
 The Images and Viewer tabs change with the number of images in a service.
@@ -50,7 +56,7 @@ The Images and Viewer tabs change with the number of images in a service.
 | 1 | Single image editor, no grid | Image only | Viewer |
 | 2–12 | Grid, cards at least 13.75rem wide; drag to reorder | Thumbnail strip | Viewer |
 | 13–60 | Grid, cards at least 8.75rem wide; drag to reorder | Strip of every image, missing fields marked | Images |
-| 61+ | Grid, cards at least 7rem wide, 24 per page; order set through sections | Overview bar, contents from sections | Images |
+| 61+ | Grid, cards at least 7rem wide, drawn 48 at a time as the grid scrolls; order set through sections | Overview bar, contents from sections | Images |
 
 ## Boards and the components that build them
 
@@ -86,7 +92,7 @@ In services of 13 or more images with sections, the Contents panel lists them be
 
 A service whose behavior is `paged` can be viewed as One page or Two pages. Two pages pairs images as IIIF viewers do: the first page on its own (the front cover), then 2–3, 4–5 and so on; an image marked `non-paged` (not a page, such as a colour chart) or `facing-pages` (already two pages) stands alone, and a page left without a partner before one does too. OpenSeadragon shows the spread as two images side by side, with a ring around the current one; clicking the other page makes it current. The image panels' *In the two-page view* field sets an image's page mode; bulk edit leaves it alone.
 
-The image viewer fills the height of the tab's main column, which is at least the window's remaining height and grows with a taller side panel. The stage takes what the toolbar and strip leave, with the boards' 44rem (56rem for a single image) as its minimum.
+The image viewer fills the height of the tab's main column. The stage takes what the toolbar and strip leave, down to 30rem; below that the tab scrolls.
 
 ### Zooming
 
