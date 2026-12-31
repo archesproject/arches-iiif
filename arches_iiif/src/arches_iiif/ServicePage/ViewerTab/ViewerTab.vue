@@ -56,6 +56,8 @@ import type {
 const IMAGE_QUERY = "image";
 const POSITION_JOINER = " · ";
 const PAGE_JOINER = "  |  ";
+// OpenSeadragon's own zoom limit: just past the image's full size.
+const FULL_SIZE_ZOOM = 1.1;
 
 const props = defineProps<{
     serviceId: string;
@@ -102,6 +104,11 @@ const canShowTwoPages = computed(
 );
 
 const spreads = computed((): ServiceImage[][] => pageSpreads(images.value));
+
+// The site's zoom limit, or OpenSeadragon's own until the service loads.
+const maxZoom = computed(
+    (): number => service.value?.max_zoom ?? FULL_SIZE_ZOOM,
+);
 
 // What the deep-zoom viewer shows: the current image, or the spread it is in.
 // The viewer shows only with an image.
@@ -533,6 +540,7 @@ function followFullScreen(): void {
                         :pages="viewerPages"
                         :current-index="currentPageIndex"
                         :caption="pagesCaption"
+                        :max-zoom="maxZoom"
                         @page-picked="show(shownPages[$event.index].position)"
                     />
                     <div

@@ -94,6 +94,14 @@ Design decisions are recorded in [docs/decisions](docs/decisions). The screens b
     ARCHES_IIIF_PROVIDER = {"name": "Example Museum", "homepage": "https://museum.example.org"}
     ```
 
+10. Optionally, set how far viewers in Arches may zoom into an image, as a multiple of its full size. The default is 4 (400%); 1 stops at full size:
+
+    ```python
+    IIIF_MAX_ZOOM = 4
+    ```
+
+    Past full size a viewer enlarges the tiles it already has, so the image server isn't asked for more and no detail is added. The setting has no `ARCHES_IIIF_` prefix because it is meant for every viewer in Arches: the Viewer tab uses it now, and core's IIIF image field should read the same setting. See [Zooming](docs/design/README.md#zooming).
+
 The REST API the screens use is described in [docs/api.md](docs/api.md).
 
 ## Developing

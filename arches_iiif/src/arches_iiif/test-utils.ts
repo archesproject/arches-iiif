@@ -113,6 +113,7 @@ export function makeService(overrides: Partial<Service> = {}): Service {
         behavior: [],
         provider: null,
         site_provider: null,
+        max_zoom: 4,
         viewing_direction: "left-to-right",
         image_server: null,
         thumbnail_image: null,

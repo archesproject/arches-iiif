@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
-from arches_iiif import providers, publishing
+from arches_iiif import providers, publishing, zoom
 from arches_iiif.summary_html import clean_summary
 from arches_iiif.models import (
     FieldDefinition,
@@ -155,6 +155,7 @@ class ServiceSerializer(
     manifest_v2_url = serializers.SerializerMethodField()
     source_servers = serializers.SerializerMethodField()
     site_provider = serializers.SerializerMethodField()
+    max_zoom = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
@@ -163,6 +164,7 @@ class ServiceSerializer(
             *DESCRIPTIVE_FIELDS,
             "provider",
             "site_provider",
+            "max_zoom",
             "viewing_direction",
             "image_server",
             "thumbnail_image",
@@ -205,6 +207,11 @@ class ServiceSerializer(
         """The provider a service without its own gets (ARCHES_IIIF_PROVIDER),
         or None."""
         return providers.site_provider()
+
+    def get_max_zoom(self, service):
+        """How far viewers may zoom, as a multiple of full size (IIIF_MAX_ZOOM).
+        The same for every service."""
+        return zoom.max_zoom()
 
     def get_source_servers(self, service):
         """For a partner's service, the image servers its images are on:
