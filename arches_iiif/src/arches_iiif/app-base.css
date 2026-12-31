@@ -194,6 +194,25 @@
     font-weight: 700;
 }
 
+/* Every dialog, ConfirmDialog's too. OpenVue's styles come after these, so
+   the radius goes through its token. */
+.p-dialog {
+    --p-dialog-border-radius: 0.4rem;
+}
+
+.p-dialog .p-dialog-content {
+    padding-inline: 2.4rem;
+}
+
+/* Round: the dialog buttons' minimum height above would make it an oval. */
+.p-dialog .p-dialog-close-button {
+    inline-size: 3.2rem;
+    block-size: 3.2rem;
+    min-block-size: 3.2rem;
+    padding: 0;
+    border-radius: 50%;
+}
+
 .iiif-app :is(.p-button, .p-button-label) {
     font-weight: 600;
 }
