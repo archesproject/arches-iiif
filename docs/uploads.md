@@ -33,7 +33,7 @@ ImageServer.objects.create(
 
 ## The Add images dialog
 
-The Images tab's **Add images** button, the dashed add tile and the add area of a one-image service open the dialog; dropping files on the tile or the add area opens it with those files listed.
+The Images tab's **Add images** button, the dashed add tile and the add area of a one-image service open the dialog; dropping files on the tile or the add area opens it with those files listed. Files dropped or chosen on the New image service page are listed there, and once the service is created its Images tab opens with the dialog holding them (`use-pending-uploads.ts` carries them across, through the `?add=1` link).
 
 - **Where they go**: at the end, or after the selected image (the last one, when several are selected). Files keep the order they were chosen in.
 - **Start them with**: labels from the file names (without the extension) or none; rights, starting with the service's own; and a date (`1921`, `1921-03` or `1921-03-15`), stored as `navDate` at the start of that period.

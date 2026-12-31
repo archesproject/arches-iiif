@@ -24,6 +24,7 @@ import {
     setFieldValue,
     updateServiceImage,
 } from "@/arches_iiif/api.ts";
+import { providePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
 import {
     makeImage,
     makeImages,
@@ -67,8 +68,12 @@ const hostLanguage = ref("en");
 
 // The tab as the service page shows it: with the service context, and the
 // confirm dialog and toasts the app provides.
+// Files the New image service page left for Add images.
+let hostPendingFiles: File[] = [];
+
 const Host = defineComponent({
     setup() {
+        providePendingUploads().hold(hostPendingFiles);
         provideService({
             service: hostService,
             applyService: (changed) => {
@@ -125,6 +130,7 @@ function button(wrapper: VueWrapper, label: string) {
 enableAutoUnmount(afterEach);
 
 beforeEach(() => {
+    hostPendingFiles = [];
     vi.resetAllMocks();
     hostService.value = null;
     Object.assign(hostFilters, noFilters());
@@ -1241,6 +1247,17 @@ describe("ImagesTab", () => {
 
             expect(dialogOf(wrapper).props("visible")).toBe(true);
             expect(router.currentRoute.value.query).toEqual({ keep: "yes" });
+        });
+
+        it("opens with files dropped on the New image service page", async () => {
+            const file = new File(["x"], "a.jpg", { type: "image/jpeg" });
+            hostPendingFiles = [file];
+            const { wrapper } = await mountTab(
+                [],
+                "/plugins/arches-iiif/services/service-1/images?add=1",
+            );
+
+            expect(dialogOf(wrapper).props("initialFiles")).toEqual([file]);
         });
 
         it("goes after the last selected image", async () => {

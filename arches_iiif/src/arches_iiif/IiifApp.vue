@@ -4,9 +4,11 @@ import Toast from "openvue/toast";
 
 import AppBar from "@/arches_iiif/components/AppBar.vue";
 
+import { providePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
 import { provideServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
 
 provideServicesChanged();
+providePendingUploads();
 </script>
 
 <template>

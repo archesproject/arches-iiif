@@ -18,5 +18,8 @@ export const routeNames = {
     serviceSource: "service-source",
 } as const;
 
+// On the Images tab, opens Add images.
+export const ADD_IMAGES_QUERY = "add";
+
 // On the Sections tab, selects the first run of images outside the sections.
 export const OUTSIDE_SECTIONS_QUERY = "outside";

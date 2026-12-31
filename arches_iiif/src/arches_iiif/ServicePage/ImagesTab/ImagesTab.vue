@@ -21,7 +21,8 @@ import SingleImage from "@/arches_iiif/ServicePage/ImagesTab/components/SingleIm
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
 
 import { reorderServiceImages } from "@/arches_iiif/api.ts";
-import { routeNames } from "@/arches_iiif/route-names.ts";
+import { usePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
+import { ADD_IMAGES_QUERY, routeNames } from "@/arches_iiif/route-names.ts";
 import { useMetadataFields } from "@/arches_iiif/ServicePage/composables/use-metadata-fields.ts";
 import { useFilterLabel } from "@/arches_iiif/ServicePage/composables/use-filter-label.ts";
 import { useOtherFields } from "@/arches_iiif/ServicePage/composables/use-other-fields.ts";
@@ -60,7 +61,7 @@ const TOAST_LIFE_MS = 6000;
 const SECTION_INDENT = "\u2003";
 // A link with this query parameter opens Add images, as the Sections tab's
 // "+ Add images" does.
-const ADD_QUERY = "add";
+const ADD_QUERY = ADD_IMAGES_QUERY;
 
 const props = defineProps<{
     serviceId: string;
@@ -72,6 +73,7 @@ const toast = useToast();
 const route = useRoute();
 const router = useRouter();
 const { service, reload: reloadService, filters, isReadOnly } = useService();
+const pendingUploads = usePendingUploads();
 const {
     images,
     imageFields,
@@ -281,7 +283,8 @@ watch(
         if (add) {
             // A partner's service can't take images.
             if (!isReadOnly.value) {
-                requestAdd([]);
+                // With any files dropped on the New image service page.
+                requestAdd(pendingUploads.take());
             }
             const { [ADD_QUERY]: _add, ...query } = route.query;
             void router.replace({ query });

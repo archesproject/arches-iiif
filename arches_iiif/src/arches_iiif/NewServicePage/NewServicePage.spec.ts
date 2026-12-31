@@ -1,10 +1,12 @@
 import { flushPromises } from "@vue/test-utils";
+import { defineComponent, h } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Select from "openvue/select";
 
 import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
 import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
+import { providePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
 import {
     ApiError,
     createService,
@@ -18,6 +20,9 @@ import {
     mountPage,
 } from "@/arches_iiif/test-utils.ts";
 
+import type { VueWrapper } from "@vue/test-utils";
+
+import type { PendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
 import type { ImageServer } from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
@@ -33,6 +38,26 @@ const fetchSetupMock = vi.mocked(fetchImageServerSetup);
 
 function server(overrides: Partial<ImageServer>): ImageServer {
     return makeImageServer(overrides);
+}
+
+function imageFile(name: string): File {
+    return new File(["x"], name, { type: "image/jpeg" });
+}
+
+async function dropFiles(wrapper: VueWrapper, files: File[]): Promise<void> {
+    await wrapper.find(".drop-area").trigger("dragover");
+    await wrapper
+        .find(".drop-area")
+        .trigger("drop", { dataTransfer: { files } });
+}
+
+async function chooseFiles(wrapper: VueWrapper, files: File[]): Promise<void> {
+    const input = wrapper.find(".drop-area input[type=file]");
+    Object.defineProperty(input.element, "files", {
+        value: files,
+        configurable: true,
+    });
+    await input.trigger("change");
 }
 
 async function mountForm() {
@@ -149,10 +174,6 @@ describe("NewServicePage", () => {
             "Import a manifest by URL",
         ]);
         expect(tabs[0].attributes("aria-selected")).toBe("true");
-        const chooseFiles = wrapper
-            .findAll("button")
-            .find((button) => button.text() === "Choose files");
-        expect(chooseFiles!.attributes("disabled")).toBeDefined();
         expect(
             wrapper.find("#new-service-resource").attributes("disabled"),
         ).toBeDefined();
@@ -160,6 +181,89 @@ describe("NewServicePage", () => {
             .findAll("a")
             .find((link) => link.text() === "Manage image servers");
         expect(manage!.attributes("href")).toBe("/plugins/arches-iiif/servers");
+    });
+
+    describe("images dropped or chosen before the service exists", () => {
+        it("lists them, and can clear them", async () => {
+            const { wrapper } = await mountForm();
+            const chooseButton = wrapper
+                .findAll(".drop-area button")
+                .find((button) => button.text() === "Choose files")!;
+            const input = wrapper.find<HTMLInputElement>(
+                ".drop-area input[type=file]",
+            );
+            const clicked = vi.spyOn(input.element, "click");
+
+            expect(chooseButton.attributes("disabled")).toBeUndefined();
+            await chooseButton.trigger("click");
+            expect(clicked).toHaveBeenCalled();
+
+            await dropFiles(wrapper, [imageFile("a.jpg")]);
+            expect(wrapper.find(".drop-area").classes()).not.toContain(
+                "drop-target",
+            );
+            await chooseFiles(wrapper, [imageFile("b.jpg")]);
+
+            expect(wrapper.find(".chosen-files span").text()).toBe(
+                "2 images ready. Once the service is created, they open in Add images to upload.",
+            );
+            expect(
+                wrapper.findAll(".chosen-files li").map((item) => item.text()),
+            ).toEqual(["a.jpg", "b.jpg"]);
+            expect(input.element.value).toBe("");
+
+            await wrapper.find(".chosen-files .clear-files").trigger("click");
+            expect(wrapper.find(".chosen-files").exists()).toBe(false);
+        });
+
+        it("marks the area while files are dragged over it", async () => {
+            const { wrapper } = await mountForm();
+            const area = wrapper.find(".drop-area");
+
+            await area.trigger("dragover");
+            expect(area.classes()).toContain("drop-target");
+            await area.trigger("dragleave");
+            expect(area.classes()).not.toContain("drop-target");
+        });
+
+        it("says one image is ready, and ignores a drop with no files", async () => {
+            const { wrapper } = await mountForm();
+
+            await dropFiles(wrapper, []);
+            expect(wrapper.find(".chosen-files").exists()).toBe(false);
+            await chooseFiles(wrapper, [imageFile("a.jpg")]);
+
+            expect(wrapper.find(".chosen-files span").text()).toBe(
+                "1 image ready. Once the service is created, it opens in Add images to upload.",
+            );
+        });
+
+        it("opens the new service's Add images with them", async () => {
+            createServiceMock.mockResolvedValue(makeService({ id: "new-id" }));
+            let pending: PendingUploads | null = null;
+            const Host = defineComponent({
+                setup() {
+                    pending = providePendingUploads();
+                    return () => h(NewServicePage);
+                },
+            });
+            const { wrapper, router } = await mountPage(Host, {
+                path: "/plugins/arches-iiif/new",
+            });
+            await flushPromises();
+            const file = imageFile("a.jpg");
+
+            await dropFiles(wrapper, [file]);
+            await wrapper.find("#new-service-title").setValue("Ledger");
+            await wrapper.find("form").trigger("submit");
+            await flushPromises();
+
+            expect(router.currentRoute.value.fullPath).toBe(
+                "/plugins/arches-iiif/services/new-id/images?add=1",
+            );
+            expect(pending!.take()).toEqual([file]);
+            expect(pending!.take()).toEqual([]);
+        });
     });
 
     it("offers a partner's manifest on the import tab", async () => {
@@ -246,6 +350,18 @@ describe("NewServicePage", () => {
             );
             expect(wrapper.findComponent(Select).exists()).toBe(false);
             expect(wrapper.find(".drop-area").classes()).toContain("waiting");
+            expect(
+                wrapper
+                    .findAll(".drop-area button")
+                    .find((button) => button.text() === "Choose files")!
+                    .attributes("disabled"),
+            ).toBeDefined();
+            await wrapper.find(".drop-area").trigger("dragover");
+            expect(wrapper.find(".drop-area").classes()).not.toContain(
+                "drop-target",
+            );
+            await dropFiles(wrapper, [imageFile("a.jpg")]);
+            expect(wrapper.find(".chosen-files").exists()).toBe(false);
             // A partner's manifest needs no server.
             const partner = wrapper.find(".images .partner-option");
             expect(partner.find("strong").text()).toBe(

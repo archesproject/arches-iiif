@@ -13,7 +13,6 @@ export interface LaterFeatures {
     packageExport: string;
     changeFeed: string;
     resourceLinks: string;
-    upload: string;
     sectionPlacement: string;
 }
 
@@ -50,7 +49,6 @@ export function useLaterFeatures(): LaterFeatures {
         resourceLinks: $gettext(
             "Linking image services to resources is coming in a later release.",
         ),
-        upload: $gettext("Uploading images is coming soon."),
         sectionPlacement: $gettext(
             "Placing new images in a section comes with the Sections tab, in a later release.",
         ),
