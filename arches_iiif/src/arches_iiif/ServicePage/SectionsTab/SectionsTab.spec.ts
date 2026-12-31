@@ -1006,10 +1006,15 @@ describe("SectionsTab", () => {
             expect(rowTexts(wrapper)).toHaveLength(3);
         });
 
-        it("offers no folding when no section is inside another", async () => {
+        it("explains the order, and offers no folding when no section is inside another", async () => {
             const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
 
-            expect(wrapper.find(".tree-tools").exists()).toBe(false);
+            expect(wrapper.find(".tree-tools .expand-all").exists()).toBe(
+                false,
+            );
+            expect(wrapper.find(".tree-tools .order-note").text()).toBe(
+                "Listed in image order: by first image, and of two that start together, the longer first. To move a section, change its From and To images.",
+            );
         });
 
         it("saves the label and edges still being typed in one change with Save, then says so", async () => {
@@ -1620,6 +1625,9 @@ describe("SectionsTab for a partner's service", () => {
 
         expect(wrapper.find(".title-line button").exists()).toBe(false);
         expect(wrapper.find(".row-actions").exists()).toBe(false);
+        expect(wrapper.find(".tree-tools .order-note").text()).toBe(
+            "Listed in image order: by first image, and of two that start together, the longer first.",
+        );
         const note = wrapper.find(".read-only-note");
         expect(note.attributes("role")).toBe("note");
         expect(note.find("span").text()).toBe(

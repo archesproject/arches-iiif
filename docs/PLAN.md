@@ -103,6 +103,7 @@ Each screen is split into small components per the style guide. Screens match th
 
 - Opening selected images in another IIIF viewer ("Open in a IIIF viewer" on the Images tab), opening the manifest in Mirador or Universal Viewer from the Publish tab, and copying a link to the Viewer's current view (IIIF Content State links). Their disabled placeholders were removed.
 - The library's "Not linked to any resource" filter. Its disabled placeholder was removed.
+- Reordering sections by hand (moving them up or down, or dragging them). Sections are listed by their first image; to move one, change its images.
 - Creating sections from fields (*Create from fields…* on the Sections tab, from 4c) was removed; Create from labels stays.
 - Bold and italic in summaries (the **B** and **I** tools from 7c were removed). The link tool stays, and the server still keeps `b` and `i` in a partner's summary.
 

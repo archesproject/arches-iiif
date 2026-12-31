@@ -803,23 +803,36 @@ function addImages(): void {
                     }}
                 </span>
                 <div
-                    v-if="hasNesting"
+                    v-if="rows.length > 0"
                     class="tree-tools"
                 >
-                    <button
-                        class="expand-all"
-                        type="button"
-                        @click="expandAll"
-                    >
-                        {{ $gettext("Expand all") }}
-                    </button>
-                    <button
-                        class="collapse-all"
-                        type="button"
-                        @click="collapseAll"
-                    >
-                        {{ $gettext("Collapse all") }}
-                    </button>
+                    <span class="order-note">
+                        {{
+                            isReadOnly
+                                ? $gettext(
+                                      "Listed in image order: by first image, and of two that start together, the longer first.",
+                                  )
+                                : $gettext(
+                                      "Listed in image order: by first image, and of two that start together, the longer first. To move a section, change its From and To images.",
+                                  )
+                        }}
+                    </span>
+                    <template v-if="hasNesting">
+                        <button
+                            class="expand-all"
+                            type="button"
+                            @click="expandAll"
+                        >
+                            {{ $gettext("Expand all") }}
+                        </button>
+                        <button
+                            class="collapse-all"
+                            type="button"
+                            @click="collapseAll"
+                        >
+                            {{ $gettext("Collapse all") }}
+                        </button>
+                    </template>
                 </div>
                 <ol
                     v-if="rows.length > 0"
@@ -1115,8 +1128,16 @@ function addImages(): void {
 
 .sections-tab .tree-tools {
     display: flex;
-    justify-content: flex-end;
-    gap: 1.2rem;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 1.2rem;
+}
+
+/* Sections can't be dragged: their images set their order. */
+.sections-tab .tree-tools .order-note {
+    flex: 1 1 24rem;
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
 }
 
 .sections-tab .tree-tools button {
