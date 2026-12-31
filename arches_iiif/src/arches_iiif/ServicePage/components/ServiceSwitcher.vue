@@ -180,8 +180,8 @@ function imageCountLabel(service: Service): string {
     background: none;
     color: var(--p-text-color);
     font: inherit;
-    font-size: 1.5rem;
-    font-weight: 700;
+    font-size: 1.3rem;
+    font-weight: 600;
     cursor: pointer;
 }
 
