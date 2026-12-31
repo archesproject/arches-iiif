@@ -305,13 +305,6 @@ const hasNesting = computed((): boolean =>
     sections.value.some((section) => section.parent !== null),
 );
 
-const selectedPath = computed((): string => {
-    const section = selected.value as Section;
-    return [...ancestorsOf(sections.value, section), section]
-        .map((each) => nameOf(each))
-        .join(PATH_JOINER);
-});
-
 const indentTitle = computed((): string =>
     sectionAbove.value
         ? interpolate($gettext("Put “%{section}” inside “%{parent}”"), {
@@ -797,7 +790,6 @@ function addImages(): void {
                 </div>
                 <OutlineToolbar
                     v-if="selected && !isReadOnly"
-                    :path="selectedPath"
                     :can-indent="sectionAbove !== null"
                     :can-outdent="selectedParent !== null"
                     :indent-title="indentTitle"

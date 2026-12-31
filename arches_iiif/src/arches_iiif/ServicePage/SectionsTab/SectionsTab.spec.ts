@@ -599,9 +599,9 @@ describe("SectionsTab", () => {
                 INDEX,
             ]);
 
-            expect(
-                spaced(wrapper.find(".outline-toolbar .selected-path")),
-            ).toBe("Selected: Vol. 1");
+            expect(wrapper.find(".outline-toolbar").text()).not.toContain(
+                "Selected",
+            );
             expect(toolbarButton(wrapper, "Indent").element.disabled).toBe(
                 true,
             );
@@ -614,9 +614,6 @@ describe("SectionsTab", () => {
 
             await open(wrapper, "Index");
 
-            expect(
-                spaced(wrapper.find(".outline-toolbar .selected-path")),
-            ).toBe("Selected: Vol. 2 › Index");
             expect(toolbarButton(wrapper, "Outdent").element.disabled).toBe(
                 false,
             );

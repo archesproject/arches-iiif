@@ -9,8 +9,6 @@ const ADDED_INSIDE_EVENT = "added-inside" as const;
 // What can be done to the selected section: move it in or out a level, add
 // a section next to it or inside it. Its row saves and deletes it.
 const props = defineProps<{
-    // Such as "Vol. 4 › Index".
-    path: string;
     canIndent: boolean;
     canOutdent: boolean;
     // Why, or what it would do.
@@ -35,10 +33,6 @@ const { $gettext } = useGettext();
         role="toolbar"
         :aria-label="$gettext('Selected section')"
     >
-        <span class="selected-path">
-            <span class="muted">{{ $gettext("Selected:") }}</span>
-            <strong>{{ props.path }}</strong>
-        </span>
         <button
             class="action outdent-action"
             type="button"
@@ -103,17 +97,6 @@ const { $gettext } = useGettext();
     border-radius: 0.4rem;
     background: var(--p-content-hover-background);
     font-size: 1.2rem;
-}
-
-.outline-toolbar .selected-path {
-    display: flex;
-    flex: 1 1 22rem;
-    gap: 0.4rem;
-    min-inline-size: 0;
-}
-
-.outline-toolbar .muted {
-    color: var(--p-text-muted-color);
 }
 
 .outline-toolbar .action {
