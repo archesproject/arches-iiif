@@ -169,7 +169,9 @@ function toolbarButton(
     name: string,
 ): DOMWrapper<HTMLButtonElement> {
     return wrapper
-        .findAll<HTMLButtonElement>(".outline-toolbar .action")
+        .findAll<HTMLButtonElement>(
+            ".section-row.is-selected .row-actions button",
+        )
         .find((button) => button.text().includes(name))!;
 }
 
@@ -495,7 +497,7 @@ describe("SectionsTab", () => {
             );
             expect(rowTexts(wrapper)).toEqual([
                 "Vol. 1 Images 1–40 · 40 images",
-                "Vol. 2 Images 41–80 · 40 images 1 smaller section inside",
+                "Vol. 2 Images 41–80 · 40 images",
                 "Index Images 71–80 · 10 images",
             ]);
             const indents = wrapper
@@ -548,7 +550,7 @@ describe("SectionsTab", () => {
 
             expect(rowTexts(wrapper)).toEqual([
                 "Vol. 1 Images 1–40 · 40 images",
-                "Vol. 2 Images 41–80 · 40 images 1 smaller section inside 1 hidden",
+                "Vol. 2 Images 41–80 · 40 images 1 hidden",
             ]);
             expect(twisty().attributes("aria-expanded")).toBe("false");
             await twisty().trigger("click");
@@ -599,9 +601,14 @@ describe("SectionsTab", () => {
                 INDEX,
             ]);
 
-            expect(wrapper.find(".outline-toolbar").text()).not.toContain(
-                "Selected",
-            );
+            // The links show on the selected row only.
+            expect(wrapper.findAll(".row-actions")).toHaveLength(1);
+            expect(
+                wrapper
+                    .findAll(".section-row")[0]
+                    .find(".row-actions")
+                    .exists(),
+            ).toBe(true);
             expect(toolbarButton(wrapper, "Indent").element.disabled).toBe(
                 true,
             );
@@ -652,9 +659,7 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "“Vol. 2” is now inside “Vol. 1”, which now runs to image 80 to hold it.",
             );
-            expect(rowTexts(wrapper)[0]).toBe(
-                "Vol. 1 Images 1–80 · 80 images 1 smaller section inside",
-            );
+            expect(rowTexts(wrapper)[0]).toBe("Vol. 1 Images 1–80 · 80 images");
         });
 
         it("indents without growing the section above", async () => {
@@ -1612,7 +1617,7 @@ describe("SectionsTab for a partner's service", () => {
         const { wrapper, router } = await mountOpen();
 
         expect(wrapper.find(".title-line button").exists()).toBe(false);
-        expect(wrapper.find(".outline-toolbar").exists()).toBe(false);
+        expect(wrapper.find(".row-actions").exists()).toBe(false);
         const note = wrapper.find(".read-only-note");
         expect(note.attributes("role")).toBe("note");
         expect(note.find("span").text()).toBe(

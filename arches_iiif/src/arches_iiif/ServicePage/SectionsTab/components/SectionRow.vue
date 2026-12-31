@@ -3,28 +3,42 @@ import { useGettext } from "vue3-gettext";
 
 const PICKED_EVENT = "picked" as const;
 const CHILDREN_TOGGLED_EVENT = "children-toggled" as const;
+const INDENTED_EVENT = "indented" as const;
+const OUTDENTED_EVENT = "outdented" as const;
+const ADDED_AFTER_EVENT = "added-after" as const;
+const ADDED_INSIDE_EVENT = "added-inside" as const;
 // The twisty's arrow: pointing right when the sections inside are hidden.
 const TWISTY_CLOSED = "M4.5 3l3 3-3 3";
 const TWISTY_OPEN = "M3 4.5l3 3 3-3";
 
 // One section in the outline: a twisty that shows or hides the sections
 // inside it, and its name, which selects it for the panel beside the
-// outline.
+// outline. The selected, editable one has links under its name to move it
+// in or out a level and to add a section next to it or inside it.
 const props = defineProps<{
     label: string;
     rangeText: string;
-    // Such as "2 smaller sections inside"; blank for none.
-    note: string;
     // How many sections inside are hidden; 0 when they show.
     hiddenCount: number;
     hasChildren: boolean;
     areChildrenHidden: boolean;
     isSelected: boolean;
+    canEdit: boolean;
+    canIndent: boolean;
+    canOutdent: boolean;
+    // Why, or what it would do.
+    indentTitle: string;
+    outdentTitle: string;
+    isSaving: boolean;
 }>();
 
 const emit = defineEmits<{
     (event: typeof PICKED_EVENT): void;
     (event: typeof CHILDREN_TOGGLED_EVENT): void;
+    (event: typeof INDENTED_EVENT): void;
+    (event: typeof OUTDENTED_EVENT): void;
+    (event: typeof ADDED_AFTER_EVENT): void;
+    (event: typeof ADDED_INSIDE_EVENT): void;
 }>();
 
 const { $gettext, interpolate } = useGettext();
@@ -78,12 +92,6 @@ const { $gettext, interpolate } = useGettext();
                 <span class="name">{{ props.label }}</span>
                 <span class="muted">{{ props.rangeText }}</span>
                 <span
-                    v-if="props.note"
-                    class="muted"
-                >
-                    {{ props.note }}
-                </span>
-                <span
                     v-if="props.hiddenCount > 0"
                     class="hidden-tag"
                 >
@@ -93,6 +101,51 @@ const { $gettext, interpolate } = useGettext();
                         })
                     }}
                 </span>
+            </button>
+        </div>
+        <div
+            v-if="props.isSelected && props.canEdit"
+            class="row-actions"
+            role="toolbar"
+            :aria-label="
+                interpolate($gettext('Change %{section}'), {
+                    section: props.label,
+                })
+            "
+        >
+            <button
+                class="outdent-action"
+                type="button"
+                :title="props.outdentTitle"
+                :disabled="!props.canOutdent || props.isSaving"
+                @click="emit(OUTDENTED_EVENT)"
+            >
+                {{ $gettext("Outdent") }}
+            </button>
+            <button
+                class="indent-action"
+                type="button"
+                :title="props.indentTitle"
+                :disabled="!props.canIndent || props.isSaving"
+                @click="emit(INDENTED_EVENT)"
+            >
+                {{ $gettext("Indent") }}
+            </button>
+            <button
+                class="add-after"
+                type="button"
+                :disabled="props.isSaving"
+                @click="emit(ADDED_AFTER_EVENT)"
+            >
+                {{ $gettext("+ Section after") }}
+            </button>
+            <button
+                class="add-inside"
+                type="button"
+                :disabled="props.isSaving"
+                @click="emit(ADDED_INSIDE_EVENT)"
+            >
+                {{ $gettext("+ Smaller section inside") }}
             </button>
         </div>
     </div>
@@ -119,6 +172,34 @@ const { $gettext, interpolate } = useGettext();
     align-items: center;
     gap: 0.6rem;
     padding: 0.6rem 0.8rem;
+}
+
+/* Under the name, past the twisty's space. */
+.section-row .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.4rem;
+    padding: 0 0.8rem 0.8rem 3.6rem;
+}
+
+.section-row .row-actions button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-size: 1.2rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.section-row .row-actions button:hover:not(:disabled) {
+    text-decoration: underline;
+}
+
+.section-row .row-actions button:disabled {
+    color: var(--p-text-muted-color);
+    cursor: default;
 }
 
 .section-row .twisty,

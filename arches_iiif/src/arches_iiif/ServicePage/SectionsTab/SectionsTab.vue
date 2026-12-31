@@ -8,7 +8,6 @@ import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 
 import DeleteSectionDialog from "@/arches_iiif/ServicePage/SectionsTab/components/DeleteSectionDialog.vue";
-import OutlineToolbar from "@/arches_iiif/ServicePage/SectionsTab/components/OutlineToolbar.vue";
 import SectionEditor from "@/arches_iiif/ServicePage/SectionsTab/components/SectionEditor.vue";
 import SectionFields from "@/arches_iiif/ServicePage/SectionsTab/components/SectionFields.vue";
 import SectionImages from "@/arches_iiif/ServicePage/SectionsTab/components/SectionImages.vue";
@@ -58,7 +57,6 @@ interface OutlineRow {
     section: Section;
     label: string;
     rangeText: string;
-    note: string;
     hiddenCount: number;
     hasChildren: boolean;
     areChildrenHidden: boolean;
@@ -167,16 +165,6 @@ const rows = computed((): OutlineRow[] =>
                 section,
                 label: nameOf(section),
                 rangeText: rangeText(section),
-                note: childCount
-                    ? interpolate(
-                          $ngettext(
-                              "%{count} smaller section inside",
-                              "%{count} smaller sections inside",
-                              childCount,
-                          ),
-                          { count: childCount },
-                      )
-                    : "",
                 hiddenCount: areChildrenHidden
                     ? descendantsOf(sections.value, section).length
                     : 0,
@@ -788,18 +776,6 @@ function addImages(): void {
                         {{ $gettext("Show them") }}
                     </button>
                 </div>
-                <OutlineToolbar
-                    v-if="selected && !isReadOnly"
-                    :can-indent="sectionAbove !== null"
-                    :can-outdent="selectedParent !== null"
-                    :indent-title="indentTitle"
-                    :outdent-title="outdentTitle"
-                    :is-saving="isSaving"
-                    @indented="indentSelected"
-                    @outdented="outdentSelected"
-                    @added-after="addAfter"
-                    @added-inside="addInside"
-                />
                 <div
                     v-if="doneMessage"
                     class="done-message"
@@ -857,13 +833,22 @@ function addImages(): void {
                         <SectionRow
                             :label="row.label"
                             :range-text="row.rangeText"
-                            :note="row.note"
                             :hidden-count="row.hiddenCount"
                             :has-children="row.hasChildren"
                             :are-children-hidden="row.areChildrenHidden"
                             :is-selected="selected?.id === row.section.id"
+                            :can-edit="!isReadOnly"
+                            :can-indent="sectionAbove !== null"
+                            :can-outdent="selectedParent !== null"
+                            :indent-title="indentTitle"
+                            :outdent-title="outdentTitle"
+                            :is-saving="isSaving"
                             @picked="pick(row.section)"
                             @children-toggled="toggleChildren(row.section)"
+                            @indented="indentSelected"
+                            @outdented="outdentSelected"
+                            @added-after="addAfter"
+                            @added-inside="addInside"
                         />
                     </li>
                 </ol>
