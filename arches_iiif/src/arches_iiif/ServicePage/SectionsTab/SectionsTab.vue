@@ -524,6 +524,10 @@ async function saveSelected(section: Section): Promise<void> {
               }),
         ...(edits.range ? rangeChanges(edits.range) : {}),
     };
+    // The editor says why; nothing is saved until it's fixed.
+    if (edits.rangeWarning) {
+        return;
+    }
     if (edits.label !== null || edits.range) {
         editorError.value = await change(section, changes);
     }
@@ -1089,6 +1093,9 @@ function addImages(): void {
                     :first-position="selected.first_position"
                     :last-position="selected.last_position"
                     :image-count="images.length"
+                    :parent-label="selectedParent ? nameOf(selectedParent) : ''"
+                    :parent-first="selectedParent?.first_position ?? 0"
+                    :parent-last="selectedParent?.last_position ?? 0"
                     :error="editorError"
                     :is-saving="isSaving"
                     :read-only="isReadOnly"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -39,6 +39,11 @@ const props = defineProps<{
     firstPosition: number;
     lastPosition: number;
     imageCount: number;
+    // The section it is inside, and that section's images; blank and
+    // unused at the top level.
+    parentLabel: string;
+    parentFirst: number;
+    parentLast: number;
     // Why the last change wasn't saved.
     error: string;
     isSaving: boolean;
@@ -55,11 +60,41 @@ const emit = defineEmits<{
 
 defineExpose({ unsavedEdits });
 
-const { $gettext } = useGettext();
+const { $gettext, interpolate } = useGettext();
 
 const labelText = ref(props.label);
 const first = ref<number | null>(props.firstPosition);
 const last = ref<number | null>(props.lastPosition);
+
+// An inner section stays within its parent's images, so an edge outside
+// them is pointed out as it is typed, and not saved.
+const rangeWarning = computed((): string => {
+    if (!props.parentLabel) {
+        return "";
+    }
+    const values = {
+        parent: props.parentLabel,
+        first: props.parentFirst,
+        last: props.parentLast,
+    };
+    if (first.value !== null && first.value < props.parentFirst) {
+        return interpolate(
+            $gettext(
+                "An inner section can't start before its parent section: “%{parent}” starts at image %{first}.",
+            ),
+            values,
+        );
+    }
+    if (last.value !== null && last.value > props.parentLast) {
+        return interpolate(
+            $gettext(
+                "An inner section can't end after its parent section: “%{parent}” ends at image %{last}.",
+            ),
+            values,
+        );
+    }
+    return "";
+});
 
 // What was saved, or put back after a failed save.
 watch(
@@ -89,8 +124,17 @@ function rangeEdit(): RangeChangedEvent | null {
         : null;
 }
 
+// What an edge holds while it is being typed: blank when cleared.
+function typedNumber(value: unknown): number | null {
+    return typeof value === "number" ? value : null;
+}
+
 function unsavedEdits(): SectionEdits {
-    return { label: labelEdit(), range: rangeEdit() };
+    return {
+        label: labelEdit(),
+        range: rangeEdit(),
+        rangeWarning: rangeWarning.value,
+    };
 }
 
 // Not while saving: Save disables the field it left the focus in, which
@@ -106,7 +150,7 @@ function saveLabel(): void {
 }
 
 function saveRange(): void {
-    if (props.isSaving) {
+    if (props.isSaving || rangeWarning.value) {
         return;
     }
     const range = rangeEdit();
@@ -151,6 +195,7 @@ function saveRange(): void {
                     :use-grouping="false"
                     :disabled="props.isSaving"
                     :readonly="props.readOnly"
+                    @input="first = typedNumber($event.value)"
                     @blur="saveRange"
                     @keydown.enter="saveRange"
                 />
@@ -167,11 +212,37 @@ function saveRange(): void {
                     :use-grouping="false"
                     :disabled="props.isSaving"
                     :readonly="props.readOnly"
+                    @input="last = typedNumber($event.value)"
                     @blur="saveRange"
                     @keydown.enter="saveRange"
                 />
             </PanelField>
         </div>
+        <Message
+            v-if="rangeWarning"
+            class="range-warning"
+            severity="warn"
+            role="alert"
+        >
+            {{ rangeWarning }}
+        </Message>
+        <span
+            v-else-if="props.parentLabel && !props.readOnly"
+            class="range-hint"
+        >
+            {{
+                interpolate(
+                    $gettext(
+                        "Inside “%{parent}”, so it can only use images %{first}–%{last}.",
+                    ),
+                    {
+                        parent: props.parentLabel,
+                        first: props.parentFirst,
+                        last: props.parentLast,
+                    },
+                )
+            }}
+        </span>
         <Message
             v-if="props.error"
             class="save-error"
@@ -225,6 +296,11 @@ function saveRange(): void {
 .section-editor .own-fields.read-only :deep(input) {
     background: var(--p-inputtext-disabled-background);
     color: var(--p-inputtext-disabled-color);
+}
+
+.section-editor .range-hint {
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
 }
 
 .section-editor .actions {

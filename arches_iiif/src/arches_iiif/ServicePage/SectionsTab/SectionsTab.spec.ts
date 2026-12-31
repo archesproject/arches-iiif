@@ -1179,13 +1179,13 @@ describe("SectionsTab", () => {
                 new Error("A section has to sit inside its parent's images."),
             );
 
-            edges[0].vm.$emit("update:modelValue", 30);
+            edges[0].vm.$emit("update:modelValue", 72);
             await edges[0].vm.$nextTick();
             edges[0].vm.$emit("blur", new FocusEvent("blur"));
             await flushPromises();
 
             expect(updateSection).toHaveBeenCalledWith("service-1", "index", {
-                first_image: "image-30",
+                first_image: "image-72",
                 last_image: "image-80",
             });
             expect(wrapper.find(".section-editor .save-error").text()).toBe(
@@ -1194,6 +1194,84 @@ describe("SectionsTab", () => {
             expect(
                 wrapper.findAllComponents(InputNumber)[0].props("modelValue"),
             ).toBe(71);
+        });
+
+        describe("an inner section's edges", () => {
+            const CHAPTER = makeSection("chapter", 11, 20, {
+                parent: "vol-1",
+                label: { en: ["Chapter"] },
+            });
+
+            async function openChapter() {
+                const mounted = await mountTab(makeImages(80), [
+                    VOL_1,
+                    CHAPTER,
+                ]);
+                await open(mounted.wrapper, "Chapter");
+                return mounted;
+            }
+
+            async function typeEdge(
+                wrapper: VueWrapper,
+                index: number,
+                value: number | null,
+            ): Promise<void> {
+                wrapper
+                    .findAllComponents(InputNumber)
+                    [index].vm.$emit("input", { value });
+                await flushPromises();
+            }
+
+            it("says which of its parent's images it can use", async () => {
+                const { wrapper } = await openChapter();
+
+                expect(wrapper.find(".range-hint").text()).toBe(
+                    "Inside “Vol. 1”, so it can only use images 1–40.",
+                );
+                await open(wrapper, "Vol. 1");
+                expect(wrapper.find(".range-hint").exists()).toBe(false);
+            });
+
+            it("warns of an end after its parent's, and doesn't save it", async () => {
+                const { wrapper } = await openChapter();
+
+                await typeEdge(wrapper, 1, 45);
+
+                expect(wrapper.find(".range-warning").text()).toBe(
+                    "An inner section can't end after its parent section: “Vol. 1” ends at image 40.",
+                );
+                expect(wrapper.find(".range-hint").exists()).toBe(false);
+                wrapper
+                    .findAllComponents(InputNumber)[1]
+                    .vm.$emit("blur", new FocusEvent("blur"));
+                await wrapper.find(".section-panel .save").trigger("click");
+                await flushPromises();
+
+                expect(updateSection).not.toHaveBeenCalled();
+                expect(wrapper.find(".section-panel .saved").exists()).toBe(
+                    false,
+                );
+
+                await typeEdge(wrapper, 1, 40);
+                expect(wrapper.find(".range-warning").exists()).toBe(false);
+            });
+
+            it("warns of a start before its parent's, but not of a cleared one", async () => {
+                const { wrapper } = await mountTab(makeImages(80), [
+                    VOL_2,
+                    INDEX,
+                ]);
+                await open(wrapper, "Index");
+
+                await typeEdge(wrapper, 0, 30);
+
+                expect(wrapper.find(".range-warning").text()).toBe(
+                    "An inner section can't start before its parent section: “Vol. 2” starts at image 41.",
+                );
+
+                await typeEdge(wrapper, 0, null);
+                expect(wrapper.find(".range-warning").exists()).toBe(false);
+            });
         });
 
         it("leaves unchanged fields and blank edges alone", async () => {
@@ -1910,6 +1988,14 @@ describe("SectionsTab for a partner's service", () => {
         expect(wrapper.find(".section-panel .panel-actions").exists()).toBe(
             false,
         );
+    });
+
+    it("doesn't say which images an inner section can use", async () => {
+        const { wrapper } = await mountTab(makeImages(80), [VOL_2, INDEX]);
+        await open(wrapper, "Index");
+
+        expect(wrapper.find(".section-editor").exists()).toBe(true);
+        expect(wrapper.find(".range-hint").exists()).toBe(false);
     });
 
     it("opens a picked image in the Viewer, instead of moving an edge", async () => {
