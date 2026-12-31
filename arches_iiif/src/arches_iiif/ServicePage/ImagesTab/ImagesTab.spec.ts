@@ -1340,7 +1340,7 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".results-bar .hint").text()).toBe(
                 "Read only: order comes from the partner",
             );
-            expect(barLabels(wrapper)).toEqual(["Open in a IIIF viewer"]);
+            expect(barLabels(wrapper)).toEqual([]);
             expect(
                 wrapper.find(".image-grid > li").attributes("draggable"),
             ).not.toBe("true");
@@ -1364,7 +1364,7 @@ describe("ImagesTab", () => {
             expect(panel.text()).toContain(
                 "This service is read only, so there is nothing to edit together.",
             );
-            expect(panel.find("button").attributes("disabled")).toBeDefined();
+            expect(panel.find("button").exists()).toBe(false);
         });
 
         it("ignores a link that asks to add images", async () => {

@@ -4,10 +4,6 @@ import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
-
 const ADD_REQUESTED_EVENT = "add-requested" as const;
 const FILTER_CLEARED_EVENT = "filter-cleared" as const;
 const MOVE_REQUESTED_EVENT = "move-requested" as const;
@@ -32,7 +28,6 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext, $ngettext, interpolate } = useGettext();
-const laterFeatures = useLaterFeatures();
 
 const resultText = computed((): string =>
     interpolate(
@@ -92,14 +87,6 @@ const selectionText = computed((): string =>
             :label="$gettext('Add images')"
             @click="emit(ADD_REQUESTED_EVENT)"
         />
-        <LaterFeature :message="laterFeatures.contentState">
-            <Button
-                size="small"
-                variant="outlined"
-                :label="$gettext('Open in a IIIF viewer')"
-                :disabled="true"
-            />
-        </LaterFeature>
         <template v-if="props.canEdit">
             <Button
                 size="small"

@@ -15,7 +15,6 @@ export interface LaterFeatures {
     openInViewer: string;
     resourceLinks: string;
     upload: string;
-    contentState: string;
     viewLinks: string;
     sectionPlacement: string;
 }
@@ -57,9 +56,6 @@ export function useLaterFeatures(): LaterFeatures {
             "Linking image services to resources is coming in a later release.",
         ),
         upload: $gettext("Uploading images is coming soon."),
-        contentState: $gettext(
-            "Opening images in another IIIF viewer is coming in a later release.",
-        ),
         viewLinks: $gettext(
             "Copying a link to what is on screen is coming in a later release.",
         ),

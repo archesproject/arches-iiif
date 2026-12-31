@@ -1,20 +1,13 @@
 <script setup lang="ts">
 import { useGettext } from "vue3-gettext";
 
-import Button from "openvue/button";
-
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
-
 // Several images of a read-only service are selected: there is nothing to
-// edit together, so the panel only offers to open them.
+// edit together, so the panel says how many and why.
 const props = defineProps<{
     count: number;
 }>();
 
 const { $gettext, $ngettext, interpolate } = useGettext();
-const laterFeatures = useLaterFeatures();
 </script>
 
 <template>
@@ -37,16 +30,10 @@ const laterFeatures = useLaterFeatures();
         <p class="muted">
             {{
                 $gettext(
-                    "This service is read only, so there is nothing to edit together. You can open them together in a IIIF viewer.",
+                    "This service is read only, so there is nothing to edit together.",
                 )
             }}
         </p>
-        <LaterFeature :message="laterFeatures.contentState">
-            <Button
-                :label="$gettext('Open in a IIIF viewer')"
-                :disabled="true"
-            />
-        </LaterFeature>
     </section>
 </template>
 

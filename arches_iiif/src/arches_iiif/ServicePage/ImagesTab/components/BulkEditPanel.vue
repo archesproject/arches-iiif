@@ -6,10 +6,8 @@ import Button from "openvue/button";
 import { useConfirm } from "openvue/useconfirm";
 import { useToast } from "openvue/usetoast";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import ImageFieldsForm from "@/arches_iiif/ServicePage/components/ImageFieldsForm.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import {
     EMPTY_DRAFT,
     draftFromImage,
@@ -63,7 +61,6 @@ const { $gettext, $ngettext, interpolate } = useGettext();
 const { editingLanguage } = useService();
 const confirm = useConfirm();
 const toast = useToast();
-const laterFeatures = useLaterFeatures();
 
 const bulk = ref<ImageDraft>(EMPTY_DRAFT);
 const doneCount = ref<number | null>(null);
@@ -238,13 +235,6 @@ async function apply(): Promise<void> {
                 :loading="isApplying"
                 @click="requestApply"
             />
-            <LaterFeature :message="laterFeatures.contentState">
-                <Button
-                    variant="outlined"
-                    :label="$gettext('Open in a IIIF viewer')"
-                    :disabled="true"
-                />
-            </LaterFeature>
         </div>
     </section>
 </template>
