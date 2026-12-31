@@ -4,7 +4,7 @@ import { useGettext } from "vue3-gettext";
 
 import { fetchServiceNeighbours } from "@/arches_iiif/api.ts";
 import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
-import { routeNames } from "@/arches_iiif/route-names.ts";
+import { useCurrentTab } from "@/arches_iiif/ServicePage/composables/use-current-tab.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { ServiceBrief, ServiceNeighbours } from "@/arches_iiif/types.ts";
@@ -23,6 +23,7 @@ const props = defineProps<{
 
 const { $gettext, interpolate, current } = useGettext();
 const { version } = useServicesChanged();
+const currentTab = useCurrentTab();
 
 const neighbours = ref<ServiceNeighbours | null>(null);
 
@@ -80,7 +81,7 @@ function stepLabel(template: string, brief: ServiceBrief): string {
             v-tooltip.bottom="steps.previousLabel"
             class="step"
             :to="{
-                name: routeNames.service,
+                name: currentTab,
                 params: { serviceId: steps.previousId },
             }"
             :aria-label="steps.previousLabel"
@@ -95,7 +96,7 @@ function stepLabel(template: string, brief: ServiceBrief): string {
             v-tooltip.bottom="steps.nextLabel"
             class="step"
             :to="{
-                name: routeNames.service,
+                name: currentTab,
                 params: { serviceId: steps.nextId },
             }"
             :aria-label="steps.nextLabel"

@@ -21,8 +21,11 @@ const NEIGHBOURS: ServiceNeighbours = {
     next: { id: "service-3", label: {} },
 };
 
-async function mountStepper(serviceId = "service-2") {
-    const mounted = await mountPage(ServiceStepper, { props: { serviceId } });
+async function mountStepper(serviceId = "service-2", path?: string) {
+    const mounted = await mountPage(ServiceStepper, {
+        path,
+        props: { serviceId },
+    });
     await flushPromises();
     return mounted;
 }
@@ -54,6 +57,22 @@ describe("ServiceStepper", () => {
         expect(next.attributes("aria-label")).toBe(
             "Next service: Untitled image service",
         );
+    });
+
+    it("keeps the tab that is open", async () => {
+        fetchNeighboursMock.mockResolvedValue(NEIGHBOURS);
+
+        const { wrapper } = await mountStepper(
+            "service-2",
+            "/plugins/arches-iiif/services/service-2/details",
+        );
+
+        expect(
+            wrapper.findAll("a.step").map((link) => link.attributes("href")),
+        ).toEqual([
+            "/plugins/arches-iiif/services/service-1/details",
+            "/plugins/arches-iiif/services/service-3/details",
+        ]);
     });
 
     it("is hidden when this is the only service", async () => {
