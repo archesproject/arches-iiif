@@ -53,7 +53,7 @@ onUnmounted(() => {
 .image-heading {
     display: flex;
     flex-direction: column;
-    gap: 1.2rem;
+    gap: 0.2rem;
 }
 
 .image-heading .title-row {

@@ -850,7 +850,7 @@ describe("ImagesTab", () => {
                 "Editing the English value. Switch languages with the language tags above.",
             );
             expect(codes[2].attributes("title")).toContain("has no language");
-            expect(panelText(wrapper)).toContain(
+            expect(panelText(wrapper)).not.toContain(
                 "set by the Arches language menu",
             );
         });
@@ -869,7 +869,6 @@ describe("ImagesTab", () => {
             expect(tags()).toEqual([
                 "English",
                 "French · 1 of 2 fields",
-                "set by the Arches language menu",
                 "+ Language",
             ]);
 
@@ -879,7 +878,6 @@ describe("ImagesTab", () => {
             await flushPromises();
 
             expect(tags()[0]).toBe("French");
-            expect(panelText(wrapper)).toContain("chosen on this page");
             expect(input(wrapper, "image-edit-label").element.value).toBe(
                 "Page un",
             );

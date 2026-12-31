@@ -147,14 +147,13 @@ The service page has one editing language (7d), `editingLanguage` in the service
 
 `LanguageTags` shows the editing language as a highlighted tag, then a button for each other language the values use ("French · 3 of 5 fields"), then **+ Language**, on the Details card's title row and at the top of each image panel. A tag switches the whole page to that language. **+ Language** opens `AddLanguageDialog`, which offers the languages set up in Arches (core's `language` endpoint), named in the browser's language; choosing one makes it the editing language. Until something is saved in it, it is only the editing tag: switch away first and it is gone. A page reload goes back to the menu's language.
 
-A field empty in the editing language shows the value it has in another language as its placeholder, with that language's name ("Ledger (English)"), so the translator sees what to translate. The image panel's `EditingLanguage` adds a note: "set by the Arches language menu", or "chosen on this page" once a tag or + Language has changed it.
+A field empty in the editing language shows the value it has in another language as its placeholder, with that language's name ("Ledger (English)"), so the translator sees what to translate.
 
 Unsaved changes hold the language: while any editor has some (`useHoldsLanguage`, which adds the editor to `unsavedEditors`), the tags and + Language are disabled, with "Save or discard your changes before switching language." Switching never drops or moves an edit.
 
 Differences from the boards:
 
 - The boards show the tags only on the Details card. The image panel has them too, since an image's labels can be in languages the service's fields aren't.
-- The image panel adds the "chosen on this page" note, so it's clear why the panel isn't in the menu's language.
 - The Sections tab has no tags of its own; its title says to switch on the Details tab or an image panel.
 
 ## Publish
