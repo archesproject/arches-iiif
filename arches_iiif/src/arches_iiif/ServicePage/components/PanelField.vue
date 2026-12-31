@@ -4,8 +4,8 @@ import { useGettext } from "vue3-gettext";
 import Message from "openvue/message";
 
 // One field of the side panel's forms: its name, what it becomes in the
-// manifest, a line of help, the control (default slot) and a hint or error
-// under it. A control with an error should point aria-describedby at
+// manifest, a line of help, the control (default slot), a hint (a value
+// such as an address, in code type) or error under it, then a note. A control with an error should point aria-describedby at
 // "<controlId>-error".
 const props = withDefaults(
     defineProps<{
@@ -21,6 +21,8 @@ const props = withDefaults(
         language?: string;
         languageTitle?: string;
         hint?: string;
+        // Plain words under the control: what the field is for.
+        note?: string;
         error?: string;
         missing?: boolean;
     }>(),
@@ -30,6 +32,7 @@ const props = withDefaults(
         language: "",
         languageTitle: "",
         hint: "",
+        note: "",
         error: "",
         missing: false,
     },
@@ -91,6 +94,12 @@ const { $gettext } = useGettext();
         >
             {{ props.hint }}
         </span>
+        <span
+            v-if="props.note"
+            class="note"
+        >
+            {{ props.note }}
+        </span>
     </div>
 </template>
 
@@ -145,7 +154,7 @@ const { $gettext } = useGettext();
     letter-spacing: 0.04em;
 }
 
-.panel-field .help {
+.panel-field :is(.help, .note) {
     color: var(--p-text-muted-color);
     font-size: 1.1rem;
     font-weight: 400;

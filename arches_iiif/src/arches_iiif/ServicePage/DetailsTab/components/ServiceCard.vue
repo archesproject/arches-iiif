@@ -276,7 +276,7 @@ function applyProvider(text: ProviderText): void {
                 :control-id="controlId('summary')"
                 :help="
                     $gettext(
-                        'IIIF “summary”: a sentence or two for the viewer’s information panel. Bold, italic and links allowed. Put dates, numbers and other facts in Other fields.',
+                        'IIIF “summary”: a sentence or two for the viewer’s information panel. Links allowed. Put dates, numbers and other facts in Other fields.',
                     )
                 "
                 :error="props.errors.summary"
@@ -320,8 +320,10 @@ function applyProvider(text: ProviderText): void {
             <PanelField
                 :label="$gettext('Required statement')"
                 :control-id="controlId('statement-label')"
-                :help="
-                    $gettext('Shown by every viewer, such as a credit line.')
+                :note="
+                    $gettext(
+                        'Text every IIIF viewer must show with these images, such as a credit line or a condition of use the image owner requires.',
+                    )
                 "
                 :error="props.errors.required_statement"
             >

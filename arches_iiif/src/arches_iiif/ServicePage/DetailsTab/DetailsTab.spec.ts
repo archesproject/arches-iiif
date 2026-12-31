@@ -181,6 +181,23 @@ async function goTo(router: Router, path: string): Promise<void> {
 
 describe("DetailsTab", () => {
     describe("the Service card", () => {
+        it("explains the required statement below its inputs", async () => {
+            const { wrapper } = await mountTab();
+
+            const field = wrapper
+                .findAll(".panel-field")
+                .find((candidate) =>
+                    candidate.text().startsWith("Required statement"),
+                )!;
+            expect(field.find(".help").exists()).toBe(false);
+            expect(field.find(".note").text()).toBe(
+                "Text every IIIF viewer must show with these images, such as a credit line or a condition of use the image owner requires.",
+            );
+            expect(field.element.lastElementChild).toBe(
+                field.find(".note").element,
+            );
+        });
+
         it("shows the service's fields, with nothing to save", async () => {
             const { wrapper } = await mountTab(
                 makeService({
