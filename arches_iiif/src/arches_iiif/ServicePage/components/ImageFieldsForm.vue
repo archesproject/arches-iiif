@@ -219,7 +219,10 @@ function isMissing(text: string): boolean {
             </template>
             <InputText
                 :id="controlId(field)"
-                :class="{ empty: isMissing(draft[field]) }"
+                :class="{
+                    empty: isMissing(draft[field]),
+                    'read-only': props.readOnly,
+                }"
                 :model-value="draft[field]"
                 :placeholder="
                     placeholders
@@ -279,7 +282,10 @@ function isMissing(text: string): boolean {
         >
             <InputText
                 :id="controlId(field.id)"
-                :class="{ empty: isMissing(draft.fields[field.id] ?? '') }"
+                :class="{
+                    empty: isMissing(draft.fields[field.id] ?? ''),
+                    'read-only': props.readOnly,
+                }"
                 :model-value="draft.fields[field.id] ?? ''"
                 :placeholder="
                     placeholders
@@ -321,6 +327,13 @@ function isMissing(text: string): boolean {
 
 .image-fields-form .empty {
     border-color: var(--iiif-tag-warn-color);
+}
+
+/* Read-only text looks disabled, like the selects, but can still be
+   selected and copied. */
+.image-fields-form .read-only {
+    background: var(--p-inputtext-disabled-background);
+    color: var(--p-inputtext-disabled-color);
 }
 
 .image-fields-form .other-heading {

@@ -116,9 +116,19 @@ const tabs = computed((): ServiceTab[] => [
     font-weight: 600;
 }
 
+/* Counts are chips: grey, or the primary colour on the active tab. */
 .service-tabs .tab .count {
-    color: var(--p-text-muted-color);
-    font-size: 1.2rem;
-    font-weight: 400;
+    padding: 0.1rem 0.7rem;
+    border-radius: 1rem;
+    background: var(--iiif-tag-secondary-background);
+    color: var(--iiif-tag-secondary-color);
+    font-size: 1.1rem;
+    font-weight: 600;
+    line-height: 1.6rem;
+}
+
+.service-tabs .tab.active .count {
+    background: var(--iiif-tag-primary-background);
+    color: var(--iiif-tag-primary-color);
 }
 </style>

@@ -222,6 +222,9 @@ describe("ViewerTab", () => {
         );
         expect(wrapper.find(".thumbnail-strip .more").exists()).toBe(false);
         expect(wrapper.find(".image-edit-panel h2").text()).toBe("Page 2");
+        expect(wrapper.findAll(".image-fields-form .read-only")).toHaveLength(
+            0,
+        );
     });
 
     it("zooms as far as the site allows, or to full size before the service loads", async () => {
@@ -1196,5 +1199,11 @@ describe("ViewerTab for a partner's service", () => {
         expect(
             panel.find("#image-edit-label").attributes("readonly"),
         ).toBeDefined();
+        // Read-only text looks disabled, as the Rights select is.
+        expect(
+            panel
+                .findAll(".image-fields-form input")
+                .every((input) => input.classes("read-only")),
+        ).toBe(true);
     });
 });

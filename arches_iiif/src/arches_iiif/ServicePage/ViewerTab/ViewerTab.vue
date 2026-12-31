@@ -681,8 +681,10 @@ function followFullScreen(): void {
     padding: 1.8rem 2.4rem;
 }
 
+/* Fills the rest of viewer-main's height, and the image viewer with it. */
 .viewer-tab .viewer-row {
     display: flex;
+    flex: 1;
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 1.4rem;
@@ -693,30 +695,26 @@ function followFullScreen(): void {
     flex: 999 1 52rem;
     min-inline-size: 0;
     flex-direction: column;
+    align-self: stretch;
     overflow: hidden;
     border-radius: 0.4rem;
     background: var(--iiif-viewer-background);
 }
 
-/* The boards' stage: 44rem high, or 56rem for a single image, which has no
-   strip. In full screen it takes whatever the toolbar and strip leave. */
+/* The stage takes whatever height the toolbar and strip leave, but no less
+   than the boards' 44rem, or 56rem for a single image, which has no strip. */
 .viewer-tab .image-viewer .deep-zoom {
-    flex: none;
-    block-size: 44rem;
+    flex: 1;
+    min-block-size: 44rem;
 }
 
 .viewer-tab .image-viewer.one-image .deep-zoom {
-    block-size: 56rem;
+    min-block-size: 56rem;
 }
 
 .viewer-tab .image-viewer:fullscreen {
     block-size: 100vh;
     border-radius: 0;
-}
-
-.viewer-tab .image-viewer:fullscreen .deep-zoom {
-    flex: 1;
-    block-size: auto;
 }
 
 .viewer-tab .strip-area {
