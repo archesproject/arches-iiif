@@ -72,13 +72,13 @@ The Images and Viewer tabs change with the number of images in a service.
 | Svc1Sections, Svc3Sections, Svc20Sections, Svc200Sections, Svc200SectionsDelete | 4 | `SectionsTab`, `SectionRow`, `SectionPanel`, `SectionEditor`, `DeleteSectionDialog`, `useSectionEditing`, `section-tree.ts` |
 | Svc200Sections (open section) | 4 | `SectionImages`, `SectionFields`, `useSectionFields` |
 | Svc200SectionsFields | 4 | Undo in `useSectionEditing` (Create from fields was removed) |
-| Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceCard`, `OtherFieldsCard`, `SectionsLinkCard`, `ManifestPanel`, `LeaveDialog`, `service-draft.ts`, `manifest-preview.ts` (4d); editing in `OtherFieldsCard`, `DeleteFieldDialog`, `fields-draft.ts`, `use-field-editing.ts` (4e) |
+| Svc20Details, Svc200Details | 4 | `DetailsTab`, `ServiceCard`, `OtherFieldsCard`, `ManifestPanel`, `LeaveDialog`, `service-draft.ts`, `manifest-preview.ts` (4d); editing in `OtherFieldsCard`, `DeleteFieldDialog`, `fields-draft.ts`, `use-field-editing.ts` (4e) |
 | Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishStatusCard`, `ManifestAddressCard`, `AccessCard`, `LinkedResourcesCard`, `PackageExportCard`, `VersionsPanel`, `use-publishing.ts`, and `PublishStatus` in the header and library (5b); `ChecksCard`, `PendingChanges`, `use-publish-wording.ts` (5c); `VersionDialog`, `RestoreVersionDialog` (5d) |
 | SrvLocal, SrvRemote, SrvAdd | 6 | `ImageServersPage`, `ServerList`, `ServerDetails`, `AddServerDialog`, `CheckList`, `use-image-servers.ts`, `use-server-wording.ts`, `server-draft.ts`, and the app bar's Image servers tab (6b) |
 | FirstLibrary, FirstLibraryEditor, FirstServers, FirstNew | 6 | `GetStarted`, `SuggestedServerCard` and the first-run cards in `ImageServersPage`, the missing-server notice in `NewServicePage`, `use-server-setup.ts` (6c) |
 | MainImport | 6 | `PartnerServiceDialog` (shared by the library and the New service form), `use-partner-checks.ts`, the Source filter in `LibraryFilters` (6e) |
 | RemoteSource, the Remote* header and note | 6 | `SourceTab`, `PartnerManifestCard`, `UpToDateCard`, `MakeCopyCard`, `PartnerNote`, `use-source-wording.ts`, `LinkedResourcesCard` (moved up from the Publish tab, shared) (6f) |
-| RemoteImages, RemoteViewer, RemoteSections, RemoteDetails | 6 | each tab read only: `SelectionPanel`, and a `readOnly` prop on `ImageEditPanel`, `ImageFieldsForm`, `SectionEditor`, `SectionImages`, `SectionFields`, `ServiceCard`, `OtherFieldsCard`, `SectionsLinkCard` and `ManifestPanel` (6g) |
+| RemoteImages, RemoteViewer, RemoteSections, RemoteDetails | 6 | each tab read only: `SelectionPanel`, and a `readOnly` prop on `ImageEditPanel`, `ImageFieldsForm`, `SectionEditor`, `SectionImages`, `SectionFields`, `ServiceCard`, `OtherFieldsCard` and `ManifestPanel` (6g) |
 
 Component names are a starting point; each PR may adjust them. Pieces both the Images and Viewer tabs use (`ImageEditPanel`, `SidePanel`, `ImageHeading`, `EditingLanguage`, `useServiceImages`, `useImageDraft`, `useMetadataFields`, the image filters and the size bands) live in `ServicePage/` rather than in either tab.
 

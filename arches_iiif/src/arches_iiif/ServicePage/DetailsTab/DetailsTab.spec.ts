@@ -1664,45 +1664,6 @@ describe("DetailsTab", () => {
     });
 
     describe("the other cards", () => {
-        it("links to the Sections tab, with the count", async () => {
-            vi.mocked(fetchSections).mockResolvedValue([
-                makeSection("vol-1", 1, 2),
-                makeSection("part", 1, 1, { parent: "vol-1" }),
-            ]);
-            const { wrapper, router } = await mountTab();
-
-            expect(wrapper.find(".sections-link-card h2").text()).toBe(
-                "Sections1 section, 1 inside it",
-            );
-            await wrapper.find(".sections-link-card button").trigger("click");
-            await flushPromises();
-
-            expect(router.currentRoute.value.name).toBe("service-sections");
-        });
-
-        it("offers to add sections when there are none", async () => {
-            const { wrapper } = await mountTab();
-
-            expect(wrapper.find(".sections-link-card").text()).toContain(
-                "None yet",
-            );
-            expect(wrapper.find(".sections-link-card button").text()).toBe(
-                "Add sections",
-            );
-        });
-
-        it("counts only top-level sections when none are inside", async () => {
-            vi.mocked(fetchSections).mockResolvedValue([
-                makeSection("vol-1", 1, 2),
-                makeSection("vol-2", 3, 3),
-            ]);
-            const { wrapper } = await mountTab();
-
-            expect(wrapper.find(".sections-link-card h2").text()).toBe(
-                "Sections2 sections",
-            );
-        });
-
         it("says when the images and fields couldn't be loaded", async () => {
             vi.mocked(fetchSections).mockRejectedValue(new Error("Offline"));
             const { wrapper } = await mountTab();
@@ -1962,12 +1923,10 @@ describe("DetailsTab for a partner's service", () => {
         expect(card.find(".add-field").exists()).toBe(false);
     });
 
-    it("offers to view the sections, and says the manifest is the partner's", async () => {
+    it("says the manifest is the partner's", async () => {
         const { wrapper } = await mountTab(linkedService());
 
-        expect(wrapper.find(".sections-link-card button").text()).toBe(
-            "View sections",
-        );
+        expect(wrapper.find(".sections-link-card").exists()).toBe(false);
         expect(wrapper.find(".manifest-panel p").text()).toBe(
             "This page’s fields as they are in the partner’s manifest. Read only.",
         );

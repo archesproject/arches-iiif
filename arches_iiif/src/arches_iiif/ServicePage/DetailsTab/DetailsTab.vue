@@ -20,7 +20,6 @@ import DeleteServiceCard from "@/arches_iiif/ServicePage/DetailsTab/components/D
 import LeaveDialog from "@/arches_iiif/ServicePage/DetailsTab/components/LeaveDialog.vue";
 import ManifestPanel from "@/arches_iiif/ServicePage/DetailsTab/components/ManifestPanel.vue";
 import OtherFieldsCard from "@/arches_iiif/ServicePage/DetailsTab/components/OtherFieldsCard.vue";
-import SectionsLinkCard from "@/arches_iiif/ServicePage/DetailsTab/components/SectionsLinkCard.vue";
 import ServiceCard from "@/arches_iiif/ServicePage/DetailsTab/components/ServiceCard.vue";
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
 
@@ -213,11 +212,6 @@ const filledCounts = computed((): Record<string, number> =>
     ),
 );
 
-const topSectionCount = computed(
-    (): number =>
-        sections.value.filter((section) => section.parent === null).length,
-);
-
 const fieldCount = computed(
     (): number =>
         serviceFields.value.length +
@@ -381,13 +375,6 @@ async function goToLibrary(): Promise<void> {
     isDeleted.value = true;
     await router.push({ name: routeNames.library });
 }
-
-function openSections(): void {
-    void router.push({
-        name: routeNames.serviceSections,
-        params: { serviceId: props.serviceId },
-    });
-}
 </script>
 
 <template>
@@ -434,12 +421,6 @@ function openSections(): void {
                     @row-removed="removeFieldRow($event.key)"
                     @row-restored="restoreFieldRow($event.key)"
                     @missing-requested="showMissing($event.fieldId)"
-                />
-                <SectionsLinkCard
-                    :top-count="topSectionCount"
-                    :count="sections.length"
-                    :read-only="isReadOnly"
-                    @opened="openSections"
                 />
                 <DeleteServiceCard
                     :image-count="service.image_count"
