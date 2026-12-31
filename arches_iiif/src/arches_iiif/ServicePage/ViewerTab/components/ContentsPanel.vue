@@ -148,7 +148,7 @@ function barLabel(row: ContentsRow): string {
 <style scoped>
 .contents-panel {
     display: flex;
-    flex: 1 1 19rem;
+    flex: 0 1 26rem;
     flex-direction: column;
     gap: 0.2rem;
     /*
@@ -160,7 +160,6 @@ function barLabel(row: ContentsRow): string {
     align-self: stretch;
     /* When it wraps above a narrow viewer. */
     min-block-size: 20rem;
-    max-inline-size: 21rem;
     padding: 1rem;
     overflow-y: auto;
     border: 0.1rem solid var(--iiif-card-border);
