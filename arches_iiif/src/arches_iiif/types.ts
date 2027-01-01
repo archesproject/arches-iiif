@@ -205,6 +205,9 @@ export interface ServiceAnnotations {
 // Where a service's manifest comes from: made here, or a partner's
 // (linked or copied).
 export type ServiceSource = "hosted" | "remote";
+// The library's Status filter: a draft, published with edits waiting,
+// published and up to date, or following a partner's manifest.
+export type ServiceStatus = "draft" | "waiting" | "current" | "linked";
 
 // An image server a partner's service's images are on.
 export interface SourceServer {

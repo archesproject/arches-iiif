@@ -463,10 +463,10 @@ describe("arches-iiif API client", () => {
             }),
         );
 
-        await fetchServices({}, "", "remote");
+        await fetchServices({}, "", "remote", "waiting");
 
         expect(fetchMock.mock.calls[0][0]).toBe(
-            "arches_iiif:api_services?source=remote",
+            "arches_iiif:api_services?source=remote&status=waiting",
         );
     });
 

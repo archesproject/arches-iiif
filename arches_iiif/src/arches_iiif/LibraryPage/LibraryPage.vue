@@ -24,7 +24,11 @@ import type {
     LibraryLayout,
     ServiceRow,
 } from "@/arches_iiif/LibraryPage/types.ts";
-import type { Service, ServiceSource } from "@/arches_iiif/types.ts";
+import type {
+    Service,
+    ServiceSource,
+    ServiceStatus,
+} from "@/arches_iiif/types.ts";
 
 const PAGE_SIZE = 24;
 const SEARCH_DELAY_MS = 300;
@@ -37,6 +41,7 @@ const { $gettext, interpolate, current } = useGettext();
 const searchText = ref("");
 const search = ref("");
 const source = ref<ServiceSource | null>(null);
+const status = ref<ServiceStatus | null>(null);
 const page = ref(0);
 const isAddingPartner = ref(false);
 const layout = ref<LibraryLayout>(
@@ -48,6 +53,7 @@ const { services, count, isLoading, error, reload } = useServiceList(
     page,
     PAGE_SIZE,
     source,
+    status,
 );
 const deletion = useServiceDeletion(reload);
 
@@ -72,7 +78,10 @@ const rows = computed((): ServiceRow[] =>
 );
 
 const isFiltering = computed(
-    (): boolean => search.value.trim() !== "" || source.value !== null,
+    (): boolean =>
+        search.value.trim() !== "" ||
+        source.value !== null ||
+        status.value !== null,
 );
 const isFirstVisit = computed(
     (): boolean =>
@@ -91,13 +100,16 @@ const rangeText = computed((): string => {
     );
 });
 
-const noMatchText = computed((): string =>
-    search.value.trim() === ""
+const noMatchText = computed((): string => {
+    if (search.value.trim() !== "") {
+        return interpolate($gettext("No image services match “%{search}”."), {
+            search: search.value.trim(),
+        });
+    }
+    return status.value === null
         ? $gettext("No image services come from there.")
-        : interpolate($gettext("No image services match “%{search}”."), {
-              search: search.value.trim(),
-          }),
-);
+        : $gettext("No image services match these filters.");
+});
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 watch(searchText, (text) => {
@@ -108,7 +120,7 @@ watch(searchText, (text) => {
     }, SEARCH_DELAY_MS);
 });
 
-watch(source, () => {
+watch([source, status], () => {
     page.value = 0;
 });
 
@@ -170,6 +182,7 @@ function requestDelete(serviceId: string): void {
             <LibraryFilters
                 v-model:search="searchText"
                 v-model:source="source"
+                v-model:status="status"
                 v-model:layout="layout"
             />
 

@@ -8,12 +8,8 @@ import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 import SelectButton from "openvue/selectbutton";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
-
 import type { LibraryLayout } from "@/arches_iiif/LibraryPage/types.ts";
-import type { ServiceSource } from "@/arches_iiif/types.ts";
+import type { ServiceSource, ServiceStatus } from "@/arches_iiif/types.ts";
 
 interface SearchInput {
     $el: HTMLInputElement;
@@ -27,9 +23,10 @@ const search = defineModel<string>("search", { required: true });
 const layout = defineModel<LibraryLayout>("layout", { required: true });
 // null: any source.
 const source = defineModel<ServiceSource | null>("source", { required: true });
+// null: any status.
+const status = defineModel<ServiceStatus | null>("status", { required: true });
 
 const { $gettext } = useGettext();
-const laterFeatures = useLaterFeatures();
 
 const searchInput = useTemplateRef<SearchInput>("searchInput");
 
@@ -38,11 +35,22 @@ const layoutOptions = computed(() => [
     { label: $gettext("List"), value: "list", icon: "pi pi-list" },
 ]);
 
+// The states the library's status line shows, one each.
 const statusOptions = computed(() => [
     { label: $gettext("Any status"), value: ANY },
     { label: $gettext("Draft"), value: "draft" },
-    { label: $gettext("Published"), value: "published" },
+    { label: $gettext("Published, edits waiting"), value: "waiting" },
+    { label: $gettext("Published, up to date"), value: "current" },
+    { label: $gettext("Follows a partner"), value: "linked" },
 ]);
+
+// As for the source: "Any status" is ANY here.
+const statusChoice = computed({
+    get: (): string => status.value ?? ANY,
+    set: (value: string) => {
+        status.value = value === ANY ? null : (value as ServiceStatus);
+    },
+});
 
 // The select can't show null as chosen, so "All" is ANY here.
 const sourceChoice = computed({
@@ -97,19 +105,16 @@ function clearSearch(): void {
             </InputIcon>
         </IconField>
 
-        <LaterFeature :message="laterFeatures.statusFilter">
-            <span class="filter">
-                <label :for="STATUS_SELECT_ID">{{ $gettext("Status") }}</label>
-                <Select
-                    option-label="label"
-                    option-value="value"
-                    :input-id="STATUS_SELECT_ID"
-                    :model-value="ANY"
-                    :options="statusOptions"
-                    :disabled="true"
-                />
-            </span>
-        </LaterFeature>
+        <span class="filter">
+            <label :for="STATUS_SELECT_ID">{{ $gettext("Status") }}</label>
+            <Select
+                v-model="statusChoice"
+                option-label="label"
+                option-value="value"
+                :input-id="STATUS_SELECT_ID"
+                :options="statusOptions"
+            />
+        </span>
 
         <span class="filter">
             <label :for="SOURCE_SELECT_ID">{{ $gettext("Source") }}</label>

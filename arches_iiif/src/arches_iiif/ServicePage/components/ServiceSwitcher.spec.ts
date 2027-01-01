@@ -112,6 +112,7 @@ describe("ServiceSwitcher", () => {
             { limit: 8, offset: 0 },
             "ledger",
             null,
+            null,
         );
     });
 

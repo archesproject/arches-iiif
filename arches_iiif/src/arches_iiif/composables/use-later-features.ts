@@ -8,7 +8,6 @@ export interface LaterFeatures {
     partnerUpdates: string;
     corsProxy: string;
     askAdministrator: string;
-    statusFilter: string;
     access: string;
     packageExport: string;
     changeFeed: string;
@@ -33,9 +32,6 @@ export function useLaterFeatures(): LaterFeatures {
         ),
         askAdministrator: $gettext(
             "Asking an administrator from here is coming in a later release.",
-        ),
-        statusFilter: $gettext(
-            "Filtering by publishing status is coming in a later release.",
         ),
         access: $gettext(
             "Limiting who can see a service is coming in a later release. Until then a published service is public.",

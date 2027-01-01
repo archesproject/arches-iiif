@@ -45,6 +45,7 @@ import type {
     SectionChanges,
     SectionTreeEntry,
     ServiceSource,
+    ServiceStatus,
     SourceCheckResult,
 } from "@/arches_iiif/types.ts";
 
@@ -394,10 +395,12 @@ export function fetchServices(
     page: PageRequest = {},
     search: string = "",
     source: ServiceSource | null = null,
+    status: ServiceStatus | null = null,
 ): Promise<Page<Service>> {
     const query = pageQuery(page, {
         search: search || undefined,
         source: source ?? undefined,
+        status: status ?? undefined,
     });
     return request(generateArchesURL(URL_NAMES.services, {}, query));
 }

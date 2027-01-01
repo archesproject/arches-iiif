@@ -144,3 +144,28 @@ class ChangesAPITests(APITestCase):
         response = self.client.get(reverse("api_service", args=[service.pk]))
 
         self.assertTrue(response.json()["has_unpublished_changes"])
+
+    def test_the_library_filters_by_status(self):
+        draft = make_service("Draft")
+        current = make_service("Up to date")
+        add_images(current, 1)
+        publish(current)
+        waiting = make_service("Edits waiting")
+        add_images(waiting, 1)
+        publish(waiting)
+        Service.objects.filter(pk=waiting.pk).update(has_unpublished_changes=True)
+        linked = make_service("Partner's")
+        linked.source_url = "https://museum.example/manifest"
+        linked.is_linked = True
+        linked.save()
+
+        def ids(status):
+            body = self.client.get(reverse("api_services"), {"status": status}).json()
+            return [service["id"] for service in body["results"]]
+
+        self.assertEqual(ids("draft"), [str(draft.pk)])
+        self.assertEqual(ids("current"), [str(current.pk)])
+        self.assertEqual(ids("waiting"), [str(waiting.pk)])
+        self.assertEqual(ids("linked"), [str(linked.pk)])
+        self.assertEqual(len(ids("")), 4)
+        self.assertEqual(len(ids("unknown")), 4)

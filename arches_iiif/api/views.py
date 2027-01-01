@@ -277,6 +277,21 @@ CORE_DEFAULT_ENDPOINT = "http://localhost:8182/"
 # The library's order. Previous and next service follow it too.
 SERVICE_ORDER = ("-updated_at", "pk")
 
+# The library's Status filter: the states its status line shows, one each.
+# published_version is annotated by services_with_summary().
+SERVICE_STATUSES = {
+    "draft": Q(is_linked=False, published_version__isnull=True),
+    "waiting": Q(
+        is_linked=False, published_version__isnull=False, has_unpublished_changes=True
+    ),
+    "current": Q(
+        is_linked=False,
+        published_version__isnull=False,
+        has_unpublished_changes=False,
+    ),
+    "linked": Q(is_linked=True),
+}
+
 
 def services_with_summary():
     first_image_url = (
@@ -331,6 +346,9 @@ class ServiceListCreateView(ImageServicesAPIView, generics.ListCreateAPIView):
             services = services.filter(source_url="")
         elif source == "remote":
             services = services.exclude(source_url="")
+        status = self.request.query_params.get("status", "")
+        if status in SERVICE_STATUSES:
+            services = services.filter(SERVICE_STATUSES[status])
         return services
 
     def perform_create(self, serializer):

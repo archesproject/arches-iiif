@@ -141,6 +141,7 @@ describe("LibraryPage", () => {
             { limit: 24, offset: 0 },
             "",
             null,
+            null,
         );
     });
 
@@ -165,20 +166,14 @@ describe("LibraryPage", () => {
         expect(card.find(".cover-placeholder").exists()).toBe(true);
     });
 
-    it("shows the controls a later release switches on, disabled", async () => {
+    it("has every filter working", async () => {
         fetchServicesMock.mockResolvedValue(page([makeService()]));
 
         const { wrapper } = await mountLibrary();
 
         // The "Not linked to any resource" filter isn't planned.
         expect(wrapper.find("#library-unlinked").exists()).toBe(false);
-        expect(wrapper.findAll(".filter .p-select.p-disabled")).toHaveLength(1);
-        const reasons = wrapper
-            .findAll(".later-feature .visually-hidden")
-            .map((reason) => reason.text());
-        expect(reasons).toContain(
-            "Filtering by publishing status is coming in a later release.",
-        );
+        expect(wrapper.findAll(".filter .p-select.p-disabled")).toHaveLength(0);
     });
 
     it("shows each service's live version and when it was published", async () => {
@@ -324,6 +319,7 @@ describe("LibraryPage", () => {
             { limit: 24, offset: 0 },
             "",
             "remote",
+            null,
         );
         // Nothing from partners isn't a first visit.
         expect(wrapper.find(".get-started").exists()).toBe(false);
@@ -336,6 +332,55 @@ describe("LibraryPage", () => {
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 0 },
             "",
+            null,
+            null,
+        );
+    });
+
+    it("filters by status, from the first page", async () => {
+        fetchServicesMock.mockResolvedValue(page([makeService()], 30));
+        const { wrapper } = await mountLibrary();
+        await wrapper.find(".p-paginator-next").trigger("click");
+        await flushPromises();
+        fetchServicesMock.mockResolvedValue(page([]));
+
+        const statusSelect = wrapper
+            .findAllComponents(Select)
+            .find((select) => select.props("inputId") === "library-status")!;
+        expect(statusSelect.props("modelValue")).toBe("any");
+        expect(
+            (statusSelect.props("options") as { label: string }[]).map(
+                (option) => option.label,
+            ),
+        ).toEqual([
+            "Any status",
+            "Draft",
+            "Published, edits waiting",
+            "Published, up to date",
+            "Follows a partner",
+        ]);
+
+        statusSelect.vm.$emit("update:modelValue", "waiting");
+        await flushPromises();
+
+        expect(fetchServicesMock).toHaveBeenLastCalledWith(
+            { limit: 24, offset: 0 },
+            "",
+            null,
+            "waiting",
+        );
+        // Nothing waiting isn't a first visit.
+        expect(wrapper.find(".get-started").exists()).toBe(false);
+        expect(wrapper.find(".no-match").text()).toBe(
+            "No image services match these filters.",
+        );
+
+        statusSelect.vm.$emit("update:modelValue", "any");
+        await flushPromises();
+        expect(fetchServicesMock).toHaveBeenLastCalledWith(
+            { limit: 24, offset: 0 },
+            "",
+            null,
             null,
         );
     });
@@ -489,6 +534,7 @@ describe("LibraryPage", () => {
             { limit: 24, offset: 24 },
             "",
             null,
+            null,
         );
 
         fetchServicesMock.mockResolvedValue(page([]));
@@ -501,6 +547,7 @@ describe("LibraryPage", () => {
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 0 },
             "ledger",
+            null,
             null,
         );
         expect(wrapper.find(".no-match").text()).toBe(
@@ -530,6 +577,7 @@ describe("LibraryPage", () => {
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 0 },
             "",
+            null,
             null,
         );
     });
