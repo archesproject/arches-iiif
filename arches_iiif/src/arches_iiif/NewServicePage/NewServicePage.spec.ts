@@ -290,6 +290,16 @@ describe("NewServicePage", () => {
         expect(router.currentRoute.value.name).toBe(routeNames.library);
     });
 
+    it("opens on the import tab when asked to", async () => {
+        const { wrapper } = await mountPage(NewServicePage, {
+            path: "/plugins/arches-iiif/new?import",
+        });
+        await flushPromises();
+
+        expect(wrapper.find("form").exists()).toBe(false);
+        expect(wrapper.findComponent(PartnerServiceForm).exists()).toBe(true);
+    });
+
     it("shows the server's message next to the field it is about", async () => {
         createServiceMock.mockRejectedValue(
             new ApiError(400, "Expected a language map.", {

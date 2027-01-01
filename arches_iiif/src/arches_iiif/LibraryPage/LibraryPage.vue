@@ -8,7 +8,6 @@ import Paginator from "openvue/paginator";
 import Skeleton from "openvue/skeleton";
 
 import DeleteServiceDialog from "@/arches_iiif/components/DeleteServiceDialog.vue";
-import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
 import GetStarted from "@/arches_iiif/LibraryPage/components/GetStarted.vue";
 import LibraryFilters from "@/arches_iiif/LibraryPage/components/LibraryFilters.vue";
 import ServiceCard from "@/arches_iiif/LibraryPage/components/ServiceCard.vue";
@@ -43,7 +42,6 @@ const search = ref("");
 const source = ref<ServiceSource | null>(null);
 const status = ref<ServiceStatus | null>(null);
 const page = ref(0);
-const isAddingPartner = ref(false);
 const layout = ref<LibraryLayout>(
     localStorage.getItem(LAYOUT_STORAGE_KEY) === "list" ? "list" : "gallery",
 );
@@ -166,17 +164,9 @@ function requestDelete(serviceId: string): void {
                     }}
                 </p>
             </div>
-            <Button
-                variant="outlined"
-                :label="$gettext('Add a partner\'s service')"
-                @click="isAddingPartner = true"
-            />
         </div>
 
-        <GetStarted
-            v-if="isFirstVisit"
-            @partner-requested="isAddingPartner = true"
-        />
+        <GetStarted v-if="isFirstVisit" />
 
         <template v-else>
             <LibraryFilters
@@ -279,7 +269,6 @@ function requestDelete(serviceId: string): void {
             </template>
         </template>
 
-        <PartnerServiceDialog v-model:visible="isAddingPartner" />
         <DeleteServiceDialog
             :visible="deletion.target.value !== null"
             :title="deletion.target.value?.title ?? ''"

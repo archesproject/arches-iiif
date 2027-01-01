@@ -84,7 +84,7 @@ The Images and Viewer tabs change with the number of images in a service.
 | Svc3Publish, Svc20Publish, Svc200Publish | 5 | `PublishTab`, `PublishStatusCard`, `ManifestAddressCard`, `AccessCard`, `LinkedResourcesCard`, `PackageExportCard`, `VersionsPanel`, `use-publishing.ts`, and `PublishStatus` in the header and library (5b); `ChecksCard`, `PendingChanges`, `use-publish-wording.ts` (5c); `VersionDialog`, `RestoreVersionDialog` (5d) |
 | SrvLocal, SrvRemote, SrvAdd | 6 | `ImageServersPage`, `ServerList`, `ServerDetails`, `AddServerDialog`, `CheckList`, `use-image-servers.ts`, `use-server-wording.ts`, `server-draft.ts`, and the app bar's Image servers tab (6b) |
 | FirstLibrary, FirstLibraryEditor, FirstServers, FirstNew | 6 | `GetStarted`, `SuggestedServerCard` and the first-run cards in `ImageServersPage`, the missing-server notice in `NewServicePage`, `use-server-setup.ts` (6c) |
-| MainImport | 6 | `PartnerServiceDialog` (shared by the library and the New service form), `use-partner-checks.ts`, the Source filter in `LibraryFilters` (6e) |
+| MainImport | 6 | `PartnerServiceForm` (on the New service form's import tab), `use-partner-checks.ts`, the Source filter in `LibraryFilters` (6e) |
 | RemoteSource, the Remote* header and note | 6 | `SourceTab`, `PartnerManifestCard`, `UpToDateCard`, `MakeCopyCard`, `PartnerNote`, `use-source-wording.ts`, `LinkedResourcesCard` (moved up from the Publish tab, shared) (6f) |
 | RemoteImages, RemoteViewer, RemoteSections, RemoteDetails | 6 | each tab read only: `SelectionPanel`, and a `readOnly` prop on `ImageEditPanel`, `ImageFieldsForm`, `SectionEditor`, `SectionImages`, `SectionFields`, `ServiceCard`, `OtherFieldsCard` and `ManifestPanel` (6g) |
 
@@ -201,7 +201,7 @@ Differences from the boards:
 
 ## Partner services
 
-**Add a partner's service** on the library (and in its first-run card), and the New service form's **Import a manifest by URL** tab, open `PartnerServiceDialog`, which follows MainImport ([Partner services](../partner-services.md)): the address with **Check**, what was found (the first three images, title, provider, image count and Presentation version), the checks, and **Link to it** or **Make an editable copy**. Once added, the new service opens. A link dropped on the address is checked straight away.
+The New service form's **Import a manifest by URL** tab shows `PartnerServiceForm`, which follows MainImport ([Partner services](../partner-services.md)): the address with **Check**, what was found (the first three images, title, provider, image count and Presentation version), the checks, and **Link to it** or **Make an editable copy**. Once added, the new service opens. A link dropped on the address is checked straight away. **Cancel** returns to the library. The library's first-run card links to this tab (`?import`), and the Upload tab's partner note switches to it.
 
 Differences from the board:
 
@@ -231,7 +231,7 @@ Its tabs (6g) follow RemoteImages, RemoteViewer, RemoteSections and RemoteDetail
 
 ### Adding images from a manifest
 
-The Add images dialog's **From a IIIF manifest** tab (7e, `ManifestSource`) adds some of another manifest's canvases to an editable service ([Partner services](../partner-services.md#adding-images-from-a-manifest)). Paste or drop the address and **Check**. The tab then shows the manifest's title, provider, image count and Presentation version, and the same server checks as `PartnerServiceDialog`. Below them is a grid of every canvas with its thumbnail, number and label. Every canvas with a IIIF image starts ticked, with **All** and **None** and "N of M chosen"; a canvas without one is shown greyed out ("No IIIF image") and can't be ticked. **Where they go** is the same as for uploads: at the end, or after the selected image. Add closes the dialog, says how many were added and names any partner server added, and the Images tab shows just the new images, as after an upload.
+The Add images dialog's **From a IIIF manifest** tab (7e, `ManifestSource`) adds some of another manifest's canvases to an editable service ([Partner services](../partner-services.md#adding-images-from-a-manifest)). Paste or drop the address and **Check**. The tab then shows the manifest's title, provider, image count and Presentation version, and the same server checks as `PartnerServiceForm`. Below them is a grid of every canvas with its thumbnail, number and label. Every canvas with a IIIF image starts ticked, with **All** and **None** and "N of M chosen"; a canvas without one is shown greyed out ("No IIIF image") and can't be ticked. **Where they go** is the same as for uploads: at the end, or after the selected image. Add closes the dialog, says how many were added and names any partner server added, and the Images tab shows just the new images, as after an upload.
 
 Svc200Add draws only the Upload files tab, so this tab follows the dialog's own layout and the partner dialog's checks. There is no **Start them with**: the images keep the manifest's labels, rights and other fields, as the tab says.
 

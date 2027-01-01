@@ -6,7 +6,6 @@ import Select from "openvue/select";
 import IiifApp from "@/arches_iiif/IiifApp.vue";
 import LibraryPage from "@/arches_iiif/LibraryPage/LibraryPage.vue";
 import DeleteServiceDialog from "@/arches_iiif/components/DeleteServiceDialog.vue";
-import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
 import {
     ApiError,
     deleteService,
@@ -385,21 +384,11 @@ describe("LibraryPage", () => {
         );
     });
 
-    it("opens the partner dialog from the page", async () => {
+    it("leaves adding a partner's service to the New image service page", async () => {
         fetchServicesMock.mockResolvedValue(page([makeService()]));
         const { wrapper } = await mountLibrary();
 
-        const open = () =>
-            document.body.querySelector(".partner-service-dialog") !== null;
-        expect(open()).toBe(false);
-        await wrapper.find(".page-intro button").trigger("click");
-        await flushPromises();
-        expect(open()).toBe(true);
-
-        const dialog = wrapper.findComponent(PartnerServiceDialog);
-        dialog.vm.$emit("update:visible", false);
-        await flushPromises();
-        expect(dialog.props("visible")).toBe(false);
+        expect(wrapper.find(".page-intro button").exists()).toBe(false);
     });
 
     describe("before there are any services", () => {
@@ -408,15 +397,12 @@ describe("LibraryPage", () => {
             const { wrapper } = await mountLibrary();
 
             const partner = wrapper
-                .findAll(".get-started button")
-                .find((button) => button.text() === "Add a partner's service")!;
-            expect(partner.attributes("disabled")).toBeUndefined();
-            await partner.trigger("click");
-            await flushPromises();
-
-            expect(
-                document.body.querySelector(".partner-service-dialog"),
-            ).not.toBeNull();
+                .findAll(".get-started a")
+                .find((link) => link.text() === "Add a partner's service")!;
+            // The New image service page, opened on its import tab.
+            expect(partner.attributes("href")).toBe(
+                "/plugins/arches-iiif/new?import",
+            );
         });
 
         it("offers to create one with the local image server", async () => {

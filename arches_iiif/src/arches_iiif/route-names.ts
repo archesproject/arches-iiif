@@ -18,6 +18,9 @@ export const routeNames = {
     serviceSource: "service-source",
 } as const;
 
+// On the New image service page, opens Import a manifest by URL.
+export const IMPORT_MANIFEST_QUERY = "import";
+
 // On the Images tab, opens Add images.
 export const ADD_IMAGES_QUERY = "add";
 

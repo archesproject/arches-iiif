@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -20,7 +20,11 @@ import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.t
 import { usePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
 import { useServerSetup } from "@/arches_iiif/composables/use-server-setup.ts";
 import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
-import { ADD_IMAGES_QUERY, routeNames } from "@/arches_iiif/route-names.ts";
+import {
+    ADD_IMAGES_QUERY,
+    IMPORT_MANIFEST_QUERY,
+    routeNames,
+} from "@/arches_iiif/route-names.ts";
 import {
     ACCEPTED_FILES,
     droppedFiles,
@@ -34,6 +38,7 @@ const RESOURCE_INPUT_ID = "new-service-resource";
 const UPLOAD_TAB = "upload";
 const IMPORT_TAB = "import";
 
+const route = useRoute();
 const router = useRouter();
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 const laterFeatures = useLaterFeatures();
@@ -45,7 +50,9 @@ const title = ref("");
 const summary = ref("");
 const imageServerId = ref<string | null>(null);
 const isSaving = ref(false);
-const tab = ref<string>(UPLOAD_TAB);
+const tab = ref<string>(
+    IMPORT_MANIFEST_QUERY in route.query ? IMPORT_TAB : UPLOAD_TAB,
+);
 const titleMissing = ref(false);
 const fieldErrors = ref<Record<string, string[]>>({});
 const formError = ref<string | null>(null);
