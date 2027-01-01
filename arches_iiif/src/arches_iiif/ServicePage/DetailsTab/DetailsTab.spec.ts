@@ -8,7 +8,6 @@ import Textarea from "openvue/textarea";
 import Toast from "openvue/toast";
 
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
-import DeleteFieldDialog from "@/arches_iiif/ServicePage/DetailsTab/components/DeleteFieldDialog.vue";
 import LeaveDialog from "@/arches_iiif/ServicePage/DetailsTab/components/LeaveDialog.vue";
 import ProviderDialog from "@/arches_iiif/ServicePage/DetailsTab/components/ProviderDialog.vue";
 import {
@@ -1547,7 +1546,7 @@ describe("DetailsTab", () => {
             expect(manifest(wrapper)).not.toHaveProperty("metadata");
         });
 
-        it("asks before deleting a field with values, and can bring it back", async () => {
+        it("deletes a field with values at once, saying what goes with it, and can bring it back", async () => {
             const { wrapper } = await mountWithFields();
             vi.mocked(deleteField).mockResolvedValue(undefined);
 
@@ -1555,22 +1554,10 @@ describe("DetailsTab", () => {
                 .find(".remove button")
                 .trigger("click");
             await flushPromises();
-            const dialog = document.body.querySelector(".p-dialog")!;
-            expect(dialog.textContent).toContain("Delete “Box”?");
-            expect(dialog.textContent).toContain(
-                "Its values on 3 images go too, when you save.",
+            expect(document.body.querySelector(".p-dialog")).toBeNull();
+            expect(rowTexts(wrapper, "image")[0]).toBe(
+                "Box Deleted on Save, with its values on 3 images",
             );
-            dialogButton("Cancel").click();
-            await flushPromises();
-            expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
-
-            await rowOf(wrapper, "image", 0)
-                .find(".remove button")
-                .trigger("click");
-            await flushPromises();
-            dialogButton("Delete field").click();
-            await flushPromises();
-            expect(rowTexts(wrapper, "image")[0]).toBe("Box Deleted on Save");
             expect(saveButton(wrapper).element.disabled).toBe(false);
 
             await rowOf(wrapper, "image", 0).find(".undo").trigger("click");
@@ -1581,31 +1568,12 @@ describe("DetailsTab", () => {
                 .find(".remove button")
                 .trigger("click");
             await flushPromises();
-            dialogButton("Delete field").click();
-            await flushPromises();
             await saveAll(wrapper);
 
             expect(deleteField).toHaveBeenCalledWith("service-1", "box");
             expect(rowTexts(wrapper, "image")).toEqual([
                 "Folder 1 of 3 filled",
             ]);
-        });
-
-        it("keeps the field when the delete dialog is closed", async () => {
-            const { wrapper } = await mountWithFields();
-
-            await rowOf(wrapper, "image", 0)
-                .find(".remove button")
-                .trigger("click");
-            await flushPromises();
-            wrapper
-                .findComponent(DeleteFieldDialog)
-                .findComponent({ name: "Dialog" })
-                .vm.$emit("update:visible", false);
-            await flushPromises();
-
-            expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
-            expect(saveButton(wrapper).element.disabled).toBe(true);
         });
 
         it("treats a cleared name or value as blank", async () => {
@@ -1627,23 +1595,84 @@ describe("DetailsTab", () => {
             );
         });
 
-        it("names the values a section field would take with it", async () => {
+        it("names the values a section field takes with it", async () => {
             vi.mocked(fetchFields).mockResolvedValue([
                 makeField("dates", "section", "Dates", 1),
+                makeField("era", "section", "Era", 2),
             ]);
             vi.mocked(fetchSections).mockResolvedValue([
                 makeSection("vol-1", 1, 2),
+                makeSection("vol-2", 3, 3),
             ]);
             const { wrapper } = await mountTab();
 
-            await rowOf(wrapper, "section", 0)
-                .find(".remove button")
+            await column(wrapper, "section")
+                .find(".remove-all")
                 .trigger("click");
             await flushPromises();
 
-            expect(document.body.textContent).toContain(
-                "Its values on 1 section go too",
+            expect(rowTexts(wrapper, "section")).toEqual([
+                "Dates Deleted on Save, with its value on 1 section",
+                "Era Deleted on Save, with its values on 2 sections",
+            ]);
+        });
+
+        it("deletes every field of a column, and Undo all brings them back", async () => {
+            const { wrapper } = await mountWithFields();
+            vi.mocked(deleteField).mockResolvedValue(undefined);
+            await add(wrapper, "image", "Shelf");
+            expect(column(wrapper, "image").find(".undo").exists()).toBe(false);
+
+            await column(wrapper, "image").find(".remove-all").trigger("click");
+            await flushPromises();
+
+            // The new field goes at once; the saved ones wait for Save.
+            expect(rowTexts(wrapper, "image")).toEqual([
+                "Box Deleted on Save, with its values on 3 images",
+                "Folder Deleted on Save, with its value on 1 image",
+            ]);
+            expect(column(wrapper, "image").find(".remove-all").exists()).toBe(
+                false,
             );
+            expect(rowTexts(wrapper, "service")).toEqual([
+                "Collector A. Smith",
+            ]);
+
+            await column(wrapper, "image")
+                .find(".column-title .undo")
+                .trigger("click");
+            await flushPromises();
+            expect(rowTexts(wrapper, "image")).toEqual([
+                "Box 3 of 3 filled",
+                "Folder 1 of 3 filled",
+            ]);
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+
+            // One already marked stays marked; the rest follow.
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
+            await column(wrapper, "image").find(".remove-all").trigger("click");
+            await column(wrapper, "service")
+                .find(".remove-all")
+                .trigger("click");
+            await flushPromises();
+            await saveAll(wrapper);
+
+            expect(vi.mocked(deleteField).mock.calls).toEqual([
+                ["service-1", "collector"],
+                ["service-1", "box"],
+                ["service-1", "folder"],
+            ]);
+        });
+
+        it("offers no Delete all for an empty column", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([]);
+            const { wrapper } = await mountTab();
+
+            expect(
+                wrapper.findAll(".other-fields-card .remove-all"),
+            ).toHaveLength(0);
         });
 
         it("deletes a field without values, or a new one, without asking", async () => {

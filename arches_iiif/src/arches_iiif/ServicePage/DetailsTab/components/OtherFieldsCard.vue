@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import InputText from "openvue/inputtext";
 
 import TrashButton from "@/arches_iiif/components/TrashButton.vue";
-import DeleteFieldDialog from "@/arches_iiif/ServicePage/DetailsTab/components/DeleteFieldDialog.vue";
 
 import type { FieldRow } from "@/arches_iiif/ServicePage/DetailsTab/fields-draft.ts";
 import type { FieldLevel } from "@/arches_iiif/types.ts";
@@ -45,7 +44,9 @@ interface Column {
 
 // The Other fields of the service (a name and the service's value each),
 // and those every image and every section share (a name and how many have
-// a value). Changes wait for the header's Save.
+// a value). Changes wait for the header's Save, so a field is deleted
+// without asking: until then Undo brings it back, and its row says what
+// goes with it.
 const props = defineProps<{
     rows: FieldRow[];
     // Rows that can't be saved, by key.
@@ -70,9 +71,6 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext, $ngettext, interpolate } = useGettext();
-
-// The row the delete dialog asks about.
-const asking = ref<FieldRow | null>(null);
 
 const columns = computed((): Column[] => {
     const rowsAt = (level: FieldLevel): FieldRow[] =>
@@ -109,29 +107,10 @@ const columns = computed((): Column[] => {
     ];
 });
 
-const askingValues = computed((): string => {
-    const row = asking.value as FieldRow;
-    const count = filledOf(row);
-    return row.level === "image"
-        ? interpolate($ngettext("%{count} image", "%{count} images", count), {
-              count,
-          })
-        : interpolate(
-              $ngettext("%{count} section", "%{count} sections", count),
-              { count },
-          );
-});
-
-const isAsking = computed({
-    get: (): boolean => asking.value !== null,
-    // The dialog only ever closes itself.
-    set: (): void => {
-        asking.value = null;
-    },
-});
-
+// Only asked of saved fields: a new one has no values yet, and deleting
+// it drops its row.
 function filledOf(row: FieldRow): number {
-    return row.fieldId ? props.filledCounts[row.fieldId] : 0;
+    return props.filledCounts[row.fieldId as string];
 }
 
 function filledText(row: FieldRow): string {
@@ -167,16 +146,47 @@ function rowName(row: FieldRow): string {
     return row.name.trim() || $gettext("Untitled field");
 }
 
-function askToRemove(row: FieldRow): void {
-    if (row.level !== "service" && filledOf(row) > 0) {
-        asking.value = row;
-    } else {
-        emit(ROW_REMOVED_EVENT, { key: row.key });
+// What a deleted row says: that it goes on Save, with its values on the
+// images or sections that have one.
+function deletedText(row: FieldRow): string {
+    const count = filledOf(row);
+    if (row.level === "service" || count === 0) {
+        return $gettext("Deleted on Save");
+    }
+    return interpolate(
+        row.level === "image"
+            ? $ngettext(
+                  "Deleted on Save, with its value on %{count} image",
+                  "Deleted on Save, with its values on %{count} images",
+                  count,
+              )
+            : $ngettext(
+                  "Deleted on Save, with its value on %{count} section",
+                  "Deleted on Save, with its values on %{count} sections",
+                  count,
+              ),
+        { count },
+    );
+}
+
+// Every field of the column is marked to be deleted: Undo all then
+// brings them back.
+function isAllDeleted(column: Column): boolean {
+    return column.rows.every((row) => row.isDeleted);
+}
+
+function removeAll(column: Column): void {
+    for (const row of column.rows) {
+        if (!row.isDeleted) {
+            emit(ROW_REMOVED_EVENT, { key: row.key });
+        }
     }
 }
 
-function confirmRemove(): void {
-    emit(ROW_REMOVED_EVENT, { key: (asking.value as FieldRow).key });
+function restoreAll(column: Column): void {
+    for (const row of column.rows) {
+        emit(ROW_RESTORED_EVENT, { key: row.key });
+    }
 }
 </script>
 
@@ -202,7 +212,27 @@ function confirmRemove(): void {
                 class="column"
                 :class="`${column.level}-fields`"
             >
-                <strong>{{ column.title }}</strong>
+                <span class="column-title">
+                    <strong>{{ column.title }}</strong>
+                    <template v-if="!props.readOnly && column.rows.length > 0">
+                        <button
+                            v-if="isAllDeleted(column)"
+                            class="undo"
+                            type="button"
+                            @click="restoreAll(column)"
+                        >
+                            {{ $gettext("Undo all") }}
+                        </button>
+                        <button
+                            v-else
+                            class="remove-all"
+                            type="button"
+                            @click="removeAll(column)"
+                        >
+                            {{ $gettext("Delete all") }}
+                        </button>
+                    </template>
+                </span>
                 <span
                     v-if="column.help"
                     class="muted"
@@ -217,9 +247,7 @@ function confirmRemove(): void {
                 >
                     <template v-if="row.isDeleted">
                         <span class="deleted-name">{{ rowName(row) }}</span>
-                        <span class="muted">{{
-                            $gettext("Deleted on Save")
-                        }}</span>
+                        <span class="muted">{{ deletedText(row) }}</span>
                         <button
                             class="undo"
                             type="button"
@@ -290,7 +318,7 @@ function confirmRemove(): void {
                                 })
                             "
                             :tooltip="$gettext('Delete this field')"
-                            @clicked="askToRemove(row)"
+                            @clicked="emit(ROW_REMOVED_EVENT, { key: row.key })"
                         />
                         <span
                             v-if="props.errors[row.key]"
@@ -311,12 +339,6 @@ function confirmRemove(): void {
                 </button>
             </div>
         </div>
-        <DeleteFieldDialog
-            v-model:visible="isAsking"
-            :name="asking ? rowName(asking) : ''"
-            :values-text="asking ? askingValues : ''"
-            @confirmed="confirmRemove"
-        />
     </section>
 </template>
 
@@ -405,7 +427,15 @@ function confirmRemove(): void {
 }
 
 .other-fields-card .show-missing,
+.other-fields-card .column-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
 .other-fields-card .undo,
+.other-fields-card .remove-all,
 .other-fields-card .add-field {
     padding: 0;
     border: 0;
@@ -421,6 +451,12 @@ function confirmRemove(): void {
 .other-fields-card .undo {
     font-size: 1.2rem;
     font-weight: 600;
+    text-decoration: underline;
+}
+
+.other-fields-card .remove-all {
+    color: var(--p-red-600);
+    font-size: 1.2rem;
     text-decoration: underline;
 }
 
