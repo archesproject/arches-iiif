@@ -74,6 +74,7 @@ export interface ImageServerService {
     label: LanguageMap;
     // Its images on this server.
     image_count: number;
+    created_at: string;
 }
 
 export interface ImageServerDetail extends ImageServer {

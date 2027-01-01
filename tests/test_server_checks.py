@@ -7,6 +7,7 @@ from django.contrib.auth.models import Group, Permission, User
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from guardian.shortcuts import assign_perm
+from rest_framework.fields import DateTimeField
 
 from arches.app.models.models import Plugin
 
@@ -293,7 +294,14 @@ class ImageServerAPITests(APITestCase):
         self.assertEqual((body["service_count"], body["image_count"]), (1, 2))
         self.assertEqual(
             body["services"],
-            [{"id": str(service.pk), "label": service.label, "image_count": 2}],
+            [
+                {
+                    "id": str(service.pk),
+                    "label": service.label,
+                    "image_count": 2,
+                    "created_at": DateTimeField().to_representation(service.created_at),
+                }
+            ],
         )
 
     def test_a_server_in_use_cant_be_removed(self):

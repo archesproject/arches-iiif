@@ -127,6 +127,9 @@ class ImageServerDetailSerializer(ImageServerSerializer):
                 "id": service.pk,
                 "label": service.label,
                 "image_count": service.images.filter(image_server=server).count(),
+                "created_at": serializers.DateTimeField().to_representation(
+                    service.created_at
+                ),
             }
             for service in server.services_using().order_by("-updated_at")
         ]

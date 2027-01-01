@@ -4,6 +4,8 @@ import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 import Checkbox from "openvue/checkbox";
+import IconField from "openvue/iconfield";
+import InputIcon from "openvue/inputicon";
 import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 
@@ -37,7 +39,10 @@ interface UsedRow {
     id: string;
     title: string;
     how: string;
+    createdAt: string;
 }
+
+type UsedOrder = "a-z" | "z-a" | "newest" | "oldest";
 
 interface Option {
     label: string;
@@ -47,6 +52,8 @@ interface Option {
 const TEST_REQUESTED_EVENT = "test-requested" as const;
 const SAVE_REQUESTED_EVENT = "save-requested" as const;
 const REMOVE_REQUESTED_EVENT = "remove-requested" as const;
+const USED_FILTER_ID = "server-used-filter";
+const USED_ORDER_ID = "server-used-order";
 
 // One server: its checks, addresses, what Arches can do there and the
 // services that use it. Editable by those who may change servers.
@@ -74,6 +81,8 @@ const { checkText } = useServerWording();
 
 const draft = reactive(draftOf(props.server));
 const used = ref<UsedRow[] | null>(null);
+const usedFilter = ref("");
+const usedOrder = ref<UsedOrder>("a-z");
 // Set when a test started here finishes, until another server is shown.
 const testMessage = ref("");
 
@@ -170,6 +179,43 @@ const usedTitle = computed((): string =>
           ),
 );
 
+const orderOptions = computed((): Option[] => [
+    { label: $gettext("A to Z"), value: "a-z" },
+    { label: $gettext("Z to A"), value: "z-a" },
+    { label: $gettext("Newest first"), value: "newest" },
+    { label: $gettext("Oldest first"), value: "oldest" },
+]);
+
+// The services using the server, as the filter and order ask.
+const shownUsed = computed((): UsedRow[] => {
+    const text = usedFilter.value.trim().toLocaleLowerCase(current);
+    const rows = (used.value ?? []).filter((row) =>
+        row.title.toLocaleLowerCase(current).includes(text),
+    );
+    const byTitle = (first: UsedRow, second: UsedRow): number =>
+        first.title.localeCompare(second.title, current);
+    const byAge = (first: UsedRow, second: UsedRow): number =>
+        first.createdAt.localeCompare(second.createdAt);
+    const compare = {
+        "a-z": byTitle,
+        "z-a": (first: UsedRow, second: UsedRow) => byTitle(second, first),
+        newest: (first: UsedRow, second: UsedRow) => byAge(second, first),
+        oldest: byAge,
+    }[usedOrder.value];
+    return [...rows].sort(compare);
+});
+
+const isFilteredOut = computed(
+    (): boolean =>
+        usedFilter.value.trim() !== "" && shownUsed.value.length === 0,
+);
+
+const noMatchText = computed((): string =>
+    interpolate($gettext("No services match “%{filter}”."), {
+        filter: usedFilter.value.trim(),
+    }),
+);
+
 const apiOptions = computed((): Option[] => [
     { label: $gettext("Image API 3"), value: "3" },
     { label: $gettext("Image API 2"), value: "2" },
@@ -202,6 +248,7 @@ watch(
         }
         if (server.id !== previous.id) {
             testMessage.value = "";
+            usedFilter.value = "";
         }
     },
 );
@@ -237,6 +284,7 @@ watchEffect(async () => {
         if (serverId === props.server.id) {
             used.value = detail.services.map((service) => ({
                 id: service.id,
+                createdAt: service.created_at,
                 title:
                     textIn(service.label, current) ||
                     $gettext("Untitled image service"),
@@ -265,37 +313,39 @@ watchEffect(async () => {
         class="server-details"
         :aria-label="$gettext('Server details')"
     >
-        <div class="title-row">
-            <h2>{{ props.server.name }}</h2>
-            <span
-                v-for="tag in tags"
-                :key="tag.label"
-                class="server-tag"
-                :class="tag.kind"
+        <div class="summary">
+            <div class="title-row">
+                <h2>{{ props.server.name }}</h2>
+                <span
+                    v-for="tag in tags"
+                    :key="tag.label"
+                    class="server-tag"
+                    :class="tag.kind"
+                >
+                    {{ tag.label }}
+                </span>
+            </div>
+            <div
+                v-if="isPartner"
+                class="partner-note"
+                role="note"
             >
-                {{ tag.label }}
-            </span>
-        </div>
-        <div
-            v-if="isPartner"
-            class="partner-note"
-            role="note"
-        >
-            {{ partnerNote }}
-        </div>
+                {{ partnerNote }}
+            </div>
 
-        <div class="block">
-            <h3>{{ $gettext("Connection") }}</h3>
-            <CheckList
-                v-if="checks.length"
-                :checks="checks"
-            />
-            <span
-                v-else
-                class="muted"
-            >
-                {{ $gettext("Not tested yet.") }}
-            </span>
+            <div class="block">
+                <h3>{{ $gettext("Connection") }}</h3>
+                <CheckList
+                    v-if="checks.length"
+                    :checks="checks"
+                />
+                <span
+                    v-else
+                    class="muted"
+                >
+                    {{ $gettext("Not tested yet.") }}
+                </span>
+            </div>
         </div>
 
         <div class="fields">
@@ -517,19 +567,53 @@ watchEffect(async () => {
         </div>
 
         <div class="block">
-            <h3>{{ usedTitle }}</h3>
+            <div class="used-header">
+                <h3>{{ usedTitle }}</h3>
+                <template v-if="props.server.service_count > 1">
+                    <IconField class="used-filter">
+                        <InputIcon class="pi pi-filter" />
+                        <InputText
+                            :id="USED_FILTER_ID"
+                            v-model="usedFilter"
+                            type="search"
+                            size="small"
+                            :placeholder="$gettext('Filter services')"
+                            :aria-label="$gettext('Filter the services')"
+                        />
+                    </IconField>
+                    <span class="used-order">
+                        <label :for="USED_ORDER_ID">
+                            {{ $gettext("Order") }}
+                        </label>
+                        <Select
+                            v-model="usedOrder"
+                            option-label="label"
+                            option-value="value"
+                            size="small"
+                            :input-id="USED_ORDER_ID"
+                            :options="orderOptions"
+                        />
+                    </span>
+                </template>
+            </div>
             <span
                 v-if="props.server.service_count === 0"
                 class="muted"
             >
                 {{ $gettext("No services use this server yet.") }}
             </span>
+            <span
+                v-else-if="isFilteredOut"
+                class="muted no-match"
+            >
+                {{ noMatchText }}
+            </span>
             <ul
                 v-else-if="used"
                 class="used-list"
             >
                 <li
-                    v-for="row in used"
+                    v-for="row in shownUsed"
                     :key="row.id"
                 >
                     <router-link
@@ -585,12 +669,19 @@ watchEffect(async () => {
     display: flex;
     flex: 999 1 52rem;
     flex-direction: column;
-    gap: 1.6rem;
+    gap: 2rem;
     min-inline-size: 0;
     padding: 1.8rem 2.2rem;
     border: 0.1rem solid var(--iiif-card-border);
     border-radius: 0.4rem;
     background: var(--p-content-background);
+}
+
+/* The title row sits right over the connection checks. */
+.server-details .summary {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
 }
 
 .server-details .title-row {
@@ -726,6 +817,37 @@ watchEffect(async () => {
 .server-details .allowed .capability-icon {
     background: var(--iiif-live-background);
     color: var(--iiif-live-color);
+}
+
+.server-details .used-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.8rem 1.2rem;
+}
+
+.server-details .used-header h3 {
+    flex: 1 1 auto;
+}
+
+.server-details .used-filter {
+    flex: 0 1 24rem;
+}
+
+.server-details .used-filter :deep(input) {
+    inline-size: 100%;
+}
+
+.server-details .used-order {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.server-details .used-order label {
+    color: var(--iiif-subdued-title);
+    font-size: 1.2rem;
+    font-weight: 600;
 }
 
 .server-details .used-list {

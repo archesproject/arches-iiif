@@ -352,9 +352,20 @@ describe("ImageServersPage", () => {
                         id: "s1",
                         label: { en: ["Landscapes"] },
                         image_count: 30,
+                        created_at: "2026-10-01T10:00:00Z",
                     },
-                    { id: "s2", label: {}, image_count: 0 },
-                    { id: "s3", label: { en: ["Ships"] }, image_count: 1 },
+                    {
+                        id: "s2",
+                        label: {},
+                        image_count: 0,
+                        created_at: "2026-12-01T10:00:00Z",
+                    },
+                    {
+                        id: "s3",
+                        label: { en: ["Ships"] },
+                        image_count: 1,
+                        created_at: "2026-11-01T10:00:00Z",
+                    },
                 ],
             });
             serveServers([localServer({ service_count: 3 })]);
@@ -386,8 +397,8 @@ describe("ImageServersPage", () => {
                 card.findAll(".used-list li").map((item) => item.text()),
             ).toEqual([
                 "Landscapes30 images here",
-                "Untitled image serviceSet as its server",
                 "Ships1 image here",
+                "Untitled image serviceSet as its server",
             ]);
             expect(card.find(".used-list a").attributes("href")).toBe(
                 "/plugins/arches-iiif/services/s1",
@@ -395,6 +406,134 @@ describe("ImageServersPage", () => {
             expect(fieldInput(wrapper, "Public URL").element.value).toBe(
                 "http://localhost:8182/iiif/3/",
             );
+        });
+
+        describe("its services list", () => {
+            function usedNames(wrapper: VueWrapper): string[] {
+                return details(wrapper)
+                    .findAll(".used-list a")
+                    .map((link) => link.text());
+            }
+
+            async function mountWithServices() {
+                fetchServerMock.mockResolvedValue({
+                    ...localServer(),
+                    services: [
+                        {
+                            id: "s1",
+                            label: { en: ["Landscapes"] },
+                            image_count: 3,
+                            created_at: "2026-10-01T10:00:00Z",
+                        },
+                        {
+                            id: "s2",
+                            label: { en: ["Harbour"] },
+                            image_count: 2,
+                            created_at: "2026-12-01T10:00:00Z",
+                        },
+                        {
+                            id: "s3",
+                            label: { en: ["Ships"] },
+                            image_count: 1,
+                            created_at: "2026-11-01T10:00:00Z",
+                        },
+                    ],
+                });
+                serveServers([
+                    localServer({ service_count: 3 }),
+                    partnerServer(),
+                ]);
+                return mountServers(`${PAGE}/local`);
+            }
+
+            function orderSelect(wrapper: VueWrapper) {
+                return wrapper
+                    .findAllComponents(Select)
+                    .find(
+                        (select) =>
+                            select.props("inputId") === "server-used-order",
+                    )!;
+            }
+
+            it("orders them A to Z, Z to A, newest or oldest first", async () => {
+                const { wrapper } = await mountWithServices();
+                expect(usedNames(wrapper)).toEqual([
+                    "Harbour",
+                    "Landscapes",
+                    "Ships",
+                ]);
+                expect(
+                    (
+                        orderSelect(wrapper).props("options") as {
+                            label: string;
+                        }[]
+                    ).map((option) => option.label),
+                ).toEqual(["A to Z", "Z to A", "Newest first", "Oldest first"]);
+
+                const orders: [string, string[]][] = [
+                    ["z-a", ["Ships", "Landscapes", "Harbour"]],
+                    ["newest", ["Harbour", "Ships", "Landscapes"]],
+                    ["oldest", ["Landscapes", "Ships", "Harbour"]],
+                ];
+                for (const [order, names] of orders) {
+                    orderSelect(wrapper).vm.$emit("update:modelValue", order);
+                    await flushPromises();
+                    expect(usedNames(wrapper)).toEqual(names);
+                }
+            });
+
+            it("filters them by name", async () => {
+                const { wrapper } = await mountWithServices();
+                const filter = wrapper.find("#server-used-filter");
+
+                await filter.setValue("  SH ");
+                expect(usedNames(wrapper)).toEqual(["Ships"]);
+
+                await filter.setValue("nothing");
+                expect(details(wrapper).find(".no-match").text()).toBe(
+                    "No services match “nothing”.",
+                );
+                expect(details(wrapper).find(".used-list").exists()).toBe(
+                    false,
+                );
+            });
+
+            it("starts the filter again for another server", async () => {
+                const { wrapper, router } = await mountWithServices();
+                await wrapper.find("#server-used-filter").setValue("ships");
+
+                await router.push(`${PAGE}/partner`);
+                await flushPromises();
+                await router.push(`${PAGE}/local`);
+                await flushPromises();
+
+                expect(
+                    wrapper.find<HTMLInputElement>("#server-used-filter")
+                        .element.value,
+                ).toBe("");
+            });
+
+            it("has no filter or order for a single service", async () => {
+                fetchServerMock.mockResolvedValue({
+                    ...localServer(),
+                    services: [
+                        {
+                            id: "s1",
+                            label: { en: ["Landscapes"] },
+                            image_count: 3,
+                            created_at: "2026-10-01T10:00:00Z",
+                        },
+                    ],
+                });
+                serveServers([localServer({ service_count: 1 })]);
+
+                const { wrapper } = await mountServers();
+
+                expect(wrapper.find("#server-used-filter").exists()).toBe(
+                    false,
+                );
+                expect(usedNames(wrapper)).toEqual(["Landscapes"]);
+            });
         });
 
         it("says when it takes no uploads or no service uses it", async () => {
@@ -443,7 +582,12 @@ describe("ImageServersPage", () => {
             finishLocal({
                 ...localServer(),
                 services: [
-                    { id: "s1", label: { en: ["Landscapes"] }, image_count: 3 },
+                    {
+                        id: "s1",
+                        label: { en: ["Landscapes"] },
+                        image_count: 3,
+                        created_at: "2026-10-01T10:00:00Z",
+                    },
                 ],
             });
             await flushPromises();
