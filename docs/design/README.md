@@ -47,6 +47,12 @@ Arches gives a plugin a fixed area and clips whatever overflows it, so the app f
 
 A large service's grid (61+ images) draws 48 cards at first. A "Show N more images" button ends the grid; an `IntersectionObserver` on the grid presses it as it comes within half the grid's height of view, so scrolling rarely waits. A new search or filter starts again from the top with one batch. Every image is already loaded for the tab's filters, so a batch only draws cards.
 
+### Editing one image after another
+
+On the Images tab, in services of 2 or more images, `ImageEditPanel` steps through the images the grid shows, in its order. The heading gives the image's place ("#3 of 31") between ‹ and › arrows, and **Save and next**, above Save and Discard changes, saves the image (only if it changed) and opens the next one. Ctrl or ⌘ + Enter does the same from anywhere in the panel. Alt + arrows, in the boards, aren't used: macOS moves by word with them in a text box. An arrow pressed with changes not saved asks first: **Save and go** or **Discard and go**. Each step selects the card, draws the grid that far in a large service and scrolls the card into view. The footer with the buttons stays at the foot of the panel while its fields scroll.
+
+With a filter on, a box above the fields names it ("Missing: Summary · image 2 of 27", or "Search results") and, for a Missing filter, counts the images filled in and still to go, with a bar. An image saved while filtered stays in the grid (`keptIds`) even though it no longer matches, so the count of cards and the place in them hold still; changing the filter lets them go. The panel also shows a 600-pixel preview of the image, with **Open in Viewer**, and under the summary, which is a text box that grows, **Copy #N's summary** copies the summary of the image before when there is one and it differs. Partner services' read-only panel has the arrows but no saving. The Viewer's `FixImagePanel` keeps its own Save and next ([The Viewer](#the-viewer)).
+
 ## Size bands
 
 The Images and Viewer tabs change with the number of images in a service.

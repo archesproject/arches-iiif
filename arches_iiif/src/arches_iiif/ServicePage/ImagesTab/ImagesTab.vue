@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, toRef, toRefs, useTemplateRef, watch } from "vue";
+import {
+    computed,
+    nextTick,
+    ref,
+    toRef,
+    toRefs,
+    useTemplateRef,
+    watch,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
@@ -50,7 +58,8 @@ import {
 import { isPagedService } from "@/arches_iiif/ServicePage/page-modes.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
-import { textIn } from "@/arches_iiif/utils/language-map.ts";
+import { editableText, textIn } from "@/arches_iiif/utils/language-map.ts";
+import { summaryForEditing } from "@/arches_iiif/utils/summary-html.ts";
 
 import type {
     AddedEvent,
@@ -63,9 +72,13 @@ import type {
     OrderEffect,
     SectionMove,
 } from "@/arches_iiif/ServicePage/section-moves.ts";
+import type { StepRequestedEvent } from "@/arches_iiif/ServicePage/types.ts";
 import type { Section, ServiceImage } from "@/arches_iiif/types.ts";
 
 const TOAST_LIFE_MS = 6000;
+// The edit panel's picture of the image, at twice its width for sharp
+// screens.
+const PREVIEW_SIZE = 600;
 // The confirmation names this many changed sections, then counts the rest.
 const NAMED_MOVES = 3;
 // An em space: ordinary spaces would collapse in the list.
@@ -89,6 +102,7 @@ const {
     filters,
     isReadOnly,
     movedSections,
+    editingLanguage,
 } = useService();
 const pendingUploads = usePendingUploads();
 const {
@@ -116,6 +130,10 @@ const {
     onlyIds: justAddedIds,
 } = toRefs(filters);
 const selectedIds = ref(new Set<string>());
+// Images saved in the edit panel while a filter is set. They stay in the
+// grid until the filter changes, so stepping through "Missing: Summary"
+// doesn't lose its place as each image gets one.
+const keptIds = ref(new Set<string>());
 // How many of the shown images the grid draws, for a large service.
 const drawnCount = ref(0);
 const imageGrid = useTemplateRef<InstanceType<typeof ImageGrid>>("imageGrid");
@@ -163,9 +181,16 @@ const addedMessage = computed((): string => {
 
 const isFiltered = computed((): boolean => isFiltering(filters));
 
-const shownImages = computed(() =>
-    filterImages(images.value, filters, fields.value, sections.value),
-);
+const shownImages = computed((): ServiceImage[] => {
+    const matching = new Set(
+        filterImages(images.value, filters, fields.value, sections.value).map(
+            (image) => image.id,
+        ),
+    );
+    return images.value.filter(
+        (image) => matching.has(image.id) || keptIds.value.has(image.id),
+    );
+});
 
 // A large service's grid starts with one batch and draws more as it is
 // scrolled; a smaller one draws every image.
@@ -224,6 +249,72 @@ const editedImage = computed(() => {
         band.value === "one" ? images.value : selectedImages.value;
     return candidates.length === 1 ? candidates[0] : null;
 });
+
+// Where the edited image is among the images the grid shows: the panel
+// steps through them in that order.
+const stepIndex = computed((): number =>
+    shownImages.value.findIndex((image) => image.id === editedImage.value?.id),
+);
+
+const canStep = computed(
+    (): boolean =>
+        band.value !== "one" &&
+        stepIndex.value >= 0 &&
+        shownImages.value.length > 1,
+);
+
+const previousImage = computed(
+    (): ServiceImage | null =>
+        (canStep.value && shownImages.value[stepIndex.value - 1]) || null,
+);
+
+const nextImage = computed(
+    (): ServiceImage | null =>
+        (canStep.value && shownImages.value[stepIndex.value + 1]) || null,
+);
+
+// The Missing filter's field, for the panel's count of images done.
+const missingField = computed(
+    () => fields.value.find((field) => field.key === missingKey.value) ?? null,
+);
+
+const missingLeftCount = computed((): number | null =>
+    missingField.value
+        ? countMissing(shownImages.value, missingField.value)
+        : null,
+);
+
+const missingDoneCount = computed((): number | null =>
+    missingLeftCount.value === null
+        ? null
+        : shownImages.value.length - missingLeftCount.value,
+);
+
+// The filter the panel steps through, named; a search alone has no name.
+const stepFilter = computed((): string => {
+    if (!isFiltered.value) {
+        return "";
+    }
+    return filterLabel.value || $gettext("Search results");
+});
+
+const previewUrl = computed((): string | null =>
+    editedImage.value && band.value !== "one"
+        ? thumbnailUrl(
+              editedImage.value.image_service_url,
+              PREVIEW_SIZE,
+              Math.max(editedImage.value.width, editedImage.value.height),
+          )
+        : null,
+);
+
+const previousSummary = computed((): string =>
+    previousImage.value
+        ? summaryForEditing(
+              editableText(previousImage.value.summary, editingLanguage.value),
+          )
+        : "",
+);
 
 const sectionOptions = computed((): SectionOption[] =>
     sections.value.map((section) => ({
@@ -290,6 +381,7 @@ const firstImageDetails = computed((): string =>
 // A new filter starts the grid again from the top, with one batch.
 watch([search, missingKey, sectionId, outsideSections, justAddedIds], () => {
     drawnCount.value = 0;
+    keptIds.value = new Set();
     imageGrid.value?.scrollToTop();
     selectedIds.value = new Set();
 });
@@ -359,6 +451,30 @@ function selectAllShown(): void {
 
 function selectOnly(imageId: string): void {
     selectedIds.value = new Set([imageId]);
+}
+
+// The panel steps to the image before or after, drawing the grid that far
+// in a large service and bringing its card into view.
+async function step(direction: StepRequestedEvent["direction"]): Promise<void> {
+    const target = direction === "next" ? nextImage.value : previousImage.value;
+    if (!target) {
+        return;
+    }
+    const index = shownImages.value.indexOf(target);
+    if (index >= gridImages.value.length) {
+        drawnCount.value = index + 1;
+    }
+    selectOnly(target.id);
+    await nextTick();
+    imageGrid.value?.scrollToImage(target.id);
+}
+
+// A saved image stays in the filtered grid (see keptIds).
+function keepSaved(image: ServiceImage): void {
+    applyImage(image);
+    if (isFiltered.value) {
+        keptIds.value = new Set(keptIds.value).add(image.id);
+    }
 }
 
 function clearFilter(): void {
@@ -783,7 +899,20 @@ async function remove(imageIds: string[]): Promise<void> {
                 :values="fieldValues.get(editedImage.id)"
                 :shows-page-mode="isPagedService(service)"
                 :read-only="isReadOnly"
-                @image-saved="applyImage($event.image)"
+                :can-step="canStep"
+                :has-previous="previousImage !== null"
+                :has-next="nextImage !== null"
+                :step-filter="stepFilter"
+                :step-index="stepIndex + 1"
+                :step-count="shownImages.length"
+                :done-count="missingDoneCount"
+                :left-count="missingLeftCount"
+                :preview-url="previewUrl"
+                :previous-position="previousImage?.position ?? null"
+                :previous-summary="previousSummary"
+                @image-saved="keepSaved($event.image)"
+                @step-requested="step($event.direction)"
+                @image-viewed="view(editedImage.id)"
                 @field-value-saved="
                     applyFieldValue(
                         $event.imageId,

@@ -36,6 +36,10 @@ class ResizeObserverStub {
 }
 globalThis.ResizeObserver ??= ResizeObserverStub;
 
+// jsdom has no scrollIntoView; stepping through images brings each card
+// into view with it. Specs spy on it.
+Element.prototype.scrollIntoView ??= function scrollIntoView(): void {};
+
 // jsdom has no IntersectionObserver; the image grid draws more cards with
 // one. Specs that scroll the grid put in their own.
 class IntersectionObserverStub {

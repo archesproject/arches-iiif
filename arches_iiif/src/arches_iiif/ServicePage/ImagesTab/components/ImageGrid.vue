@@ -68,7 +68,7 @@ const emit = defineEmits<{
     (event: typeof MORE_REQUESTED_EVENT): void;
 }>();
 
-defineExpose({ scrollToTop });
+defineExpose({ scrollToTop, scrollToImage });
 
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 
@@ -125,6 +125,14 @@ function watchEnd(): void {
 function scrollToTop(): void {
     // The grid is in the template, so it exists once mounted.
     (grid.value as HTMLUListElement).scrollTop = 0;
+}
+
+// Brings an image's card into view, as the edit panel steps to it.
+function scrollToImage(imageId: string): void {
+    const cards = (grid.value as HTMLUListElement).children;
+    Array.from(cards)
+        .find((card) => (card as HTMLElement).dataset.imageId === imageId)
+        ?.scrollIntoView({ block: "nearest" });
 }
 
 function imageName(image: ServiceImage): string {
@@ -199,6 +207,7 @@ function endDrag(): void {
         <li
             v-for="image in props.images"
             :key="image.id"
+            :data-image-id="image.id"
             :class="{
                 dragging: draggedId === image.id,
                 'drop-target': dropTargetId === image.id,

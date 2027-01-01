@@ -1353,6 +1353,383 @@ describe("ImagesTab", () => {
         });
     });
 
+    describe("stepping through images in the edit panel", () => {
+        // Images 1–4 without summaries, except image 2.
+        function unsummarized(): ServiceImage[] {
+            return [1, 2, 3, 4].map((position) =>
+                makeImage(position, {
+                    summary: position === 2 ? { en: ["Has one"] } : {},
+                }),
+            );
+        }
+
+        function panel(wrapper: VueWrapper) {
+            return wrapper.find(".image-edit-panel");
+        }
+
+        function place(wrapper: VueWrapper): string {
+            return panel(wrapper).find(".image-heading .position").text();
+        }
+
+        function arrow(wrapper: VueWrapper, label: string) {
+            return panel(wrapper).find(`.step[aria-label="${label}"]`);
+        }
+
+        function progress(wrapper: VueWrapper): string[] {
+            return panel(wrapper)
+                .findAll(".step-text span")
+                .map((part) => part.text());
+        }
+
+        function summaryBox(wrapper: VueWrapper) {
+            return wrapper.find<HTMLTextAreaElement>("#image-edit-summary");
+        }
+
+        function saveAndNext(wrapper: VueWrapper) {
+            return panel(wrapper).find(".save-next");
+        }
+
+        async function open(wrapper: VueWrapper, index: number) {
+            await wrapper
+                .findAll(".image-card .open-image")
+                [index].trigger("click");
+            await flushPromises();
+        }
+
+        beforeEach(() => {
+            updateMock.mockImplementation(async (_service, imageId, changes) =>
+                makeImage(Number(imageId.replace("image-", "")), changes),
+            );
+        });
+
+        it("steps with the arrows through every image when nothing is filtered", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 1);
+
+            expect(place(wrapper)).toBe("#2 of 3");
+            expect(
+                arrow(wrapper, "Previous image").attributes("disabled"),
+            ).toBeUndefined();
+            expect(panel(wrapper).find(".step-progress").exists()).toBe(false);
+            expect(panel(wrapper).find(".preview img").attributes("src")).toBe(
+                "http://localhost:8182/iiif/3/page-2.jpg/full/!600,600/0/default.jpg",
+            );
+            expect(saveAndNext(wrapper).text()).toBe("Save and next");
+            expect(panel(wrapper).find(".shortcut").text()).toBe(
+                "Ctrl or ⌘ + Enter saves and goes to the next image.",
+            );
+
+            await arrow(wrapper, "Next image").trigger("click");
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#3 of 3");
+            expect(wrapper.find(".image-card.selected .name").text()).toBe(
+                "Page 3",
+            );
+            expect(
+                arrow(wrapper, "Next image").attributes("disabled"),
+            ).toBeDefined();
+            // The last image has nothing to go on to.
+            expect(saveAndNext(wrapper).exists()).toBe(false);
+            expect(panel(wrapper).find(".shortcut").exists()).toBe(false);
+
+            await arrow(wrapper, "Previous image").trigger("click");
+            await flushPromises();
+            expect(place(wrapper)).toBe("#2 of 3");
+        });
+
+        it("ignores a step past the last image", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 2);
+
+            wrapper
+                .findComponent({ name: "ImageEditPanel" })
+                .vm.$emit("step-requested", { direction: "next" });
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#3 of 3");
+        });
+
+        it("opens the Viewer at the image from its preview", async () => {
+            const { wrapper, router } = await mountTab(makeImages(3));
+            await open(wrapper, 2);
+
+            await panel(wrapper).find(".open-viewer").trigger("click");
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-viewer");
+            expect(router.currentRoute.value.query).toEqual({ image: "3" });
+        });
+
+        it("saves and goes on with Ctrl + Enter, keeping saved images in the Missing filter", async () => {
+            hostFilters.missingKey = "summary";
+            const { wrapper } = await mountTab(unsummarized());
+            expect(cardNames(wrapper)).toEqual(["Page 1", "Page 3", "Page 4"]);
+            await open(wrapper, 0);
+
+            expect(progress(wrapper)).toEqual([
+                "Missing: Summary · image 1 of 3",
+                "0 filled in, 3 to go",
+            ]);
+            expect(
+                panel(wrapper).find(".step-track").attributes("aria-valuenow"),
+            ).toBe("0");
+            expect(
+                arrow(wrapper, "Previous image").attributes("disabled"),
+            ).toBeDefined();
+
+            await summaryBox(wrapper).setValue("The first page.");
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "Enter",
+                ctrlKey: true,
+            });
+            await flushPromises();
+
+            expect(updateMock).toHaveBeenCalledWith("service-1", "image-1", {
+                summary: { en: ["The first page."] },
+            });
+            expect(place(wrapper)).toBe("#3 of 4");
+            // Page 1 has a summary now, but stays where it was.
+            expect(cardNames(wrapper)).toEqual(["Page 1", "Page 3", "Page 4"]);
+            expect(progress(wrapper)).toEqual([
+                "Missing: Summary · image 2 of 3",
+                "1 filled in, 2 to go",
+            ]);
+            expect(
+                panel(wrapper).find<HTMLElement>(".step-done").element.style
+                    .inlineSize,
+            ).toBe("33%");
+
+            // A new filter lets the kept images go.
+            hostFilters.missingKey = null;
+            await flushPromises();
+            hostFilters.missingKey = "summary";
+            await flushPromises();
+            expect(cardNames(wrapper)).toEqual(["Page 3", "Page 4"]);
+        });
+
+        it("saves and goes on with ⌘ + Enter, and ignores other keys", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await summaryBox(wrapper).trigger("keydown", { key: "Enter" });
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "s",
+                metaKey: true,
+            });
+            await flushPromises();
+            expect(updateMock).not.toHaveBeenCalled();
+
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "Enter",
+                metaKey: true,
+            });
+            await flushPromises();
+            expect(updateMock).toHaveBeenCalledTimes(1);
+            expect(place(wrapper)).toBe("#2 of 3");
+        });
+
+        it("copies the summary of the image before", async () => {
+            const { wrapper } = await mountTab(unsummarized());
+            await open(wrapper, 2);
+
+            const copy = panel(wrapper).find(".copy-previous");
+            expect(copy.find("button").text()).toBe("Copy #2’s summary");
+            expect(copy.find(".copy-text").text()).toBe("Has one");
+
+            await copy.find("button").trigger("click");
+
+            expect(summaryBox(wrapper).element.value).toBe("Has one");
+            // Once copied there's nothing more to copy.
+            expect(panel(wrapper).find(".copy-previous").exists()).toBe(false);
+        });
+
+        it("offers no copy when the image before has no summary", async () => {
+            const { wrapper } = await mountTab(unsummarized());
+            await open(wrapper, 1);
+
+            expect(panel(wrapper).find(".copy-previous").exists()).toBe(false);
+        });
+
+        it("goes on without saving when nothing changed", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+
+            await saveAndNext(wrapper).trigger("click");
+            await flushPromises();
+
+            expect(updateMock).not.toHaveBeenCalled();
+            expect(place(wrapper)).toBe("#2 of 3");
+        });
+
+        it("stays on the image when its save fails", async () => {
+            updateMock.mockRejectedValue(new Error("Server down"));
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await saveAndNext(wrapper).trigger("click");
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#1 of 3");
+            expect(toastText()).toContain("Server down");
+        });
+
+        it("can't save and go on with a date it can't read", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+            await wrapper.find("#image-edit-date").setValue("sometime");
+
+            expect(saveAndNext(wrapper).attributes("disabled")).toBeDefined();
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "Enter",
+                ctrlKey: true,
+            });
+            await flushPromises();
+            expect(place(wrapper)).toBe("#1 of 3");
+        });
+
+        describe("with changes not saved", () => {
+            async function stepWithChanges(wrapper: VueWrapper) {
+                await open(wrapper, 0);
+                await summaryBox(wrapper).setValue("Cover");
+                await arrow(wrapper, "Next image").trigger("click");
+                await flushPromises();
+            }
+
+            function confirmButton(label: string): HTMLButtonElement {
+                return [
+                    ...document.body.querySelectorAll<HTMLButtonElement>(
+                        ".p-confirmdialog button",
+                    ),
+                ].find((candidate) => candidate.textContent?.trim() === label)!;
+            }
+
+            it("asks first, and saves and goes", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                await stepWithChanges(wrapper);
+
+                expect(confirmText()).toContain("Save your changes?");
+                expect(confirmText()).toContain(
+                    "“Page 1” has changes that aren’t saved. Save them before going to another image?",
+                );
+                expect(place(wrapper)).toBe("#1 of 3");
+
+                acceptConfirm();
+                await flushPromises();
+
+                expect(updateMock).toHaveBeenCalledTimes(1);
+                expect(place(wrapper)).toBe("#2 of 3");
+            });
+
+            it("stays when saving before going fails", async () => {
+                updateMock.mockRejectedValue(new Error("Server down"));
+                const { wrapper } = await mountTab(makeImages(3));
+                await stepWithChanges(wrapper);
+
+                acceptConfirm();
+                await flushPromises();
+
+                expect(place(wrapper)).toBe("#1 of 3");
+            });
+
+            it("drops the changes and goes", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                await stepWithChanges(wrapper);
+
+                confirmButton("Discard and go").click();
+                await flushPromises();
+
+                expect(updateMock).not.toHaveBeenCalled();
+                expect(place(wrapper)).toBe("#2 of 3");
+                await arrow(wrapper, "Previous image").trigger("click");
+                await flushPromises();
+                expect(summaryBox(wrapper).element.value).toBe("A page");
+            });
+        });
+
+        it("names a search when stepping through its results", async () => {
+            hostFilters.search = "page 1";
+            const { wrapper } = await mountTab(makeImages(12));
+            await open(wrapper, 0);
+
+            expect(cardNames(wrapper)).toEqual([
+                "Page 1",
+                "Page 10",
+                "Page 11",
+                "Page 12",
+            ]);
+            expect(progress(wrapper)).toEqual([
+                "Search results · image 1 of 4",
+            ]);
+            expect(panel(wrapper).find(".step-track").exists()).toBe(false);
+        });
+
+        it("has no arrows when the filter shows only that image", async () => {
+            hostFilters.search = "page 3";
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+
+            expect(panel(wrapper).find(".step").exists()).toBe(false);
+            expect(saveAndNext(wrapper).exists()).toBe(false);
+            expect(panel(wrapper).find(".step-progress").exists()).toBe(false);
+        });
+
+        it("has no arrows or preview for a service's only image", async () => {
+            const { wrapper } = await mountTab([makeImage(1)]);
+
+            expect(panel(wrapper).find(".step").exists()).toBe(false);
+            expect(panel(wrapper).find(".preview").exists()).toBe(false);
+        });
+
+        it("steps past the cards drawn so far in a large service", async () => {
+            vi.stubGlobal(
+                "IntersectionObserver",
+                class {
+                    observe(): void {}
+                    disconnect(): void {}
+                },
+            );
+            const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+            const { wrapper } = await mountTab(makeImages(61));
+            expect(wrapper.findAll(".image-card")).toHaveLength(48);
+            await open(wrapper, 47);
+
+            await arrow(wrapper, "Next image").trigger("click");
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#49 of 61");
+            expect(wrapper.findAll(".image-card")).toHaveLength(49);
+            expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
+            expect(scrolled.mock.contexts.at(-1)).toBe(
+                wrapper.find('[data-image-id="image-49"]').element,
+            );
+
+            // Going back needs no more cards.
+            await arrow(wrapper, "Previous image").trigger("click");
+            await flushPromises();
+            expect(wrapper.findAll(".image-card")).toHaveLength(49);
+            vi.unstubAllGlobals();
+        });
+
+        it("steps through a partner's images, read only", async () => {
+            hostReadOnly.value = true;
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+
+            expect(saveAndNext(wrapper).exists()).toBe(false);
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "Enter",
+                ctrlKey: true,
+            });
+            await arrow(wrapper, "Next image").trigger("click");
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#2 of 3");
+        });
+    });
+
     describe("adding images", () => {
         function imageFile(name: string): File {
             return new File(["x"], name, { type: "image/jpeg" });

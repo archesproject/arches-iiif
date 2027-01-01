@@ -66,3 +66,9 @@ export interface ImageFilters {
     onlyIds: Set<string> | null;
     onlyReason: "added" | "not-responding";
 }
+
+// Stepping to the image before or after the one an image panel shows, in the
+// order the Images tab's grid shows them.
+export interface StepRequestedEvent {
+    direction: "previous" | "next";
+}
