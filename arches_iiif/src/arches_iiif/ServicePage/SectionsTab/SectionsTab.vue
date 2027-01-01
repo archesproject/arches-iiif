@@ -97,7 +97,7 @@ const props = defineProps<{
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 const route = useRoute();
 const router = useRouter();
-const { filters, isReadOnly, editingLanguage } = useService();
+const { filters, isReadOnly, editingLanguage, movedSections } = useService();
 const {
     images,
     sections,
@@ -484,6 +484,36 @@ function rangeText(section: Section): string {
         last: section.last_position,
     });
 }
+
+// What each section changed by moving images held before, by id.
+const movedNotes = computed(
+    (): Map<string, string> =>
+        new Map(
+            movedSections.value.map((moved) => [
+                moved.sectionId,
+                moved.before.first === moved.before.last
+                    ? interpolate(
+                          $gettext(
+                              "Moving images changed this section. It was image %{first} only.",
+                          ),
+                          { first: moved.before.first },
+                      )
+                    : interpolate(
+                          $gettext(
+                              "Moving images changed this section. It was images %{first}–%{last}.",
+                          ),
+                          moved.before,
+                      ),
+            ]),
+        ),
+);
+
+// Only sections that still exist: one may have been deleted since.
+const movedCount = computed(
+    (): number =>
+        sections.value.filter((section) => movedNotes.value.has(section.id))
+            .length,
+);
 
 function positionsText(range: PositionRange): string {
     const count = range.last - range.first + 1;
@@ -952,6 +982,31 @@ function addImages(): void {
                     }}
                 </span>
                 <div
+                    v-if="movedCount > 0"
+                    class="moved-summary"
+                    role="status"
+                >
+                    <span>
+                        {{
+                            interpolate(
+                                $ngettext(
+                                    "Moving images changed %{count} section. Check that it holds the right images.",
+                                    "Moving images changed %{count} sections. Check that they hold the right images.",
+                                    movedCount,
+                                ),
+                                { count: movedCount },
+                            )
+                        }}
+                    </span>
+                    <button
+                        class="reviewed"
+                        type="button"
+                        @click="movedSections = []"
+                    >
+                        {{ $gettext("Mark as reviewed") }}
+                    </button>
+                </div>
+                <div
                     v-if="rows.length > 0"
                     class="tree-tools"
                 >
@@ -1023,6 +1078,9 @@ function addImages(): void {
                             :indent-title="indentTitle"
                             :outdent-title="outdentTitle"
                             :is-saving="isSaving"
+                            :moved-note="
+                                movedNotes.get(entry.row.section.id) ?? ''
+                            "
                             @picked="pick(entry.row.section)"
                             @children-toggled="
                                 toggleChildren(entry.row.section)
@@ -1315,6 +1373,32 @@ function addImages(): void {
 .sections-tab .sections-body .gap-panel {
     flex: 999 1 56rem;
     min-block-size: 40rem;
+}
+
+.sections-tab .moved-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 1.2rem;
+    padding: 0.8rem 1.2rem;
+    border-inline-start: 0.4rem solid var(--iiif-tag-warn-color);
+    border-radius: 0.2rem;
+    background: var(--iiif-tag-warn-background);
+    font-size: 1.2rem;
+}
+
+.sections-tab .moved-summary .reviewed {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sections-tab .moved-summary .reviewed:hover {
+    text-decoration: underline;
 }
 
 .sections-tab .tree-tools {

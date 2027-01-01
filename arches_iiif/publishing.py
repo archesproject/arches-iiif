@@ -23,7 +23,7 @@ from arches.app.models.models import IIIFManifest
 from arches_iiif import checks, ordering
 from arches_iiif.importer import manifest_hash
 from arches_iiif.manifests import build_v2, build_v3
-from arches_iiif.models import PublishedVersion
+from arches_iiif.models import PublishedVersion, Service
 
 
 class NotPublishable(Exception):
@@ -90,6 +90,7 @@ def publish(service, user, base_url, note=""):
         published_by=user if user.is_authenticated else None,
     )
     write_core_copy(service, manifest_v2)
+    set_unpublished_changes(service, False)
     return version
 
 
@@ -118,7 +119,16 @@ def restore(service, number, user, note=""):
         published_by=user if user.is_authenticated else None,
     )
     write_core_copy(service, old.manifest_v2)
+    # The tables now differ from what is live, unless they match the old
+    # version; the Publish tab's comparison settles which.
+    set_unpublished_changes(service, True)
     return version
+
+
+def set_unpublished_changes(service, has_changes):
+    """Set the library's "Unpublished changes" mark (see signals.py)."""
+    Service.objects.filter(pk=service.pk).update(has_unpublished_changes=has_changes)
+    service.has_unpublished_changes = has_changes
 
 
 def live_version(service_id):

@@ -66,6 +66,7 @@ def move_image(image, new_position):
 
     image.position = new_position
     image.save(update_fields=["position", "updated_at"])
+    check_sections(service)
     return image
 
 
@@ -80,6 +81,43 @@ def reorder_images(service, image_ids):
     for position, image_id in enumerate(image_ids, start=1):
         images[image_id].position = position
     ServiceImage.objects.bulk_update(images.values(), ["position"])
+    check_sections(service)
+    # bulk_update sends no signals (signals.py).
+    Service.objects.filter(pk=service.pk).update(has_unpublished_changes=True)
+
+
+def check_sections(service):
+    """Refuse an order that breaks a section: its last image before its first,
+    or an inner section reaching outside its parent. Sections follow their
+    first and last images, so a new order can do either."""
+    spans = {
+        section["pk"]: section
+        for section in Section.objects.filter(service=service).values(
+            "pk",
+            "parent_id",
+            first=F("first_image__position"),
+            last=F("last_image__position"),
+        )
+    }
+    for span in spans.values():
+        if span["first"] > span["last"]:
+            raise OrderingError(
+                _(
+                    "This order would put a section's last image before its "
+                    "first. Move the section's edges on the Sections tab first."
+                )
+            )
+        parent = spans.get(span["parent_id"])
+        if parent and (
+            span["first"] < parent["first"] or span["last"] > parent["last"]
+        ):
+            raise OrderingError(
+                _(
+                    "This order would take part of an inner section outside "
+                    "its parent section. Move the sections' edges on the "
+                    "Sections tab first."
+                )
+            )
 
 
 def annotated_canvases():

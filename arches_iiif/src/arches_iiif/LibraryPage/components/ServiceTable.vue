@@ -98,7 +98,10 @@ function updatedText(isoDate: string): string {
                 :header="$gettext('Status')"
             >
                 <template #body="{ data }">
-                    <PublishStatus :published-version="data.publishedVersion" />
+                    <PublishStatus
+                        :published-version="data.publishedVersion"
+                        :has-changes="data.hasUnpublishedChanges"
+                    />
                 </template>
             </Column>
             <Column

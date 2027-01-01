@@ -172,6 +172,8 @@ export interface Service extends DescriptiveFields {
     // The live version, the latest published; null until the first publish.
     published_version: number | null;
     published_at: string | null;
+    // Whether edits have been saved since the live version was published.
+    has_unpublished_changes: boolean;
     // Core annotations on its images. While there are any, the service
     // can't be deleted.
     annotations: ServiceAnnotations;
@@ -412,6 +414,7 @@ export type ServiceChanges = Partial<
         | "cover_image_service_url"
         | "published_version"
         | "published_at"
+        | "has_unpublished_changes"
         | "manifest_url"
         | "manifest_v2_url"
         | "site_provider"

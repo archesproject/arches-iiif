@@ -73,6 +73,7 @@ const Host = defineComponent({
             },
             reload: () => {},
             filters: hostFilters,
+            movedSections: ref([]),
             isReadOnly: hostReadOnly,
             edits: shallowRef(null),
             editingLanguage: ref("en"),

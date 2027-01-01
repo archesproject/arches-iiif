@@ -8,6 +8,8 @@ export interface ServiceRow {
     updatedAt: string;
     // The live version; null for a draft.
     publishedVersion: number | null;
+    // Whether edits wait to be published since the live version.
+    hasUnpublishedChanges: boolean;
     // Made here, or from a partner's manifest: linked (read only) or copied.
     source: "hosted" | "linked" | "copy";
     // Its images that core annotations point at; it can't be deleted

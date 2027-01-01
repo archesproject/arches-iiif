@@ -175,6 +175,7 @@ class ServiceSerializer(
             "cover_image_service_url",
             "published_version",
             "published_at",
+            "has_unpublished_changes",
             "annotations",
             "manifest_url",
             "manifest_v2_url",
@@ -189,6 +190,7 @@ class ServiceSerializer(
         ]
         # A partner's service gets these when it is added (partners.py).
         read_only_fields = [
+            "has_unpublished_changes",
             "source_url",
             "is_linked",
             "source_version",

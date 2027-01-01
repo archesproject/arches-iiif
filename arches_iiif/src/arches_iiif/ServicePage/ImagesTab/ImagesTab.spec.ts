@@ -36,6 +36,8 @@ import {
 
 import type { VueWrapper } from "@vue/test-utils";
 
+import type { MovedSection } from "@/arches_iiif/ServicePage/section-moves.ts";
+
 import type { Service, ServiceImage } from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
@@ -62,6 +64,7 @@ const setValueMock = vi.mocked(setFieldValue);
 const reloadService = vi.fn();
 const hostService = ref<Service | null>(null);
 const hostFilters = reactive(noFilters());
+const hostMovedSections = ref<MovedSection[]>([]);
 // True for a service linked to a partner's manifest.
 const hostReadOnly = ref(false);
 const hostLanguage = ref("en");
@@ -81,6 +84,7 @@ const Host = defineComponent({
             },
             reload: reloadService,
             filters: hostFilters,
+            movedSections: hostMovedSections,
             isReadOnly: hostReadOnly,
             edits: shallowRef(null),
             editingLanguage: hostLanguage,
@@ -115,6 +119,10 @@ function toastText(): string {
         .join(" | ");
 }
 
+function confirmText(): string {
+    return document.body.querySelector(".p-confirmdialog")?.textContent ?? "";
+}
+
 function acceptConfirm(): void {
     document.body
         .querySelector<HTMLButtonElement>(".p-confirmdialog-accept-button")!
@@ -134,6 +142,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     hostService.value = null;
     Object.assign(hostFilters, noFilters());
+    hostMovedSections.value = [];
     hostReadOnly.value = false;
     hostLanguage.value = "en";
     fetchFieldsMock.mockResolvedValue([]);
@@ -293,6 +302,150 @@ describe("ImagesTab", () => {
             await flushPromises();
 
             expect(toastText()).toContain("offline");
+        });
+
+        it("asks before a move that changes a section, then points it out", async () => {
+            fetchSectionsMock.mockResolvedValue([makeSection("part", 2, 3)]);
+            const { wrapper } = await mountTab(makeImages(4));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[3].trigger("dragstart");
+            await items[2].trigger("drop");
+            await flushPromises();
+
+            expect(reorderMock).not.toHaveBeenCalled();
+            expect(confirmText()).toContain("This move changes a section");
+            expect(confirmText()).toContain(
+                "A section runs from its first image to its last, so moving images changes the images between them. “part” gains 1 image.",
+            );
+            acceptConfirm();
+            await flushPromises();
+
+            expect(reorderMock).toHaveBeenCalledWith("service-1", [
+                "image-1",
+                "image-2",
+                "image-4",
+                "image-3",
+            ]);
+            expect(hostMovedSections.value).toEqual([
+                {
+                    sectionId: "part",
+                    before: { first: 2, last: 3 },
+                    beforeIds: ["image-2", "image-3"],
+                },
+            ]);
+            expect(toastText()).toContain(
+                "Images moved" +
+                    "The changed section is highlighted on the Sections tab.",
+            );
+        });
+
+        it("leaves the order alone when the change is cancelled", async () => {
+            fetchSectionsMock.mockResolvedValue([makeSection("part", 2, 4)]);
+            const { wrapper } = await mountTab(makeImages(6));
+            const items = wrapper.findAll(".image-grid > li");
+
+            // Image 3 leaves the section.
+            await items[2].trigger("dragstart");
+            await items[5].trigger("drop");
+            await flushPromises();
+            expect(confirmText()).toContain("“part” loses 1 image.");
+            document.body
+                .querySelector<HTMLButtonElement>(
+                    ".p-confirmdialog-reject-button",
+                )!
+                .click();
+            await flushPromises();
+
+            expect(reorderMock).not.toHaveBeenCalled();
+            expect(cardNames(wrapper).slice(0, 3)).toEqual([
+                "Page 1",
+                "Page 2",
+                "Page 3",
+            ]);
+            expect(hostMovedSections.value).toEqual([]);
+        });
+
+        it("names three changed sections and counts the rest", async () => {
+            fetchSectionsMock.mockResolvedValue([
+                makeSection("a", 1, 2),
+                makeSection("b", 1, 3),
+                makeSection("c", 1, 4),
+                makeSection("d", 1, 5),
+            ]);
+            const { wrapper } = await mountTab(makeImages(6));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[5].trigger("dragstart");
+            await items[1].trigger("drop");
+            await flushPromises();
+
+            expect(confirmText()).toContain("This move changes 4 sections");
+            expect(confirmText()).toContain(
+                "“a” gains 1 image. “b” gains 1 image. “c” gains 1 image. And 1 more section.",
+            );
+            acceptConfirm();
+            await flushPromises();
+            expect(toastText()).toContain(
+                "The changed sections are highlighted on the Sections tab.",
+            );
+        });
+
+        it("says when a section gains some images and loses others", async () => {
+            fetchSectionsMock.mockResolvedValue([makeSection("part", 5, 8)]);
+            const { wrapper } = await mountTab(makeImages(12));
+            const cards = wrapper.findAll(".image-card");
+
+            // The section's first image and image 10 go after image 7.
+            await cards[4].find(".select").setValue(true);
+            await cards[9].find(".select").setValue(true);
+            await button(wrapper, "Move to…").trigger("click");
+            await flushPromises();
+            wrapper.findComponent(InputNumber).vm.$emit("update:modelValue", 7);
+            document.body
+                .querySelector<HTMLFormElement>(".move-form")!
+                .requestSubmit();
+            await flushPromises();
+
+            expect(confirmText()).toContain(
+                "“part” holds different images (1 in, 2 out).",
+            );
+        });
+
+        it("refuses a move that would break a section", async () => {
+            fetchSectionsMock.mockResolvedValue([
+                makeSection("part", 2, 3, { label: {} }),
+            ]);
+            const { wrapper } = await mountTab(makeImages(4));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[1].trigger("dragstart");
+            await items[3].trigger("drop");
+            await flushPromises();
+
+            expect(reorderMock).not.toHaveBeenCalled();
+            expect(toastText()).toContain("Images can’t move there");
+            expect(toastText()).toContain(
+                "That would put the last image of “Untitled section” before its first.",
+            );
+        });
+
+        it("refuses a move that takes an inner section outside its parent", async () => {
+            fetchSectionsMock.mockResolvedValue([
+                makeSection("outer", 1, 4),
+                makeSection("inner", 2, 3, { parent: "outer" }),
+            ]);
+            const { wrapper } = await mountTab(makeImages(4));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[2].trigger("dragstart");
+            await items[3].trigger("drop");
+            await flushPromises();
+
+            expect(reorderMock).not.toHaveBeenCalled();
+            expect(toastText()).toContain(
+                "That would take part of “inner” outside “outer”, the section it is inside.",
+            );
         });
 
         it("names an image with neither a label nor a file", async () => {

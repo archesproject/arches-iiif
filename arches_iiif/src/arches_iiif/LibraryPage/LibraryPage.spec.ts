@@ -188,6 +188,32 @@ describe("LibraryPage", () => {
         );
     });
 
+    it("marks a published service with unpublished changes", async () => {
+        fetchServicesMock.mockResolvedValue(
+            page([
+                makeService({
+                    id: "edited",
+                    published_version: 2,
+                    has_unpublished_changes: true,
+                }),
+                makeService({ id: "current", published_version: 1 }),
+            ]),
+        );
+        const { wrapper } = await mountLibrary();
+
+        const cards = wrapper.findAll(".service-card");
+        expect(cards[0].find(".changes").text()).toBe("Unpublished changes");
+        expect(cards[1].find(".changes").exists()).toBe(false);
+
+        await chooseLayout(wrapper, "List");
+
+        expect(
+            wrapper
+                .findAll(".service-table tbody .changes")
+                .map((tag) => tag.text()),
+        ).toEqual(["Unpublished changes"]);
+    });
+
     it("shows loading placeholders until the first page arrives", async () => {
         fetchServicesMock.mockReturnValue(new Promise(() => {}));
 

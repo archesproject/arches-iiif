@@ -33,6 +33,8 @@ import {
 
 import type { DOMWrapper, VueWrapper } from "@vue/test-utils";
 
+import type { MovedSection } from "@/arches_iiif/ServicePage/section-moves.ts";
+
 import type {
     FieldDefinition,
     FieldValue,
@@ -61,6 +63,7 @@ const SECTIONS_PATH = "/plugins/arches-iiif/services/service-1/sections";
 const fetchSectionsMock = vi.mocked(fetchSections);
 const hostService = ref<Service | null>(null);
 const hostFilters = reactive(noFilters());
+const hostMovedSections = ref<MovedSection[]>([]);
 // True for a service linked to a partner's manifest.
 const hostReadOnly = ref(false);
 const hostLanguage = ref("en");
@@ -122,6 +125,7 @@ const Host = defineComponent({
             applyService: () => {},
             reload: reloadService,
             filters: hostFilters,
+            movedSections: hostMovedSections,
             isReadOnly: hostReadOnly,
             edits: shallowRef(null),
             editingLanguage: hostLanguage,
@@ -137,6 +141,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     hostService.value = makeService();
     Object.assign(hostFilters, noFilters());
+    hostMovedSections.value = [];
     hostReadOnly.value = false;
     hostLanguage.value = "en";
     vi.mocked(fetchFields).mockResolvedValue([]);
@@ -578,6 +583,64 @@ describe("SectionsTab", () => {
 
             expect(spaced(wrapper.find(".title-line h2"))).toBe(
                 "Sections 1 section · 40 images not in a section",
+            );
+        });
+
+        it("points out the sections moving images changed, until reviewed", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "most",
+                    before: { first: 2, last: 70 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "inner",
+                    before: { first: 3, last: 3 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "deleted",
+                    before: { first: 1, last: 1 },
+                    beforeIds: [],
+                },
+            ];
+            const { wrapper } = await mountTab(makeImages(80), [
+                makeSection("most", 1, 79),
+                makeSection("inner", 1, 10, { parent: "most" }),
+            ]);
+
+            expect(wrapper.find(".moved-summary span").text()).toBe(
+                "Moving images changed 2 sections. Check that they hold the right images.",
+            );
+            const moved = wrapper.findAll(".section-row.is-moved");
+            expect(moved).toHaveLength(2);
+            expect(moved[0].find(".moved-tag").text()).toBe("Images changed");
+            expect(moved[0].find(".moved-note").text()).toBe(
+                "Moving images changed this section. It was images 2–70.",
+            );
+            expect(moved[1].find(".moved-note").text()).toBe(
+                "Moving images changed this section. It was image 3 only.",
+            );
+
+            await wrapper.find(".moved-summary .reviewed").trigger("click");
+
+            expect(hostMovedSections.value).toEqual([]);
+            expect(wrapper.find(".moved-summary").exists()).toBe(false);
+            expect(wrapper.find(".section-row.is-moved").exists()).toBe(false);
+        });
+
+        it("says when moving images changed one section", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "vol-1",
+                    before: { first: 1, last: 30 },
+                    beforeIds: [],
+                },
+            ];
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+
+            expect(wrapper.find(".moved-summary span").text()).toBe(
+                "Moving images changed 1 section. Check that it holds the right images.",
             );
         });
 

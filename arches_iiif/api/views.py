@@ -770,6 +770,10 @@ class ServiceChangesView(ServiceChildMixin, APIView):
         found = checks.changes(
             service, publishing.public_root(request, service.pk), live
         )
+        # The exact answer; edits only estimate it (an edit undone, or a
+        # restored version that matches the tables).
+        if service.has_unpublished_changes != bool(found):
+            publishing.set_unpublished_changes(service, bool(found))
         return Response({"live_version": live.number, "changes": found})
 
 

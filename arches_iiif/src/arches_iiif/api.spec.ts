@@ -48,6 +48,7 @@ import {
     fetchServiceNeighbours,
     fetchServiceImages,
     fetchServices,
+    onServiceEdited,
     reorderServiceImages,
     updateService,
     updateServiceImage,
@@ -495,6 +496,23 @@ describe("arches-iiif API client", () => {
         });
     });
 
+    it("tells listeners of each saved edit, until they stop listening", async () => {
+        const listener = vi.fn();
+        const stop = onServiceEdited(listener);
+        fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+        await reorderServiceImages("s1", ["b", "a"]);
+        await fetchServices();
+        expect(listener.mock.calls).toEqual([["s1"]]);
+
+        fetchMock.mockResolvedValue(jsonResponse(409, { detail: "No" }));
+        await expect(deleteServiceImage("s1", "a")).rejects.toThrow("No");
+        stop();
+        fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+        await reorderServiceImages("s1", ["a", "b"]);
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+
     it("sends a replacement tree of sections", async () => {
         fetchMock.mockResolvedValue(jsonResponse(200, []));
         const tree = [
@@ -726,6 +744,21 @@ describe("uploadServiceImage", () => {
 
         xhr.answer(201, JSON.stringify({ id: "image-9" }));
         await expect(uploaded).resolves.toEqual({ id: "image-9" });
+    });
+
+    it("tells listeners of an upload once the image is added", async () => {
+        const listener = vi.fn();
+        const stop = onServiceEdited(listener);
+
+        const failed = uploadServiceImage("service-1", file);
+        FakeXhr.latest.answer(400, "{}");
+        await expect(failed).rejects.toBeInstanceOf(ApiError);
+        const uploaded = uploadServiceImage("service-1", file);
+        FakeXhr.latest.answer(201, "{}");
+        await uploaded;
+        stop();
+
+        expect(listener.mock.calls).toEqual([["service-1"]]);
     });
 
     it("works without starting fields or a progress callback", async () => {

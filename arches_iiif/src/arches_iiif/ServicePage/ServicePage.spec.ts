@@ -16,6 +16,7 @@ import {
     fetchServiceImages,
     fetchServiceNeighbours,
     fetchServices,
+    onServiceEdited,
     updateService,
 } from "@/arches_iiif/api.ts";
 import {
@@ -39,6 +40,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchFieldValues: vi.fn(),
     fetchSections: vi.fn(),
     updateService: vi.fn(),
+    onServiceEdited: vi.fn(() => () => true),
 }));
 
 const fetchServiceMock = vi.mocked(fetchService);
@@ -143,6 +145,38 @@ describe("ServicePage", () => {
         const status = wrapper.find(".service-header .status");
         expect(status.text()).toBe("Version 4 live");
         expect(status.classes()).toContain("live");
+    });
+
+    it("shows unpublished changes once an edit to this service is saved", async () => {
+        fetchServiceMock.mockResolvedValue(
+            makeService({ published_version: 4 }),
+        );
+        const { wrapper } = await mountService();
+        expect(wrapper.find(".service-header .changes").exists()).toBe(false);
+        const listener = vi.mocked(onServiceEdited).mock.lastCall![0];
+
+        listener("service-2");
+        await flushPromises();
+        expect(wrapper.find(".service-header .changes").exists()).toBe(false);
+
+        listener("service-1");
+        await flushPromises();
+        const changes = wrapper.find(".service-header .changes");
+        expect(changes.text()).toBe("Unpublished changes");
+        expect(changes.attributes("title")).toBe(
+            "Edits saved since version 4 reach viewers when you publish again.",
+        );
+    });
+
+    it("doesn't mark a draft's changes: all of it is unpublished", async () => {
+        fetchServiceMock.mockResolvedValue(
+            makeService({ has_unpublished_changes: true }),
+        );
+
+        const { wrapper } = await mountService();
+
+        expect(wrapper.find(".service-header .status").text()).toBe("Draft");
+        expect(wrapper.find(".service-header .changes").exists()).toBe(false);
     });
 
     it.each([

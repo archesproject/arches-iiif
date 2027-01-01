@@ -20,6 +20,7 @@ const props = defineProps<{
     coverUrl: string | null;
     updatedAt: string;
     publishedVersion: number | null;
+    hasUnpublishedChanges: boolean;
     source: ServiceRow["source"];
     annotatedImageCount: number;
 }>();
@@ -76,7 +77,10 @@ const sourceText = computed((): string =>
                 />
                 <span>{{ imageCountText }}</span>
             </span>
-            <PublishStatus :published-version="props.publishedVersion" />
+            <PublishStatus
+                :published-version="props.publishedVersion"
+                :has-changes="props.hasUnpublishedChanges"
+            />
         </div>
         <div class="body">
             <div class="heading-row">
@@ -163,10 +167,12 @@ const sourceText = computed((): string =>
     font-size: 1.2rem;
 }
 
-.service-card .cover .status {
+.service-card .cover .publish-status {
     position: absolute;
     inset-inline-end: 0.8rem;
     inset-block-start: 0.8rem;
+    flex-direction: column;
+    align-items: flex-end;
 }
 
 .service-card .body {

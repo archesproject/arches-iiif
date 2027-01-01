@@ -65,6 +65,16 @@ Only problems stop publishing, and `publish()` checks them again itself. Images 
 
 Before the first publish there is nothing to compare, and `changes` is `null`.
 
+## Unpublished changes
+
+The library and the service header tag a published service **Unpublished changes** while edits wait to be published. Building every manifest would be too slow for the library, so the service keeps a flag, `has_unpublished_changes`:
+
+- every edit sets it: `signals.py` catches each save or delete of the service, its images, sections, fields and field values, and `ordering.reorder_images` sets it itself, as a bulk update sends no signals. Saving only bookkeeping (core's copy, the partner check time, linking) doesn't;
+- publishing clears it, and restoring an older version sets it, as the tables may now differ from what is live;
+- `GET services/<id>/changes` corrects it with the exact comparison above, for an edit put back or a restored version that matches the tables.
+
+In the browser, each write in `api.ts` reports the edit (`onServiceEdited`), so the header shows the tag without reloading the service; the Publish tab corrects it from the comparison too. A draft isn't tagged: all of it is unpublished.
+
 ## Previewing
 
 `GET services/<id>/preview` builds both manifests as `publish()` would, from what is saved, and returns them without publishing or writing anything. It doesn't run the checks, so a service that couldn't be published yet still has a preview. The header's **Preview manifest** shows it.

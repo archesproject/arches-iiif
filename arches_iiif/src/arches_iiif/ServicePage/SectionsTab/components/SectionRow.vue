@@ -30,6 +30,9 @@ const props = defineProps<{
     indentTitle: string;
     outdentTitle: string;
     isSaving: boolean;
+    // What it held before images were moved, while it is pointed out as
+    // changed by the move; empty otherwise.
+    movedNote: string;
 }>();
 
 const emit = defineEmits<{
@@ -47,7 +50,10 @@ const { $gettext, interpolate } = useGettext();
 <template>
     <div
         class="section-row"
-        :class="{ 'is-selected': props.isSelected }"
+        :class="{
+            'is-selected': props.isSelected,
+            'is-moved': props.movedNote !== '',
+        }"
     >
         <div class="summary-line">
             <button
@@ -101,8 +107,20 @@ const { $gettext, interpolate } = useGettext();
                         })
                     }}
                 </span>
+                <span
+                    v-if="props.movedNote !== ''"
+                    class="moved-tag"
+                >
+                    {{ $gettext("Images changed") }}
+                </span>
             </button>
         </div>
+        <p
+            v-if="props.movedNote !== ''"
+            class="moved-note"
+        >
+            {{ props.movedNote }}
+        </p>
         <div
             v-if="props.isSelected && props.canEdit"
             class="row-actions"
@@ -165,6 +183,15 @@ const { $gettext, interpolate } = useGettext();
 .section-row.is-selected {
     border-color: var(--p-primary-color);
     background: var(--p-highlight-background);
+}
+
+/* Its images changed when images were moved: worth a look, not wrong. */
+.section-row.is-moved {
+    border-inline-start: 0.4rem solid var(--iiif-tag-warn-color);
+}
+
+.section-row.is-moved:not(.is-selected) {
+    background: var(--iiif-tag-warn-background);
 }
 
 .section-row .summary-line {
@@ -254,6 +281,23 @@ const { $gettext, interpolate } = useGettext();
 
 .section-row .summary .muted {
     color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+}
+
+.section-row .summary .moved-tag {
+    padding: 0.1rem 0.6rem;
+    border-radius: 10rem;
+    background: var(--p-content-background);
+    color: var(--iiif-tag-warn-color);
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+/* Under the name, past the twisty's space. */
+.section-row .moved-note {
+    margin: 0;
+    padding: 0 0.8rem 0.6rem 3.6rem;
+    color: var(--p-text-color);
     font-size: 1.2rem;
 }
 

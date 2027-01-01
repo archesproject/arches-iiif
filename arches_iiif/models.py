@@ -253,6 +253,14 @@ class Service(DescribedModel):
         blank=True,
         help_text=_("When the partner's manifest was last read in, new or changed."),
     )
+    has_unpublished_changes = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Whether edits have been saved since the live version was published. "
+            "Set by every edit (signals.py), cleared by publishing, and corrected "
+            "whenever the Publish tab compares the manifests."
+        ),
+    )
 
     def clean(self):
         super().clean()

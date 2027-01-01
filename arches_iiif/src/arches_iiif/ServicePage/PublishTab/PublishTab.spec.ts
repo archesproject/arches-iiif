@@ -634,6 +634,23 @@ describe("PublishTab checks", () => {
 });
 
 describe("PublishTab changes", () => {
+    it("clears the header's mark when nothing differs from the live version", async () => {
+        vi.mocked(fetchVersions).mockResolvedValue([makeVersion(2)]);
+        vi.mocked(fetchChanges).mockResolvedValue({
+            live_version: 2,
+            changes: [],
+        });
+
+        const { wrapper } = await mountTab(
+            makeService({
+                published_version: 2,
+                has_unpublished_changes: true,
+            }),
+        );
+
+        expect(wrapper.find(".service-header .changes").exists()).toBe(false);
+    });
+
     it("lists the changes waiting since the live version", async () => {
         vi.mocked(fetchVersions).mockResolvedValue([makeVersion(2)]);
         vi.mocked(fetchChanges).mockResolvedValue({
@@ -656,6 +673,10 @@ describe("PublishTab changes", () => {
         ]);
         expect(wrapper.find(".publish-status-card").classes()).toContain(
             "waiting",
+        );
+        // The comparison corrects the header's mark.
+        expect(text(wrapper, ".service-header .changes")).toBe(
+            "Unpublished changes",
         );
         expect(
             wrapper.findAll(".pending-changes li").map((line) => line.text()),

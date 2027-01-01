@@ -40,6 +40,10 @@ import {
 } from "@/arches_iiif/ServicePage/ImagesTab/image-order.ts";
 import { removeImages } from "@/arches_iiif/ServicePage/ImagesTab/image-removal.ts";
 import {
+    orderEffect,
+    withMoves,
+} from "@/arches_iiif/ServicePage/section-moves.ts";
+import {
     BAND_LAYOUTS,
     sizeBand,
 } from "@/arches_iiif/ServicePage/size-bands.ts";
@@ -54,9 +58,16 @@ import type {
     MissingChip,
     SectionOption,
 } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+import type {
+    BrokenSection,
+    OrderEffect,
+    SectionMove,
+} from "@/arches_iiif/ServicePage/section-moves.ts";
 import type { Section, ServiceImage } from "@/arches_iiif/types.ts";
 
 const TOAST_LIFE_MS = 6000;
+// The confirmation names this many changed sections, then counts the rest.
+const NAMED_MOVES = 3;
 // An em space: ordinary spaces would collapse in the list.
 const SECTION_INDENT = "\u2003";
 // A link with this query parameter opens Add images, as the Sections tab's
@@ -72,7 +83,13 @@ const confirm = useConfirm();
 const toast = useToast();
 const route = useRoute();
 const router = useRouter();
-const { service, reload: reloadService, filters, isReadOnly } = useService();
+const {
+    service,
+    reload: reloadService,
+    filters,
+    isReadOnly,
+    movedSections,
+} = useService();
 const pendingUploads = usePendingUploads();
 const {
     images,
@@ -382,12 +399,151 @@ function orderedIds(): string[] {
     return images.value.map((image) => image.id);
 }
 
-async function saveOrder(order: string[]): Promise<void> {
+function sectionLabel(sectionId: string): string {
+    const section = sections.value.find(
+        (candidate) => candidate.id === sectionId,
+    ) as Section;
+    return textIn(section.label, current) || $gettext("Untitled section");
+}
+
+function brokenText(broken: BrokenSection): string {
+    const name = sectionLabel(broken.sectionId);
+    if (broken.reason === "ends-before-start") {
+        return interpolate(
+            $gettext(
+                "That would put the last image of “%{name}” before its first. Move the section’s edges on the Sections tab first.",
+            ),
+            { name },
+        );
+    }
+    return interpolate(
+        $gettext(
+            "That would take part of “%{name}” outside “%{parent}”, the section it is inside. Move the sections’ edges on the Sections tab first.",
+        ),
+        { name, parent: sectionLabel(broken.parentId as string) },
+    );
+}
+
+function moveText(move: SectionMove): string {
+    const name = sectionLabel(move.sectionId);
+    if (move.removedCount === 0) {
+        return interpolate(
+            $ngettext(
+                "“%{name}” gains %{count} image.",
+                "“%{name}” gains %{count} images.",
+                move.addedCount,
+            ),
+            { name, count: move.addedCount },
+        );
+    }
+    if (move.addedCount === 0) {
+        return interpolate(
+            $ngettext(
+                "“%{name}” loses %{count} image.",
+                "“%{name}” loses %{count} images.",
+                move.removedCount,
+            ),
+            { name, count: move.removedCount },
+        );
+    }
+    return interpolate(
+        $gettext(
+            "“%{name}” holds different images (%{added} in, %{removed} out).",
+        ),
+        { name, added: move.addedCount, removed: move.removedCount },
+    );
+}
+
+function movesText(moves: SectionMove[]): string {
+    const named = moves.slice(0, NAMED_MOVES).map(moveText);
+    const others = moves.length - named.length;
+    if (others > 0) {
+        named.push(
+            interpolate(
+                $ngettext(
+                    "And %{count} more section.",
+                    "And %{count} more sections.",
+                    others,
+                ),
+                { count: others },
+            ),
+        );
+    }
+    return named.join(" ");
+}
+
+// Sections run from their first image to their last, so a move can change
+// the images they hold. A move that would break one is refused; one that
+// changes any asks first.
+function saveOrder(order: string[]): void {
+    const effect = orderEffect(sections.value, orderedIds(), order);
+    if (effect.broken) {
+        toast.add({
+            severity: "error",
+            summary: $gettext("Images can’t move there"),
+            detail: brokenText(effect.broken),
+            life: TOAST_LIFE_MS,
+        });
+        return;
+    }
+    if (effect.moves.length === 0) {
+        void applyOrder(order, effect);
+        return;
+    }
+    const count = effect.moves.length;
+    confirm.require({
+        header: interpolate(
+            $ngettext(
+                "This move changes a section",
+                "This move changes %{count} sections",
+                count,
+            ),
+            { count },
+        ),
+        message: interpolate(
+            $gettext(
+                "A section runs from its first image to its last, so moving images changes the images between them. %{changes}",
+            ),
+            { changes: movesText(effect.moves) },
+        ),
+        icon: "pi pi-info-circle",
+        rejectProps: {
+            label: $gettext("Cancel"),
+            severity: "secondary",
+            variant: "outlined",
+        },
+        acceptProps: {
+            label: $gettext("Move images"),
+        },
+        accept: () => applyOrder(order, effect),
+    });
+}
+
+async function applyOrder(order: string[], effect: OrderEffect): Promise<void> {
     const previous = orderedIds();
     showOrder(order);
     isMoving.value = true;
     try {
         await reorderServiceImages(props.serviceId, order);
+        movedSections.value = withMoves(
+            movedSections.value,
+            effect,
+            sections.value,
+            previous,
+            order,
+        );
+        if (effect.moves.length > 0) {
+            toast.add({
+                severity: "info",
+                summary: $gettext("Images moved"),
+                detail: $ngettext(
+                    "The changed section is highlighted on the Sections tab.",
+                    "The changed sections are highlighted on the Sections tab.",
+                    effect.moves.length,
+                ),
+                life: TOAST_LIFE_MS,
+            });
+        }
         // Sections follow their images, so their positions have changed.
         reload();
     } catch (caught) {
@@ -404,11 +560,11 @@ async function saveOrder(order: string[]): Promise<void> {
 }
 
 function dropImage(draggedId: string, targetId: string): void {
-    void saveOrder(dropOnto(orderedIds(), draggedId, targetId));
+    saveOrder(dropOnto(orderedIds(), draggedId, targetId));
 }
 
 function moveSelected(position: number): void {
-    void saveOrder(moveToPosition(orderedIds(), selectedIds.value, position));
+    saveOrder(moveToPosition(orderedIds(), selectedIds.value, position));
 }
 
 function requestRemove(): void {

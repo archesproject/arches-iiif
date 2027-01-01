@@ -21,6 +21,7 @@ const props = defineProps<{
     imageCount: number;
     sectionCount: number;
     publishedVersion: number | null;
+    hasUnpublishedChanges: boolean;
     // A service linked to a partner's manifest: read only, so it has the
     // partner's manifest and Make a copy where others have Save.
     isLinked: boolean;
@@ -84,6 +85,7 @@ const saveTitle = computed((): string => {
             <PublishStatus
                 v-else
                 :published-version="props.publishedVersion"
+                :has-changes="props.hasUnpublishedChanges"
             />
             <ServiceStepper :service-id="props.serviceId" />
         </div>
