@@ -93,7 +93,8 @@ describe("NewServicePage", () => {
         expect(createServiceMock).toHaveBeenCalledWith({
             label: { en: ["Ledger"] },
             summary: { en: ["Accounts"] },
-            image_server: "local-b",
+            // The default, saved as none so the service follows it.
+            image_server: null,
         });
         expect(router.currentRoute.value.fullPath).toBe(
             "/plugins/arches-iiif/services/new-id",

@@ -100,6 +100,15 @@ watch(localServers, (servers) => {
     imageServerId.value = servers[0]?.id ?? null;
 });
 
+// The default server is saved as none: the service then follows the
+// default, if another server becomes the default later.
+function chosenServerId(): string | null {
+    const chosen = localServers.value.find(
+        (server) => server.id === imageServerId.value,
+    );
+    return chosen?.is_default ? null : imageServerId.value;
+}
+
 async function save(): Promise<void> {
     titleMissing.value = title.value.trim() === "";
     if (titleMissing.value) {
@@ -112,7 +121,7 @@ async function save(): Promise<void> {
         const service = await createService({
             label: singleLanguageMap(title.value, current),
             summary: singleLanguageMap(summary.value, current),
-            image_server: imageServerId.value,
+            image_server: chosenServerId(),
         });
         servicesChanged.notify();
         if (files.value.length > 0) {

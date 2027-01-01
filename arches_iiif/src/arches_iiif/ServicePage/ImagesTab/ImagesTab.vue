@@ -982,6 +982,7 @@ async function remove(imageIds: string[]): Promise<void> {
                 :service-id="props.serviceId"
                 :service-title="serviceTitle"
                 :service-rights="service?.rights ?? ''"
+                :service-server-id="service?.image_server ?? null"
                 :image-count="images.length"
                 :selected-position="selectedPosition"
                 :has-sections="sections.length > 0"

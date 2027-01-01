@@ -15,8 +15,13 @@ import {
     uploadServiceImage,
     addImageAddresses,
     checkImageAddresses,
+    fetchImageServers,
 } from "@/arches_iiif/api.ts";
-import { makeImage, mountPage } from "@/arches_iiif/test-utils.ts";
+import {
+    makeImage,
+    makeImageServer,
+    mountPage,
+} from "@/arches_iiif/test-utils.ts";
 
 import type { VueWrapper } from "@vue/test-utils";
 import type { AddedEvent } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
@@ -33,6 +38,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     addManifestImages: vi.fn(),
     checkImageAddresses: vi.fn(),
     addImageAddresses: vi.fn(),
+    fetchImageServers: vi.fn(),
 }));
 
 const uploadMock = vi.mocked(uploadServiceImage);
@@ -40,6 +46,21 @@ const checkMock = vi.mocked(checkManifestImages);
 const addCanvasesMock = vi.mocked(addManifestImages);
 const checkAddressesMock = vi.mocked(checkImageAddresses);
 const addAddressesMock = vi.mocked(addImageAddresses);
+const fetchServersMock = vi.mocked(fetchImageServers);
+
+const UPLOAD_SERVERS = [
+    makeImageServer({
+        id: "local",
+        name: "Local Cantaloupe",
+        upload_directory: "/images",
+        is_default: true,
+    }),
+    makeImageServer({
+        id: "archive",
+        name: "Archive Cantaloupe",
+        upload_directory: "/archive",
+    }),
+];
 
 const MANIFEST = "https://museum.example/iiif/letters/manifest";
 const PARTNER_IMAGES = "https://images.museum.example/iiif/3/";
@@ -57,6 +78,7 @@ async function mountDialog(props: Record<string, unknown> = {}) {
             serviceId: "service-1",
             serviceTitle: "Ledger",
             serviceRights: CC_BY,
+            serviceServerId: null,
             imageCount: 12,
             selectedPosition: null,
             hasSections: false,
@@ -139,6 +161,42 @@ beforeEach(() => {
 });
 
 describe("AddImagesDialog", () => {
+    beforeEach(() => {
+        fetchServersMock.mockResolvedValue(UPLOAD_SERVERS);
+    });
+
+    describe("where uploads go", () => {
+        it("names the default server", async () => {
+            await mountDialog();
+
+            expect(inDialog(".destination")[0].text()).toBe(
+                "Uploads go to Local Cantaloupe.",
+            );
+        });
+
+        it("names the service's own server", async () => {
+            await mountDialog({ serviceServerId: "archive" });
+
+            expect(inDialog(".destination")[0].text()).toBe(
+                "Uploads go to Archive Cantaloupe.",
+            );
+        });
+
+        it("says nothing when no server takes uploads", async () => {
+            fetchServersMock.mockResolvedValue([makeImageServer()]);
+            await mountDialog();
+
+            expect(inDialog(".destination")).toHaveLength(0);
+        });
+
+        it("says nothing when the servers can't be loaded", async () => {
+            fetchServersMock.mockRejectedValue(new Error("offline"));
+            await mountDialog();
+
+            expect(inDialog(".destination")).toHaveLength(0);
+        });
+    });
+
     it("starts empty, with uploads the only source", async () => {
         await mountDialog();
 

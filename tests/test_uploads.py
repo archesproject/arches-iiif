@@ -188,6 +188,38 @@ class UploadAPITests(UploadTestCase):
             response.json()["file"], ["That image server doesn't take uploads."]
         )
 
+    def test_uses_the_services_own_server(self):
+        other_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(other_directory.cleanup)
+        other = ImageServer.objects.create(
+            name="Second Cantaloupe",
+            kind=ImageServer.Kind.LOCAL,
+            base_url="http://localhost:8183/iiif/3",
+            upload_directory=other_directory.name,
+        )
+        self.service.image_server = other
+        self.service.save()
+
+        body = self.upload().json()
+
+        self.assertEqual(body["image_server"], str(other.pk))
+        self.assertEqual(self.stored_files(), [])
+        self.assertEqual(len(list(Path(other_directory.name).iterdir())), 1)
+
+    def test_uses_the_default_when_the_services_server_takes_no_uploads(self):
+        no_uploads = ImageServer.objects.create(
+            name="Read-only Cantaloupe",
+            kind=ImageServer.Kind.LOCAL,
+            base_url="http://localhost:8184/iiif/3",
+        )
+        self.service.image_server = no_uploads
+        self.service.save()
+
+        body = self.upload().json()
+
+        self.assertEqual(body["image_server"], str(self.server.pk))
+        self.assertEqual(len(self.stored_files()), 1)
+
     def test_says_why_a_file_could_not_be_written(self):
         blocker = Path(self.directory.name) / "not-a-directory"
         blocker.write_bytes(b"")

@@ -76,7 +76,20 @@ const CC_BY_SA = "http://creativecommons.org/licenses/by-sa/4.0/";
 const LOCAL: ImageServer = makeImageServer({
     id: "local",
     name: "Cantaloupe",
+    upload_directory: "/images",
     is_default: true,
+});
+
+const ARCHIVE: ImageServer = makeImageServer({
+    id: "archive",
+    name: "Archive",
+    upload_directory: "/archive",
+});
+
+// A local server without an upload directory: it takes no uploads.
+const READ_ONLY: ImageServer = makeImageServer({
+    id: "read-only",
+    name: "Read-only",
 });
 
 const PARTNER: ImageServer = makeImageServer({
@@ -251,36 +264,119 @@ describe("DetailsTab", () => {
             ).toBe("No changes to save.");
         });
 
-        it("offers the local image servers, and the service's own partner server", async () => {
-            const { wrapper } = await mountTab();
+        describe("uploads go to", () => {
+            beforeEach(() => {
+                vi.mocked(fetchImageServers).mockResolvedValue([
+                    LOCAL,
+                    ARCHIVE,
+                    READ_ONLY,
+                    PARTNER,
+                ]);
+            });
 
-            expect(
-                selectOf(wrapper, "service-details-image-server")
+            function labels(wrapper: VueWrapper): string[] {
+                return selectOf(wrapper, "service-details-image-server")
                     .props("options")
-                    .map((option: { label: string }) => option.label),
-            ).toEqual(["Cantaloupe · localhost:8182"]);
+                    .map((option: { label: string }) => option.label);
+            }
 
-            const partnered = await mountTab(
-                makeService({ image_server: "partner" }),
-            );
-            expect(
-                selectOf(partnered.wrapper, "service-details-image-server")
-                    .props("options")
-                    .map((option: { value: string }) => option.value),
-            ).toEqual(["local", "partner"]);
-        });
+            it("offers the default, then the servers that take uploads", async () => {
+                const { wrapper } = await mountTab();
 
-        it("names a server by its address as given when it isn't a URL", async () => {
-            vi.mocked(fetchImageServers).mockResolvedValue([
-                { ...LOCAL, base_url: "not a url" },
-            ]);
-            const { wrapper } = await mountTab();
+                expect(wrapper.find(".service-card").text()).toContain(
+                    "Uploads go to",
+                );
+                expect(wrapper.find(".service-card").text()).toContain(
+                    "Images already added stay where they are.",
+                );
+                expect(labels(wrapper)).toEqual([
+                    "The default (Cantaloupe)",
+                    "Cantaloupe · default",
+                    "Archive",
+                ]);
+                expect(
+                    selectOf(wrapper, "service-details-image-server").props(
+                        "modelValue",
+                    ),
+                ).toBe("default");
+            });
 
-            expect(
-                selectOf(wrapper, "service-details-image-server")
-                    .props("options")
-                    .map((option: { label: string }) => option.label),
-            ).toEqual(["Cantaloupe · not a url"]);
+            it("keeps the service's server when it takes no uploads", async () => {
+                const { wrapper } = await mountTab(
+                    makeService({ image_server: "read-only" }),
+                );
+
+                expect(labels(wrapper)).toEqual([
+                    "The default (Cantaloupe)",
+                    "Cantaloupe · default",
+                    "Archive",
+                    "Read-only · takes no uploads",
+                ]);
+            });
+
+            it("saves the default as none", async () => {
+                const { wrapper } = await mountTab(
+                    makeService({ image_server: "archive" }),
+                );
+
+                await choose(
+                    wrapper,
+                    "service-details-image-server",
+                    "default",
+                );
+                await saveButton(wrapper).trigger("click");
+                await flushPromises();
+
+                expect(updateService).toHaveBeenCalledWith("service-1", {
+                    image_server: null,
+                });
+            });
+
+            it("counts the images on each server when there are several", async () => {
+                vi.mocked(fetchServiceImages).mockResolvedValue(
+                    pageOf([
+                        makeImage(1, { image_server: "local" }),
+                        makeImage(2, { image_server: "archive" }),
+                        makeImage(3, { image_server: "local" }),
+                        makeImage(4, { image_server: "gone" }),
+                        makeImage(5, { image_server: "local" }),
+                        makeImage(6),
+                    ]),
+                );
+                const { wrapper } = await mountTab();
+
+                expect(wrapper.find(".uploads-field .note").text()).toBe(
+                    "3 images on Cantaloupe, 1 on Archive, and 1 on an unknown server",
+                );
+            });
+
+            it("says nothing about where the images are when they share one server", async () => {
+                vi.mocked(fetchServiceImages).mockResolvedValue(
+                    pageOf([
+                        makeImage(1, { image_server: "archive" }),
+                        makeImage(2),
+                    ]),
+                );
+                const { wrapper } = await mountTab();
+
+                expect(wrapper.find(".uploads-field .note").exists()).toBe(
+                    false,
+                );
+            });
+
+            it("words a single image on the first server", async () => {
+                vi.mocked(fetchServiceImages).mockResolvedValue(
+                    pageOf([
+                        makeImage(1, { image_server: "local" }),
+                        makeImage(2, { image_server: "archive" }),
+                    ]),
+                );
+                const { wrapper } = await mountTab();
+
+                expect(wrapper.find(".uploads-field .note").text()).toBe(
+                    "1 image on Cantaloupe and 1 on Archive",
+                );
+            });
         });
 
         it("treats a cleared text field as blank", async () => {
@@ -319,7 +415,12 @@ describe("DetailsTab", () => {
                 selectOf(wrapper, "service-details-image-server").props(
                     "options",
                 ),
-            ).toEqual([]);
+            ).toEqual([
+                {
+                    value: "default",
+                    label: "The default (no server takes uploads yet)",
+                },
+            ]);
         });
 
         it("says which image is the cover", async () => {
@@ -1856,6 +1957,30 @@ describe("DetailsTab for a partner's service", () => {
         );
     });
 
+    it("names the partner's server by its address as given when it isn't a URL", async () => {
+        vi.mocked(fetchImageServers).mockResolvedValue([
+            LOCAL,
+            { ...PARTNER, base_url: "not a url" },
+        ]);
+        const { wrapper } = await mountTab({
+            ...linkedService(),
+            source_servers: [
+                {
+                    id: "partner",
+                    name: "Partner museum",
+                    kind: "partner",
+                    owner: "The Museum",
+                },
+            ],
+        });
+
+        expect(
+            selectOf(wrapper, "service-details-image-server")
+                .props("options")
+                .map((option: { label: string }) => option.label),
+        ).toEqual(["Partner museum · not a url"]);
+    });
+
     it("shows the partner's server its images are on, with no unsaved change", async () => {
         const { wrapper, router } = await mountTab({
             ...linkedService(),
@@ -1875,10 +2000,7 @@ describe("DetailsTab for a partner's service", () => {
             select
                 .props("options")
                 .map((option: { label: string }) => option.label),
-        ).toEqual([
-            "Cantaloupe · localhost:8182",
-            "Partner museum · images.partner.example",
-        ]);
+        ).toEqual(["Partner museum · images.partner.example"]);
         expect(wrapper.find(".service-card").text()).toContain(
             "Where the partner’s images are.",
         );

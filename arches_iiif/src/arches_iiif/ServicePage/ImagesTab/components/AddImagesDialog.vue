@@ -16,7 +16,11 @@ import ImageUrlsSource from "@/arches_iiif/ServicePage/ImagesTab/components/Imag
 import ManifestSource from "@/arches_iiif/ServicePage/ImagesTab/components/ManifestSource.vue";
 import UploadList from "@/arches_iiif/ServicePage/ImagesTab/components/UploadList.vue";
 
-import { addImageAddresses, addManifestImages } from "@/arches_iiif/api.ts";
+import {
+    addImageAddresses,
+    addManifestImages,
+    fetchImageServers,
+} from "@/arches_iiif/api.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useRightsOptions } from "@/arches_iiif/composables/use-rights-options.ts";
 import {
@@ -27,6 +31,7 @@ import {
     labelFromAddress,
     uploadFiles,
 } from "@/arches_iiif/ServicePage/ImagesTab/image-uploads.ts";
+import { uploadServerFor } from "@/arches_iiif/utils/upload-servers.ts";
 
 import type { RightsOption } from "@/arches_iiif/composables/use-rights-options.ts";
 import type {
@@ -69,6 +74,9 @@ const props = defineProps<{
     serviceTitle: string;
     // The service's rights URI, offered as the starting rights.
     serviceRights: string;
+    // The image server the service names for its uploads, or null for the
+    // default.
+    serviceServerId: string | null;
     imageCount: number;
     // The first selected image's position, or null with none selected.
     selectedPosition: number | null;
@@ -101,6 +109,9 @@ const rights = ref("");
 const date = ref("");
 const isUploading = ref(false);
 const failedCount = ref(0);
+// The name of the server uploads go to; empty until the servers load, or
+// if they can't be.
+const uploadServerName = ref("");
 // The service as it was when the dialog opened: the tab reloads after an
 // add, and the choices should still say what was done.
 const openedImageCount = ref(0);
@@ -234,6 +245,7 @@ watch(
     (isVisible) => {
         if (isVisible) {
             reset();
+            loadUploadServer();
         }
     },
     { immediate: true },
@@ -254,6 +266,18 @@ function reset(): void {
     rights.value = props.serviceRights;
     date.value = "";
     failedCount.value = 0;
+}
+
+async function loadUploadServer(): Promise<void> {
+    try {
+        const servers = await fetchImageServers();
+        uploadServerName.value =
+            uploadServerFor(servers, props.serviceServerId)?.name ?? "";
+    } catch {
+        // Without the list the dialog doesn't say where uploads go; the
+        // upload itself still goes to the right server.
+        uploadServerName.value = "";
+    }
 }
 
 function addFiles(files: File[]): void {
@@ -454,6 +478,16 @@ function addedDetail(
                 @files-added="addFiles($event.files)"
                 @file-removed="removeFile($event.key)"
             />
+            <span
+                v-if="source === 'upload' && uploadServerName"
+                class="destination"
+            >
+                {{
+                    interpolate($gettext("Uploads go to %{server}."), {
+                        server: uploadServerName,
+                    })
+                }}
+            </span>
             <ManifestSource
                 v-else-if="source === 'manifest'"
                 v-model:preview="manifestPreview"
@@ -738,6 +772,11 @@ function addedDetail(
 
 .add-images .note {
     flex: 1 1 24rem;
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+}
+
+.add-images .destination {
     color: var(--p-text-muted-color);
     font-size: 1.2rem;
 }

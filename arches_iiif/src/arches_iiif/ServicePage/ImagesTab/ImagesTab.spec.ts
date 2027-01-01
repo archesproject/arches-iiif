@@ -51,6 +51,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     updateServiceImage: vi.fn(),
     setFieldValue: vi.fn(),
     uploadServiceImage: vi.fn(),
+    fetchImageServers: vi.fn().mockResolvedValue([]),
 }));
 
 const fetchImagesMock = vi.mocked(fetchServiceImages);

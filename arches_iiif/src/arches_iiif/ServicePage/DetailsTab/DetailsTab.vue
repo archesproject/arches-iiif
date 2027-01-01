@@ -170,17 +170,6 @@ const partnerServerId = computed(
         (isReadOnly.value && hostOf(service.value.source_servers)?.id) || null,
 );
 
-// The local servers, and the service's own or its images' if it is a
-// partner's.
-const imageServers = computed((): ImageServer[] =>
-    allServers.value.filter(
-        (server) =>
-            server.kind === "local" ||
-            server.id === service.value.image_server ||
-            server.id === partnerServerId.value,
-    ),
-);
-
 const serviceTitle = computed(
     (): string =>
         textIn(service.value.label, current) ||
@@ -396,7 +385,7 @@ async function goToLibrary(): Promise<void> {
                 v-model:draft="draft"
                 :language-values="languageValues"
                 :hints="hints"
-                :image-servers="imageServers"
+                :image-servers="allServers"
                 :images="images"
                 :cover-image-id="service.thumbnail_image"
                 :site-provider="service.site_provider"

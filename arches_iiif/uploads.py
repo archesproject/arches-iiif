@@ -31,14 +31,30 @@ class UploadError(Exception):
     """An upload that can't be stored; the message is shown to users."""
 
 
+def servers_taking_uploads():
+    """Local image servers with an upload directory: the ones that take uploads."""
+    return ImageServer.objects.filter(kind=ImageServer.Kind.LOCAL).exclude(
+        upload_directory=""
+    )
+
+
+def service_upload_server(service):
+    """The service's own image server, if it takes uploads, else None.
+
+    A service without one, or with one that doesn't take uploads (a remote
+    server, or a local one without an upload directory), uses the default.
+    """
+    if service.image_server_id is None:
+        return None
+    return servers_taking_uploads().filter(pk=service.image_server_id).first()
+
+
 def upload_server(server=None):
     """The image server to write to: the one asked for, else the default.
 
     Only local servers with an upload directory take uploads.
     """
-    takes_uploads = ImageServer.objects.filter(kind=ImageServer.Kind.LOCAL).exclude(
-        upload_directory=""
-    )
+    takes_uploads = servers_taking_uploads()
     if server is not None:
         if not takes_uploads.filter(pk=server.pk).exists():
             raise UploadError(_("That image server doesn't take uploads."))
@@ -105,7 +121,7 @@ def store_upload(service, file, server=None, position=None, fields=None):
     `fields` are its starting descriptive fields, such as label and rights.
     """
     width, height, image_format = read_size(file)
-    server = upload_server(server)
+    server = upload_server(server or service_upload_server(service))
     name = stored_name(file.name, FORMATS[image_format])
     try:
         path = write_file(file, server.upload_directory, name)

@@ -6,7 +6,7 @@ The endpoint is `POST services/<id>/images/upload` ([API](api.md)); the code is 
 
 ## Setting up an image server
 
-Uploads go to a **local** image server that has an **upload directory**: the one asked for in the request, else the default server. The image server must serve files from that directory. For Cantaloupe, that is `FilesystemSource.BasicLookupStrategy.path_prefix`.
+Uploads go to a **local** image server that has an **upload directory**: the one asked for in the request, else the service's own image server (its **Uploads go to** field on the Details tab), else the default server. A service whose own server takes no uploads, or that has none, uses the default, so making another server the default moves those services' new uploads too. Images already added stay on the server they were uploaded to. The image server must serve files from that directory. For Cantaloupe, that is `FilesystemSource.BasicLookupStrategy.path_prefix`.
 
 Add the server on the Image servers page (**Add image server**; see [Image servers](image-servers.md#the-image-servers-page)), through the API (`POST image-servers`), or in the Django shell:
 
