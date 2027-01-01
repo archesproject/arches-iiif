@@ -194,6 +194,11 @@
     font-weight: 600;
 }
 
+/* OpenVue sizes a toast's text itself, and its styles come after these. */
+.p-toast .p-toast-message :is(.p-toast-summary, .p-toast-detail) {
+    font-size: 1.2rem;
+}
+
 .p-dialog .p-dialog-title {
     font-size: 1.7rem;
     font-weight: 700;
