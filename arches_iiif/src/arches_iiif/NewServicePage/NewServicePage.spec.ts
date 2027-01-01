@@ -13,6 +13,7 @@ import {
     fetchImageServerSetup,
     fetchImageServers,
 } from "@/arches_iiif/api.ts";
+import { routeNames } from "@/arches_iiif/route-names.ts";
 import {
     makeImageServer,
     makeServerSetup,
@@ -268,7 +269,7 @@ describe("NewServicePage", () => {
     });
 
     it("offers a partner's manifest on the import tab", async () => {
-        const { wrapper } = await mountForm();
+        const { wrapper, router } = await mountForm();
         expect(wrapper.find(".partner-option").exists()).toBe(false);
 
         await wrapper.findAll("[role='tab']")[1].trigger("click");
@@ -278,6 +279,11 @@ describe("NewServicePage", () => {
         const option = wrapper.find(".partner-option");
         expect(option.find("strong").text()).toBe(
             "Add a partner’s IIIF service",
+        );
+        const cancel = option.find(".partner-option-actions a");
+        expect(cancel.text()).toBe("Cancel");
+        expect(cancel.attributes("href")).toBe(
+            router.resolve({ name: routeNames.library }).href,
         );
         await option.find("button").trigger("click");
         await flushPromises();

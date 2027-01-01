@@ -219,11 +219,18 @@ function drop(event: DragEvent): void {
                     "Paste the address of another organization’s IIIF manifest, or a IIIF link copied from a viewer. Link to it, read only, or make an editable copy. Its images stay on their image server, so you don’t need one of your own.",
                 )
             }}</span>
-            <Button
-                variant="outlined"
-                :label="$gettext('Add a partner’s service')"
-                @click="isAddingPartner = true"
-            />
+            <div class="partner-option-actions">
+                <Button
+                    as="router-link"
+                    variant="outlined"
+                    :label="$gettext('Cancel')"
+                    :to="{ name: routeNames.library }"
+                />
+                <Button
+                    :label="$gettext('Add a partner’s service')"
+                    @click="isAddingPartner = true"
+                />
+            </div>
         </section>
 
         <div
@@ -682,6 +689,16 @@ function drop(event: DragEvent): void {
 .new-service-page .partner-option .partner-option-text {
     color: var(--p-text-muted-color);
     font-size: 1.3rem;
+}
+
+.new-service-page .partner-option .partner-option-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.new-service-page .partner-option .partner-option-actions :deep(a.p-button) {
+    text-decoration: none;
 }
 
 .new-service-page .images .drop-area.drop-target {
