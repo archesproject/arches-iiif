@@ -6,11 +6,13 @@ from pathlib import Path
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import override_settings
 from django.urls import reverse
 from PIL import Image, features
 
 from arches_iiif import ordering, uploads
-from arches_iiif.models import ImageServer, ServiceImage
+from arches_iiif.models import ImageServer, Service, ServiceImage
 
 from tests.test_api import APITestCase
 from tests.test_models import add_images, make_service
@@ -24,6 +26,9 @@ def image_file(name="page.jpg", size=(30, 20), image_format="JPEG"):
     return SimpleUploadedFile(name, buffer.getvalue())
 
 
+# Without tiled copies, so each upload stores one file; PyramidTests below
+# turn them on.
+@override_settings(ARCHES_IIIF_MAKE_PYRAMIDS=False)
 class UploadTestCase(APITestCase):
     def setUp(self):
         super().setUp()
@@ -267,3 +272,173 @@ class StoreUploadTests(UploadTestCase):
 
         self.assertEqual(len(self.stored_files()), 1)
         self.assertTrue(re.match(r"^page-0{12}\.jpg$", self.stored_files()[0]))
+
+
+@override_settings(ARCHES_IIIF_MAKE_PYRAMIDS=True)
+class PyramidTests(UploadTestCase):
+    def setUp(self):
+        super().setUp()
+        if uploads.load_pyvips() is None:
+            self.skipTest("libvips isn't installed")
+
+    def tiff_levels(self, name):
+        with Image.open(Path(self.directory.name) / name) as tiff:
+            sizes = []
+            for frame in range(tiff.n_frames):
+                tiff.seek(frame)
+                sizes.append(tiff.size)
+            return tiff.tag_v2.get(322), sizes
+
+    def test_serves_a_tiled_copy_and_keeps_the_original(self):
+        image = uploads.store_upload(
+            self.service, image_file("Ledger p. 5.jpg", (1200, 800))
+        )
+
+        original, copy = self.stored_files()
+        self.assertTrue(re.match(r"^ledger-p-5-[0-9a-f]{12}\.jpg$", original))
+        self.assertEqual(copy, original.removesuffix(".jpg") + ".pyramid.tif")
+        self.assertEqual(
+            image.image_service_url, f"http://localhost:8182/iiif/3/{copy}"
+        )
+        self.assertEqual(image.file_name, original)
+        self.assertEqual((image.width, image.height), (1200, 800))
+        tile_width, sizes = self.tiff_levels(copy)
+        self.assertEqual(tile_width, 512)
+        self.assertEqual(sizes[:3], [(1200, 800), (600, 400), (300, 200)])
+
+    def test_flattens_transparency(self):
+        buffer = io.BytesIO()
+        Image.new("RGBA", (40, 30), (255, 0, 0, 0)).save(buffer, "PNG")
+
+        image = uploads.store_upload(
+            self.service, SimpleUploadedFile("logo.png", buffer.getvalue())
+        )
+
+        self.assertTrue(image.image_service_url.endswith(".pyramid.tif"))
+        with Image.open(Path(self.directory.name) / self.stored_files()[1]) as tiff:
+            self.assertEqual(tiff.mode, "RGB")
+            self.assertEqual(tiff.getpixel((0, 0)), (255, 255, 255))
+
+    @mock.patch.object(uploads, "load_pyvips", return_value=None)
+    def test_serves_the_original_without_libvips(self, _load):
+        image = uploads.store_upload(self.service, image_file())
+
+        self.assertEqual(len(self.stored_files()), 1)
+        self.assertTrue(image.image_service_url.endswith(".jpg"))
+
+    def test_serves_the_original_when_the_copy_fails(self):
+        pyvips = uploads.load_pyvips()
+        with (
+            mock.patch.object(
+                pyvips.Image, "tiffsave", side_effect=pyvips.Error("disk full")
+            ),
+            self.assertLogs("arches_iiif.uploads", "WARNING"),
+        ):
+            image = uploads.store_upload(self.service, image_file())
+
+        self.assertEqual(len(self.stored_files()), 1)
+        self.assertTrue(image.image_service_url.endswith(".jpg"))
+
+    def test_makes_no_copy_of_a_jpeg_2000(self):
+        if not features.check("jpg_2000"):
+            self.skipTest("Pillow can't write JPEG 2000 here")
+        image = uploads.store_upload(
+            self.service, image_file("scan.jp2", image_format="JPEG2000")
+        )
+
+        self.assertEqual(len(self.stored_files()), 1)
+        self.assertTrue(image.image_service_url.endswith(".jp2"))
+
+    def test_removes_both_files_if_the_image_is_not_saved(self):
+        with mock.patch.object(
+            ordering, "insert_image", side_effect=RuntimeError("database down")
+        ):
+            with self.assertRaises(RuntimeError):
+                uploads.store_upload(self.service, image_file())
+
+        self.assertEqual(self.stored_files(), [])
+
+    def test_reports_a_missing_libvips(self):
+        with (
+            mock.patch.dict("sys.modules", {"pyvips": None}),
+            self.assertLogs("arches_iiif.uploads", "WARNING") as logs,
+        ):
+            self.assertIsNone(uploads.load_pyvips())
+
+        self.assertIn("served as they are", logs.output[0])
+
+
+@override_settings(ARCHES_IIIF_MAKE_PYRAMIDS=False)
+class AddPyramidsTests(UploadTestCase):
+    """Tiled copies for images uploaded before uploads made them."""
+
+    def setUp(self):
+        super().setUp()
+        if uploads.load_pyvips() is None:
+            self.skipTest("libvips isn't installed")
+        self.plain = uploads.store_upload(self.service, image_file("a.jpg"))
+        self.annotated = uploads.store_upload(self.service, image_file("b.jpg"))
+        self.gone = uploads.store_upload(self.service, image_file("c.jpg"))
+        (Path(self.directory.name) / self.gone.file_name).unlink()
+        # Added by address: not a file this server was given.
+        self.elsewhere = ServiceImage.objects.create(
+            service=self.service,
+            image_server=self.server,
+            image_service_url="https://images.example.org/iiif/3/d",
+            file_name="d",
+            width=10,
+            height=10,
+            position=4,
+        )
+        canvases = ServiceImage.objects.filter(pk=self.annotated.pk).values(
+            "image_service_url"
+        )
+        patcher = mock.patch.object(
+            ordering, "annotated_canvases", return_value=canvases
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_command(self, *args):
+        output = io.StringIO()
+        call_command("arches_iiif_make_pyramids", *args, stdout=output)
+        return output.getvalue()
+
+    def test_a_dry_run_changes_nothing(self):
+        output = self.run_command()
+
+        self.assertEqual(
+            output,
+            "Would make tiled copies of 1 images.\n"
+            "Left 1 images as they are: core annotations refer to them by "
+            "their service ID.\n"
+            "Skipped 1 images: no file found.\n",
+        )
+        self.assertEqual(len(self.stored_files()), 2)
+
+    def test_serves_a_copy_of_each_image_without_annotations(self):
+        before = self.annotated.image_service_url
+        # As if it had been published since the uploads.
+        Service.objects.filter(pk=self.service.pk).update(has_unpublished_changes=False)
+
+        output = self.run_command("--commit")
+
+        self.assertIn("Made tiled copies of 1 images.", output)
+        self.plain.refresh_from_db()
+        self.assertTrue(self.plain.image_service_url.endswith(".pyramid.tif"))
+        self.assertTrue((Path(self.directory.name) / self.plain.file_name).is_file())
+        self.annotated.refresh_from_db()
+        self.assertEqual(self.annotated.image_service_url, before)
+        self.service.refresh_from_db()
+        self.assertTrue(self.service.has_unpublished_changes)
+
+        # Run again, it finds nothing left to do.
+        self.assertIn("Made tiled copies of 0 images.", self.run_command("--commit"))
+
+    def test_counts_copies_that_fail(self):
+        with (mock.patch.object(uploads, "make_pyramid", return_value=None),):
+            output = self.run_command("--commit")
+
+        self.assertIn("Couldn't make 1 copies", output)
+        self.plain.refresh_from_db()
+        self.assertTrue(self.plain.image_service_url.endswith(".jpg"))

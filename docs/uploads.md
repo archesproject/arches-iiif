@@ -29,7 +29,21 @@ ImageServer.objects.create(
 
 1. **The size is read from the file's header.** JPEG, PNG, TIFF and JPEG 2000 are accepted; anything else is refused with a message. Nothing is decoded, so very large scans are fine (Pillow's `Image.open()` would refuse images over about 179 megapixels as a possible decompression bomb, so it isn't used).
 2. **The file is written under a new name**: the original name made safe, then a random suffix and the format's extension, for example `ledger-vol-4-p-51-3f9a2c1b7d4e.tif`. Files are never overwritten.
-3. **The image is added** at the position asked for, or at the end, with any starting label, rights and date sent with it. If that fails, the file is removed again.
+3. **A tiled copy is written beside it**, with libvips: a multi-resolution TIFF with 512-pixel JPEG tiles, named like the file with `.pyramid.tif` in place of its extension (`ledger-vol-4-p-51-3f9a2c1b7d4e.pyramid.tif`). The image's service ID names the copy, so the image server reads only the tiles a view needs, at the resolution it needs. Serving the original instead means decoding most of it for every tile: on a 42-megapixel JPEG, Cantaloupe took 0.8–1.4 s a tile and 5 s for the whole image at 512 pixels, against about 20 ms from the copy. The copy is about 1.3 times the original's size. The original is kept. Transparency is flattened onto white. JPEG 2000 files get no copy: they hold their own resolutions and tiles. Without libvips, or if the copy fails (the reason is logged), the original is served.
+4. **The image is added** at the position asked for, or at the end, with any starting label, rights and date sent with it. If that fails, both files are removed again.
+
+## Tiled copies
+
+libvips comes with the app, bundled in the `pyvips[binary]` package, so it needs no system package. To serve uploads as they are instead, set `ARCHES_IIIF_MAKE_PYRAMIDS = False`.
+
+Images uploaded before tiled copies were made can be given one:
+
+```
+python manage.py arches_iiif_make_pyramids            # reports what it would do
+python manage.py arches_iiif_make_pyramids --commit   # writes the copies
+```
+
+It writes a copy beside each uploaded file that lacks one and points the image's service ID at it, which counts as an unpublished change: republish to serve the copies in the manifest. The originals stay, so manifests published earlier still work. Images that core annotations refer to keep their service ID, which the annotations name, and are left as they are.
 
 ## The Add images dialog
 

@@ -25,6 +25,8 @@ classifiers = [
 requires-python = ">=3.12"
 dependencies = [
     "arches>=8.2.0b0,<8.3.0",
+    # libvips, bundled, for the tiled copies of uploads (uploads.py).
+    "pyvips[binary]>=3.0,<4",
 ]
 version = "0.1.0a0"
 
