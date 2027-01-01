@@ -160,7 +160,7 @@ function clearSearch(): void {
 
 .library-filters .search :deep(input) {
     inline-size: 100%;
-    max-width: 60rem;
+    max-inline-size: 60rem;
 }
 
 /* The clear button below replaces the browser's own. */
