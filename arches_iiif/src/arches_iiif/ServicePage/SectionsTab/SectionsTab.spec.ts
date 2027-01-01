@@ -615,10 +615,10 @@ describe("SectionsTab", () => {
             const moved = wrapper.findAll(".section-row.is-moved");
             expect(moved).toHaveLength(2);
             expect(moved[0].find(".moved-tag").text()).toBe("Images changed");
-            expect(moved[0].find(".moved-note").text()).toBe(
+            expect(moved[0].find(".moved-note span").text()).toBe(
                 "Moving images changed this section. It was images 2–70.",
             );
-            expect(moved[1].find(".moved-note").text()).toBe(
+            expect(moved[1].find(".moved-note span").text()).toBe(
                 "Moving images changed this section. It was image 3 only.",
             );
 
@@ -1106,6 +1106,18 @@ describe("SectionsTab", () => {
         });
 
         it("saves the label and edges still being typed in one change with Save, then says so", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "vol-2",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "index",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+            ];
             const { wrapper } = await mountTab(makeImages(80), [VOL_2, INDEX]);
             vi.mocked(updateSection).mockResolvedValue(INDEX);
             await open(wrapper, "Index");
@@ -1135,6 +1147,9 @@ describe("SectionsTab", () => {
                 );
                 expect(wrapper.find(".section-panel .saved").text()).toBe(
                     "Saved",
+                );
+                expect(hostMovedSections.value.map((m) => m.sectionId)).toEqual(
+                    ["vol-2"],
                 );
 
                 vi.advanceTimersByTime(3000);
@@ -1242,6 +1257,53 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".section-editor .language-code").text()).toBe(
                 "—",
             );
+        });
+
+        it("stops pointing out a moved section once reviewed or its images are set", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "vol-2",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "index",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+            ];
+            const { wrapper } = await mountTab(makeImages(80), [VOL_2, INDEX]);
+            const reviewed = wrapper.find(".section-row.is-moved .reviewed");
+            expect(reviewed.text()).toBe("Reviewed");
+            expect(reviewed.attributes("aria-label")).toBe(
+                "Mark Vol. 2 as reviewed",
+            );
+
+            await reviewed.trigger("click");
+            expect(hostMovedSections.value.map((m) => m.sectionId)).toEqual([
+                "index",
+            ]);
+
+            // A label alone, or an edge that isn't saved, leaves it marked.
+            await open(wrapper, "Index");
+            vi.mocked(updateSection).mockResolvedValue(INDEX);
+            await typeInto(wrapper.find(".section-editor input"), "Indexes");
+            await wrapper.find(".section-panel .save").trigger("click");
+            await flushPromises();
+            vi.mocked(updateSection).mockRejectedValueOnce(new Error("No"));
+            const edges = wrapper.findAllComponents(InputNumber);
+            edges[0].vm.$emit("update:modelValue", 72);
+            await edges[0].vm.$nextTick();
+            edges[0].vm.$emit("blur", new FocusEvent("blur"));
+            await flushPromises();
+            expect(hostMovedSections.value).toHaveLength(1);
+
+            edges[0].vm.$emit("update:modelValue", 73);
+            await edges[0].vm.$nextTick();
+            edges[0].vm.$emit("blur", new FocusEvent("blur"));
+            await flushPromises();
+            expect(hostMovedSections.value).toEqual([]);
+            expect(wrapper.find(".section-row.is-moved").exists()).toBe(false);
         });
 
         it("moves its edges, and says why a move wasn't saved", async () => {
@@ -1948,6 +2010,18 @@ describe("SectionsTab", () => {
         });
 
         it("adds a run to the section before it, which can be undone", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "front",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "middle",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+            ];
             const { wrapper } = await mountTab(makeImages(80), SECTIONS);
             vi.mocked(updateSection).mockResolvedValue(FRONT);
             const grown = {
@@ -1974,6 +2048,10 @@ describe("SectionsTab", () => {
                 "Front",
             );
             expect(wrapper.findAll(".gap-row")).toHaveLength(2);
+            // Its images were just set, so moving images no longer marks it.
+            expect(hostMovedSections.value.map((m) => m.sectionId)).toEqual([
+                "middle",
+            ]);
         });
 
         it("adds a single image to the section after it", async () => {

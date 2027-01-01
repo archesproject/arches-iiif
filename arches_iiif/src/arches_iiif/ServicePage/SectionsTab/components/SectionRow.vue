@@ -7,6 +7,7 @@ const INDENTED_EVENT = "indented" as const;
 const OUTDENTED_EVENT = "outdented" as const;
 const ADDED_AFTER_EVENT = "added-after" as const;
 const ADDED_INSIDE_EVENT = "added-inside" as const;
+const REVIEWED_EVENT = "reviewed" as const;
 // The twisty's arrow: pointing right when the sections inside are hidden.
 const TWISTY_CLOSED = "M4.5 3l3 3-3 3";
 const TWISTY_OPEN = "M3 4.5l3 3 3-3";
@@ -42,6 +43,7 @@ const emit = defineEmits<{
     (event: typeof OUTDENTED_EVENT): void;
     (event: typeof ADDED_AFTER_EVENT): void;
     (event: typeof ADDED_INSIDE_EVENT): void;
+    (event: typeof REVIEWED_EVENT): void;
 }>();
 
 const { $gettext, interpolate } = useGettext();
@@ -119,7 +121,19 @@ const { $gettext, interpolate } = useGettext();
             v-if="props.movedNote !== ''"
             class="moved-note"
         >
-            {{ props.movedNote }}
+            <span>{{ props.movedNote }}</span>
+            <button
+                class="reviewed"
+                type="button"
+                :aria-label="
+                    interpolate($gettext('Mark %{section} as reviewed'), {
+                        section: props.label,
+                    })
+                "
+                @click="emit(REVIEWED_EVENT)"
+            >
+                {{ $gettext("Reviewed") }}
+            </button>
         </p>
         <div
             v-if="props.isSelected && props.canEdit"
@@ -295,10 +309,28 @@ const { $gettext, interpolate } = useGettext();
 
 /* Under the name, past the twisty's space. */
 .section-row .moved-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 1.2rem;
     margin: 0;
     padding: 0 0.8rem 0.6rem 3.6rem;
     color: var(--p-text-color);
     font-size: 1.2rem;
+}
+
+.section-row .moved-note .reviewed {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.section-row .moved-note .reviewed:hover {
+    text-decoration: underline;
 }
 
 .section-row .summary .hidden-tag {

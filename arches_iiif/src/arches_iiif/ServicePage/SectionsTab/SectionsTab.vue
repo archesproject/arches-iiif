@@ -575,6 +575,9 @@ async function saveSelected(section: Section): Promise<void> {
     }
     if (!editorError.value) {
         showSaved(section.id);
+        if (edits.range) {
+            markReviewed(section.id);
+        }
     }
 }
 
@@ -747,6 +750,17 @@ async function changeRange(
     range: PositionRange,
 ): Promise<void> {
     editorError.value = await change(section, rangeChanges(range));
+    if (!editorError.value) {
+        markReviewed(section.id);
+    }
+}
+
+// Stops pointing out a section moving images changed: it was accepted as
+// it is, or its images were just set by hand.
+function markReviewed(sectionId: string): void {
+    movedSections.value = movedSections.value.filter(
+        (moved) => moved.sectionId !== sectionId,
+    );
 }
 
 function openInViewer(position: number): void {
@@ -783,6 +797,7 @@ async function growOverGap(
 ): Promise<void> {
     const gap = selectedGap.value as PositionRange;
     if (await resize(section, range, gapDoneText(gap, section))) {
+        markReviewed(section.id);
         pick(section);
     }
 }
@@ -1082,6 +1097,7 @@ function addImages(): void {
                                 movedNotes.get(entry.row.section.id) ?? ''
                             "
                             @picked="pick(entry.row.section)"
+                            @reviewed="markReviewed(entry.row.section.id)"
                             @children-toggled="
                                 toggleChildren(entry.row.section)
                             "
