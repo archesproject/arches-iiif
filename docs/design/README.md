@@ -55,7 +55,7 @@ The Images and Viewer tabs change with the number of images in a service.
 |---|---|---|---|
 | 1 | Single image editor, no grid | Image only | Viewer |
 | 2–12 | Grid, cards at least 13.75rem wide; drag to reorder | Thumbnail strip | Viewer |
-| 13–60 | Grid, cards at least 8.75rem wide; drag to reorder | Strip of every image, missing fields marked | Images |
+| 13–60 | Grid, cards at least 8.75rem wide; drag to reorder | Strip of every image, missing fields marked; thumbnails at least 4.8rem wide, so the strip scrolls sideways and keeps the current image in view | Images |
 | 61+ | Grid, cards at least 7rem wide, drawn 48 at a time as the grid scrolls; order set through sections | Overview bar, contents from sections | Images |
 
 ## Boards and the components that build them

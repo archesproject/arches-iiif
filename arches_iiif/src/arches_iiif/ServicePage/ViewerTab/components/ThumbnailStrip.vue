@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onMounted, useTemplateRef, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
@@ -46,6 +47,30 @@ const emit = defineEmits<{
 
 const { $gettext, interpolate, current } = useGettext();
 
+const row = useTemplateRef<HTMLDivElement>("row");
+
+// After the DOM has the new current image, so its place is known.
+watch(() => props.currentId, keepCurrentInView, { flush: "post" });
+
+onMounted(keepCurrentInView);
+
+// A whole strip scrolls once its thumbnails reach their smallest width:
+// scroll the least that shows the current image.
+function keepCurrentInView(): void {
+    const strip = row.value as HTMLDivElement;
+    const button = strip.querySelector<HTMLElement>(".strip-image.current");
+    if (!button) {
+        return;
+    }
+    const start = button.offsetLeft;
+    const end = start + button.offsetWidth;
+    if (start < strip.scrollLeft) {
+        strip.scrollLeft = start;
+    } else if (end > strip.scrollLeft + strip.clientWidth) {
+        strip.scrollLeft = end - strip.clientWidth;
+    }
+}
+
 function pickLabel(image: ServiceImage): string {
     return interpolate($gettext("Show #%{position} %{name}"), {
         position: image.position,
@@ -59,7 +84,10 @@ function pickLabel(image: ServiceImage): string {
         class="thumbnail-strip"
         :class="{ whole: props.isWhole }"
     >
-        <div class="strip-row">
+        <div
+            ref="row"
+            class="strip-row"
+        >
             <span
                 v-if="props.hasMoreBefore"
                 class="more"
@@ -154,11 +182,20 @@ function pickLabel(image: ServiceImage): string {
     gap: 0.6rem;
 }
 
+/* Positioned, so a thumbnail's offsetLeft is measured from the row. */
 .thumbnail-strip .strip-row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.6rem;
     overflow: hidden;
+}
+
+.thumbnail-strip.whole .strip-row {
+    padding-block-end: 0.4rem;
+    overflow-x: auto;
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
 }
 
 .thumbnail-strip .more {
@@ -179,11 +216,12 @@ function pickLabel(image: ServiceImage): string {
     cursor: pointer;
 }
 
-/* Every image shares the row, up to the usual thumbnail width. */
+/* Every image shares the row, between a useful and the usual thumbnail
+   width. Past what fits at the smallest, the row scrolls. */
 .thumbnail-strip.whole .strip-image {
-    flex: 1 1 0;
+    flex: 1 0 4.8rem;
     inline-size: auto;
-    min-inline-size: 0;
+    min-inline-size: 4.8rem;
     max-inline-size: 6.4rem;
 }
 
