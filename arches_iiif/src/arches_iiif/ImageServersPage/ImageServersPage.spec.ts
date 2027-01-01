@@ -498,6 +498,22 @@ describe("ImageServersPage", () => {
                 );
             });
 
+            it("clears the filter with its button, back in the input", async () => {
+                const { wrapper } = await mountWithServices();
+                const filter = wrapper.find<HTMLInputElement>(
+                    "#server-used-filter",
+                );
+                expect(wrapper.find(".clear-filter").exists()).toBe(false);
+
+                await filter.setValue("ships");
+                await wrapper.find(".clear-filter button").trigger("click");
+
+                expect(filter.element.value).toBe("");
+                expect(document.activeElement).toBe(filter.element);
+                expect(wrapper.find(".clear-filter").exists()).toBe(false);
+                expect(usedNames(wrapper)).toHaveLength(3);
+            });
+
             it("starts the filter again for another server", async () => {
                 const { wrapper, router } = await mountWithServices();
                 await wrapper.find("#server-used-filter").setValue("ships");

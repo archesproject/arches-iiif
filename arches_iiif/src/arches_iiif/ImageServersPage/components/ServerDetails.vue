@@ -306,6 +306,13 @@ watchEffect(async () => {
         used.value = [];
     }
 });
+
+// Empties the filter and puts the cursor back in it. The button shows only
+// beside the input, so the input is there.
+function clearUsedFilter(): void {
+    usedFilter.value = "";
+    (document.getElementById(USED_FILTER_ID) as HTMLInputElement).focus();
+}
 </script>
 
 <template>
@@ -580,6 +587,22 @@ watchEffect(async () => {
                             :placeholder="$gettext('Filter services')"
                             :aria-label="$gettext('Filter the services')"
                         />
+                        <InputIcon
+                            v-if="usedFilter !== ''"
+                            class="clear-filter"
+                        >
+                            <button
+                                type="button"
+                                :title="$gettext('Clear the filter')"
+                                :aria-label="$gettext('Clear the filter')"
+                                @click="clearUsedFilter"
+                            >
+                                <i
+                                    class="pi pi-times"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        </InputIcon>
                     </IconField>
                     <span class="used-order">
                         <label :for="USED_ORDER_ID">
@@ -587,6 +610,7 @@ watchEffect(async () => {
                         </label>
                         <Select
                             v-model="usedOrder"
+                            class="order-select"
                             option-label="label"
                             option-value="value"
                             size="small"
@@ -836,6 +860,30 @@ watchEffect(async () => {
 
 .server-details .used-filter :deep(input) {
     inline-size: 100%;
+}
+
+/* The clear button below replaces the browser's own. */
+.server-details .used-filter :deep(input::-webkit-search-cancel-button) {
+    appearance: none;
+}
+
+.server-details .used-filter .clear-filter button {
+    display: flex;
+    padding: 0.2rem;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--p-text-muted-color);
+    cursor: pointer;
+}
+
+.server-details .used-filter .clear-filter button:hover {
+    background: var(--p-content-hover-background);
+    color: var(--p-text-color);
+}
+
+.server-details .used-order .order-select {
+    padding: 0.2rem;
 }
 
 .server-details .used-order {
