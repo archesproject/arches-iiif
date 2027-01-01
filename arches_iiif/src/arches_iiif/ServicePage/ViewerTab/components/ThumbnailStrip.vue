@@ -2,14 +2,12 @@
 import { onMounted, useTemplateRef, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
+import { stripThumbnailUrl } from "@/arches_iiif/ServicePage/ViewerTab/strip-thumbnails.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { ServiceImage } from "@/arches_iiif/types.ts";
 
 const IMAGE_PICKED_EVENT = "image-picked" as const;
-// Twice the largest thumbnail, for sharp thumbnails on high-density screens.
-const THUMBNAIL_SIZE = 128;
 
 interface ImagePickedEvent {
     position: number;
@@ -39,6 +37,9 @@ const props = defineProps<{
     sectionName: string;
     // Explains the faded images; blank when none are.
     fadedNote: string;
+    // False until the image above has started to show, so its tiles
+    // aren't kept waiting behind the thumbnails.
+    canLoadImages: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -122,13 +123,8 @@ function pickLabel(image: ServiceImage): string {
                     "
                 >
                     <img
-                        :src="
-                            thumbnailUrl(
-                                image.image_service_url,
-                                THUMBNAIL_SIZE,
-                                Math.max(image.width, image.height),
-                            )
-                        "
+                        v-if="props.canLoadImages"
+                        :src="stripThumbnailUrl(image)"
                         alt=""
                         loading="lazy"
                     />

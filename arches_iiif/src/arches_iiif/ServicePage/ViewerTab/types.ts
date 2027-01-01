@@ -14,4 +14,6 @@ export interface ViewerPage {
     imageServiceUrl: string;
     width: number;
     height: number;
+    // A small image of the whole page, shown until its tiles load.
+    placeholderUrl: string;
 }

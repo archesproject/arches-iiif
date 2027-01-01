@@ -45,6 +45,8 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
 interface FakeViewer {
     handlers: Record<string, (event?: unknown) => void>;
     open: ReturnType<typeof vi.fn>;
+    addTiledImage: ReturnType<typeof vi.fn>;
+    world: { removeItem: ReturnType<typeof vi.fn> };
     destroy: ReturnType<typeof vi.fn>;
     addOverlay: ReturnType<typeof vi.fn>;
     clearOverlays: ReturnType<typeof vi.fn>;
@@ -95,15 +97,48 @@ function viewer(): FakeViewer {
 }
 
 interface OpenedPage {
-    tileSource: string;
+    tileSource: string | { type: string; url: string };
     x: number;
     y: number;
     height: number;
 }
 
-// What the viewer last opened: one image, or the pages of a spread.
-function openedPages(): OpenedPage[] {
+interface AddedTiles extends OpenedPage {
+    success: (event: { item: unknown }) => void;
+    error: () => void;
+}
+
+// The placeholders the viewer last opened, one for each page shown.
+function openedPlaceholders(): OpenedPage[] {
     return viewer().open.mock.calls.at(-1)![0] as OpenedPage[];
+}
+
+// OpenSeadragon shows the placeholders, and the tab adds each page's tiles
+// over them: their calls to addTiledImage.
+function addedTiles(): AddedTiles[] {
+    viewer().handlers.open();
+    return viewer()
+        .addTiledImage.mock.calls.slice(-openedPlaceholders().length)
+        .map((call) => call[0] as AddedTiles);
+}
+
+// What the viewer last showed: one image, or the pages of a spread, from
+// their info.json.
+function openedPages(): OpenedPage[] {
+    return addedTiles().map(({ tileSource, x, y, height }) => ({
+        tileSource,
+        x,
+        y,
+        height,
+    }));
+}
+
+// OpenSeadragon draws a tile of the image.
+async function drawTile(): Promise<void> {
+    viewer().handlers["tile-loaded"]({
+        tiledImage: { source: new OpenSeadragon.IIIFTileSource() },
+    });
+    await flushPromises();
 }
 
 function openedUrl(): string {
@@ -218,7 +253,10 @@ describe("ViewerTab", () => {
         expect(strip).toHaveLength(3);
         expect(strip[1].attributes("aria-current")).toBe("true");
         expect(strip[1].attributes("aria-label")).toBe("Show #2 Page 2");
-        expect(strip[0].find("img").attributes("src")).toBe(
+        // The strip waits for the image's first tiles.
+        expect(strip[0].find("img").exists()).toBe(false);
+        await drawTile();
+        expect(stripImages(wrapper)[0].find("img").attributes("src")).toBe(
             "http://localhost:8182/iiif/3/page-1.jpg/full/!128,128/0/default.jpg",
         );
         expect(wrapper.find(".thumbnail-strip .more").exists()).toBe(false);
@@ -322,7 +360,7 @@ describe("ViewerTab", () => {
     it("says when the image server can't send the image", async () => {
         const { wrapper } = await mountTab(makeImages(2));
 
-        viewer().handlers["open-failed"]();
+        addedTiles()[0].error();
         await flushPromises();
         expect(wrapper.find(".deep-zoom .failed").text()).toContain(
             "couldn't be loaded",
@@ -1060,6 +1098,231 @@ describe("ViewerTab's cover and start", () => {
         const { wrapper } = await mountTab(makeImages(30));
 
         expect(serviceLinks(wrapper)[0].text()).toBe("Cover image ✓");
+    });
+});
+
+describe("ViewerTab loading images", () => {
+    const INFO = (position: number): string =>
+        `http://localhost:8182/iiif/3/page-${position}.jpg/info.json`;
+    const THUMBNAIL = (position: number): string =>
+        `http://localhost:8182/iiif/3/page-${position}.jpg/full/!128,128/0/default.jpg`;
+    // Each new Image() the tab makes, to preload a thumbnail.
+    let preloaded: string[];
+
+    beforeEach(() => {
+        preloaded = [];
+        vi.stubGlobal(
+            "Image",
+            class {
+                set src(url: string) {
+                    preloaded.push(url);
+                }
+            },
+        );
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    function fetched(): string[] {
+        return vi.mocked(fetch).mock.calls.map((call) => String(call[0]));
+    }
+
+    it("asks for tiles a few at a time, retries them and draws each level as it comes", async () => {
+        await mountTab(makeImages(2));
+
+        expect(openSeadragonMock.mock.calls.at(-1)![0]).toMatchObject({
+            immediateRender: true,
+            imageLoaderLimit: 4,
+            tileRetryMax: 2,
+        });
+    });
+
+    it("shows the strip's thumbnail first, then adds the image's tiles over it", async () => {
+        await mountTab(makeImages(2), "?image=2");
+
+        expect(openedPlaceholders()).toEqual([
+            {
+                tileSource: { type: "image", url: THUMBNAIL(2) },
+                x: 0,
+                y: 0,
+                height: 1,
+            },
+        ]);
+        expect(viewer().addTiledImage).not.toHaveBeenCalled();
+        expect(openedPages()).toEqual([
+            { tileSource: INFO(2), x: 0, y: 0, height: 1 },
+        ]);
+    });
+
+    it("adds the tiles when the placeholder can't be shown, and fits them", async () => {
+        await mountTab(makeImages(2));
+
+        viewer().handlers["open-failed"]();
+        const [tiles] = viewer().addTiledImage.mock.calls.at(-1)!;
+        expect(tiles.tileSource).toBe(INFO(1));
+        expect(viewer().viewport.goHome).not.toHaveBeenCalled();
+
+        tiles.success({ item: {} });
+        expect(viewer().viewport.goHome).toHaveBeenCalledWith(true);
+    });
+
+    it("drops tiles that arrive after another image was opened", async () => {
+        const { wrapper } = await mountTab(makeImages(2));
+        const [first] = addedTiles();
+        first.success({ item: "tiles of #1" });
+        expect(viewer().world.removeItem).not.toHaveBeenCalled();
+        expect(viewer().viewport.goHome).not.toHaveBeenCalled();
+
+        const [late] = addedTiles();
+        await stripImages(wrapper)[1].trigger("click");
+        await flushPromises();
+        late.success({ item: "late tiles of #1" });
+        late.error();
+        await flushPromises();
+
+        expect(viewer().world.removeItem).toHaveBeenCalledWith(
+            "late tiles of #1",
+        );
+        expect(wrapper.find(".deep-zoom .failed").exists()).toBe(false);
+    });
+
+    it("says it is loading until a tile of the image is drawn", async () => {
+        const { wrapper } = await mountTab(makeImages(2));
+        expect(wrapper.find(".deep-zoom .loading").text()).toBe(
+            "Loading image…",
+        );
+
+        // The placeholder's own tile doesn't count.
+        viewer().handlers["tile-loaded"]({ tiledImage: { source: {} } });
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").exists()).toBe(true);
+
+        await drawTile();
+        expect(wrapper.find(".deep-zoom .loading").exists()).toBe(false);
+
+        await stripImages(wrapper)[1].trigger("click");
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").text()).toBe(
+            "Loading image…",
+        );
+    });
+
+    it("says when tiles still fail after being asked for again", async () => {
+        const { wrapper } = await mountTab(makeImages(2));
+        await drawTile();
+        const image = { source: new OpenSeadragon.IIIFTileSource() };
+
+        viewer().handlers["tile-load-failed"]({
+            tiledImage: image,
+            maxReached: false,
+        });
+        viewer().handlers["tile-load-failed"]({
+            tiledImage: { source: {} },
+            maxReached: true,
+        });
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").exists()).toBe(false);
+
+        viewer().handlers["tile-load-failed"]({
+            tiledImage: image,
+            maxReached: true,
+        });
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").text()).toBe(
+            "Parts of this image didn't load. Its image server may be slow or unavailable.",
+        );
+
+        await stripImages(wrapper)[1].trigger("click");
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").text()).toBe(
+            "Loading image…",
+        );
+    });
+
+    it("says the image couldn't be loaded when its info.json fails, not its placeholder", async () => {
+        const { wrapper } = await mountTab(makeImages(2));
+
+        viewer().handlers["open-failed"]();
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .failed").exists()).toBe(false);
+
+        viewer().addTiledImage.mock.calls.at(-1)![0].error();
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .failed").text()).toContain(
+            "couldn't be loaded",
+        );
+        expect(wrapper.find(".deep-zoom .loading").exists()).toBe(false);
+    });
+
+    it("loads the strip once the image shows, or after a few seconds", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const { wrapper } = await mountTab(makeImages(3));
+        expect(stripImages(wrapper)[1].find("img").exists()).toBe(false);
+
+        vi.advanceTimersByTime(4000);
+        await flushPromises();
+
+        expect(stripImages(wrapper)[1].find("img").attributes("src")).toBe(
+            THUMBNAIL(2),
+        );
+    });
+
+    it("fetches the next image ahead once one shows, each once", async () => {
+        const { wrapper } = await mountTab(makeImages(3));
+        expect(fetched()).toEqual([]);
+
+        await drawTile();
+        expect(fetched()).toEqual([INFO(2)]);
+        expect(preloaded).toEqual([THUMBNAIL(2)]);
+        expect(vi.mocked(fetch).mock.calls[0][1]).toEqual({
+            mode: "cors",
+            credentials: "omit",
+        });
+
+        // Wrapping around to the first, already fetched by the browser.
+        await stripImages(wrapper)[2].trigger("click");
+        await flushPromises();
+        await drawTile();
+        await drawTile();
+        expect(fetched()).toEqual([INFO(2), INFO(1)]);
+
+        await stripImages(wrapper)[0].trigger("click");
+        await flushPromises();
+        await drawTile();
+        expect(fetched()).toEqual([INFO(2), INFO(1)]);
+    });
+
+    it("fetches nothing ahead for a single image, and shrugs off a failed fetch", async () => {
+        vi.mocked(fetch).mockRejectedValue(new Error("offline"));
+        await mountTab(makeImages(2));
+
+        await drawTile();
+        await flushPromises();
+        expect(fetched()).toEqual([INFO(2)]);
+
+        await mountTab(makeImages(1));
+        await drawTile();
+        expect(fetched()).toEqual([INFO(2)]);
+    });
+
+    it("fetches the next spread ahead in the two-page view", async () => {
+        hostService.value = makeService({ behavior: ["paged"] });
+        const { wrapper } = await mountTab(makeImages(6), "?image=2");
+        await layoutButtons(wrapper)[1].trigger("click");
+        await flushPromises();
+
+        await drawTile();
+
+        expect(fetched()).toEqual([INFO(4), INFO(5)]);
+        expect(openedPlaceholders().map((layer) => layer.tileSource)).toEqual([
+            { type: "image", url: THUMBNAIL(2) },
+            { type: "image", url: THUMBNAIL(3) },
+        ]);
     });
 });
 

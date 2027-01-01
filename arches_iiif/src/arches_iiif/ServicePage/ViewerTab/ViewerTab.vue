@@ -33,12 +33,14 @@ import {
     BAND_LAYOUTS,
     sizeBand,
 } from "@/arches_iiif/ServicePage/size-bands.ts";
+import { useImagePreload } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-image-preload.ts";
 import { useServiceChoices } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-service-choices.ts";
 import { useViewerStrip } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-viewer-strip.ts";
 import {
     pageSpreads,
     spreadWith,
 } from "@/arches_iiif/ServicePage/ViewerTab/page-spreads.ts";
+import { stripThumbnailUrl } from "@/arches_iiif/ServicePage/ViewerTab/strip-thumbnails.ts";
 import { stepPosition } from "@/arches_iiif/ServicePage/ViewerTab/viewer-navigation.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
@@ -59,6 +61,9 @@ const POSITION_JOINER = " · ";
 const PAGE_JOINER = "  |  ";
 // OpenSeadragon's own zoom limit: just past the image's full size.
 const FULL_SIZE_ZOOM = 1.1;
+// How long the strip's thumbnails wait for the first image to start
+// showing, at most.
+const STRIP_WAIT_MS = 4000;
 
 const props = defineProps<{
     serviceId: string;
@@ -82,6 +87,7 @@ const fields = useMetadataFields(imageFields, fieldValues);
 const otherFields = useOtherFields(imageFields);
 const filterLabel = useFilterLabel(filters, fields, sections);
 const serviceChoices = useServiceChoices(toRef(props, "serviceId"));
+const { preload } = useImagePreload();
 
 const viewerSection = ref<HTMLElement | null>(null);
 const deepZoom = ref<InstanceType<typeof OpenSeadragonViewer> | null>(null);
@@ -94,6 +100,9 @@ const isTwoPages = ref(false);
 // What the fix panel last did. It outlives the panel, which is replaced
 // for each image, so "Saved #14." can still show on #15.
 const fixMessage = ref("");
+// The strip's thumbnails load once the first image has started to show.
+const canLoadStripImages = ref(false);
+let stripTimer: ReturnType<typeof setTimeout> | undefined;
 
 const band = computed(() => sizeBand(images.value.length));
 const isLarge = computed(
@@ -126,6 +135,7 @@ const viewerPages = computed((): ViewerPage[] =>
         imageServiceUrl: image.image_service_url,
         width: image.width,
         height: image.height,
+        placeholderUrl: stripThumbnailUrl(image),
     })),
 );
 
@@ -374,16 +384,41 @@ const imageWhere = computed((): string => {
 
 onMounted(() => {
     document.addEventListener("fullscreenchange", followFullScreen);
+    stripTimer = setTimeout(loadStripImages, STRIP_WAIT_MS);
 });
 
 onBeforeUnmount(() => {
     document.removeEventListener("fullscreenchange", followFullScreen);
+    clearTimeout(stripTimer);
 });
 
 // The image on screen, for what shows only with one: the toolbar, the
 // strip and the panel.
 function shownImage(): ServiceImage {
     return currentImage.value as ServiceImage;
+}
+
+function loadStripImages(): void {
+    canLoadStripImages.value = true;
+}
+
+// Once an image shows, the strip may load, and the next image after those
+// shown is fetched ahead, with the page beside it in two-page view.
+function imageShown(): void {
+    loadStripImages();
+    const lastShown = Math.max(
+        ...shownPages.value.map((page) => page.position),
+    );
+    const nextPosition = stepPosition(steppedPositions.value, lastShown, 1);
+    const next = images.value.find((image) => image.position === nextPosition);
+    if (!next || shownPages.value.includes(next)) {
+        return;
+    }
+    preload(
+        canShowTwoPages.value && isTwoPages.value
+            ? spreadWith(spreads.value, next)
+            : [next],
+    );
 }
 
 function imageName(image: ServiceImage): string {
@@ -581,6 +616,7 @@ function followFullScreen(): void {
                         :caption="pagesCaption"
                         :max-zoom="maxZoom"
                         @page-picked="show(shownPages[$event.index].position)"
+                        @image-shown="imageShown"
                     />
                     <div
                         v-if="images.length > 1"
@@ -619,6 +655,7 @@ function followFullScreen(): void {
                                     : ''
                             "
                             :faded-note="fadedNote"
+                            :can-load-images="canLoadStripImages"
                             @image-picked="show($event.position)"
                         />
                         <OverviewBar

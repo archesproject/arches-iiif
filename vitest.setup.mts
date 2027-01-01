@@ -74,6 +74,8 @@ vi.mock("openseadragon", () => ({
             return {
                 handlers,
                 open: vi.fn(),
+                addTiledImage: vi.fn(),
+                world: { removeItem: vi.fn() },
                 destroy: vi.fn(),
                 addHandler: vi.fn(
                     (name: string, handler: (event?: unknown) => void) => {
@@ -96,6 +98,8 @@ vi.mock("openseadragon", () => ({
             };
         }),
         {
+            // What the viewer's tile events carry for an image's own tiles.
+            IIIFTileSource: class {},
             Rect: class {
                 constructor(
                     public x: number,
