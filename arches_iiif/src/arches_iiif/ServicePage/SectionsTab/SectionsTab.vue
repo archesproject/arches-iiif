@@ -508,7 +508,9 @@ const movedNotes = computed(
         ),
 );
 
-// Only sections that still exist: one may have been deleted since.
+// Only sections that still exist: one may have been deleted since. The
+// note above the outline shows for two or more; one section's own
+// Reviewed button is enough.
 const movedCount = computed(
     (): number =>
         sections.value.filter((section) => movedNotes.value.has(section.id))
@@ -997,7 +999,7 @@ function addImages(): void {
                     }}
                 </span>
                 <div
-                    v-if="movedCount > 0"
+                    v-if="movedCount > 1"
                     class="moved-summary"
                     role="status"
                 >
@@ -1018,7 +1020,7 @@ function addImages(): void {
                         type="button"
                         @click="movedSections = []"
                     >
-                        {{ $gettext("Mark as reviewed") }}
+                        {{ $gettext("Mark all sections as approved") }}
                     </button>
                 </div>
                 <div

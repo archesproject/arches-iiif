@@ -622,14 +622,16 @@ describe("SectionsTab", () => {
                 "Moving images changed this section. It was image 3 only.",
             );
 
-            await wrapper.find(".moved-summary .reviewed").trigger("click");
+            const approveAll = wrapper.find(".moved-summary .reviewed");
+            expect(approveAll.text()).toBe("Mark all sections as approved");
+            await approveAll.trigger("click");
 
             expect(hostMovedSections.value).toEqual([]);
             expect(wrapper.find(".moved-summary").exists()).toBe(false);
             expect(wrapper.find(".section-row.is-moved").exists()).toBe(false);
         });
 
-        it("says when moving images changed one section", async () => {
+        it("leaves out the note when moving images changed one section", async () => {
             hostMovedSections.value = [
                 {
                     sectionId: "vol-1",
@@ -639,9 +641,10 @@ describe("SectionsTab", () => {
             ];
             const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
 
-            expect(wrapper.find(".moved-summary span").text()).toBe(
-                "Moving images changed 1 section. Check that it holds the right images.",
-            );
+            expect(wrapper.find(".moved-summary").exists()).toBe(false);
+            expect(
+                wrapper.find(".section-row.is-moved .reviewed").exists(),
+            ).toBe(true);
         });
 
         it("counts a single image outside the sections", async () => {
