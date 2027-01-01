@@ -346,9 +346,11 @@ function confirmRemove(): void {
 }
 
 /* The service's fields on the left; image and section fields stacked on
-   the right. */
+   the right. The first row fits the image fields and the second takes the
+   rest, so a long service list doesn't push the section fields down. */
 .other-fields-card .columns {
     display: grid;
+    grid-template-rows: auto 1fr;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2rem;
 }
