@@ -10,7 +10,7 @@ There are two kinds:
 ## Addresses
 
 - `base_url` is the address viewers and manifests use. It becomes part of each image's service ID, which core's annotations refer to, so changing it doesn't change existing images.
-- `internal_url` is where Arches reaches the server, when that differs: a Cantaloupe at `http://localhost:8182/iiif/3/` that browsers reach through core's proxy at `https://arches.example.org/iiifserver/iiif/3/`. Tests use it; nothing else does.
+- `internal_url` is where Arches reaches the server, when that differs: a Cantaloupe at `http://localhost:8182/iiif/3/` that browsers reach through core's proxy at `https://arches.example.org/iiifserver/iiif/3/`. Arches uses it when testing the server, and when reading an image's size while adding images by address. Manifests and viewers always use the base URL.
 
 ## Who can manage them
 
