@@ -10,6 +10,7 @@ const MOVE_REQUESTED_EVENT = "move-requested" as const;
 const REMOVE_REQUESTED_EVENT = "remove-requested" as const;
 const ALL_SELECTED_EVENT = "all-selected" as const;
 const SELECTION_CLEARED_EVENT = "selection-cleared" as const;
+const EDIT_TOGETHER_REQUESTED_EVENT = "edit-together-requested" as const;
 
 const props = defineProps<{
     shownCount: number;
@@ -20,6 +21,8 @@ const props = defineProps<{
     hint: string;
     // False for a partner's service: no adding, moving or removing.
     canEdit: boolean;
+    // Bulk edit is open: its button has nothing more to do.
+    isEditingTogether: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -29,6 +32,7 @@ const emit = defineEmits<{
     (event: typeof REMOVE_REQUESTED_EVENT): void;
     (event: typeof ALL_SELECTED_EVENT): void;
     (event: typeof SELECTION_CLEARED_EVENT): void;
+    (event: typeof EDIT_TOGETHER_REQUESTED_EVENT): void;
 }>();
 
 const { $gettext, $ngettext, interpolate } = useGettext();
@@ -48,6 +52,17 @@ const removeLabel = computed((): string =>
     props.selectedCount > 1
         ? $gettext("Remove images")
         : $gettext("Remove image"),
+);
+
+// Selecting images never opens bulk edit by itself: this button does.
+const showsEditTogether = computed(
+    (): boolean => props.canEdit && props.selectedCount > 1,
+);
+
+const editTogetherLabel = computed((): string =>
+    interpolate($gettext("Edit %{count} together"), {
+        count: props.selectedCount,
+    }),
 );
 
 const selectionText = computed((): string =>
@@ -118,6 +133,14 @@ const selectionText = computed((): string =>
             icon="pi pi-plus"
             :label="$gettext('Add images')"
             @click="emit(ADD_REQUESTED_EVENT)"
+        />
+        <Button
+            v-if="showsEditTogether"
+            class="edit-together"
+            size="small"
+            :label="editTogetherLabel"
+            :disabled="props.isEditingTogether"
+            @click="emit(EDIT_TOGETHER_REQUESTED_EVENT)"
         />
         <template v-if="props.canEdit">
             <Button

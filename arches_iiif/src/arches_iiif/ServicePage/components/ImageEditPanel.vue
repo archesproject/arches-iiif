@@ -27,6 +27,7 @@ const FIELD_VALUE_SAVED_EVENT = "field-value-saved" as const;
 const STEP_REQUESTED_EVENT = "step-requested" as const;
 const IMAGE_VIEWED_EVENT = "image-viewed" as const;
 const PANEL_CLOSED_EVENT = "panel-closed" as const;
+const EDIT_TOGETHER_REQUESTED_EVENT = "edit-together-requested" as const;
 const FORM_ID = "image-edit";
 const SAVE_AND_NEXT_KEY = "Enter";
 
@@ -77,6 +78,10 @@ const props = withDefaults(
         // The footer's Close puts the image down (the Images tab clears
         // the selection); a service's only image has nothing to go back to.
         canClose?: boolean;
+        // How many images are selected in the grid. Selecting more doesn't
+        // change the panel: with two or more a note offers to edit them
+        // together.
+        selectedCount?: number;
     }>(),
     {
         readOnly: false,
@@ -92,6 +97,7 @@ const props = withDefaults(
         previousPosition: null,
         previousSummary: "",
         canClose: false,
+        selectedCount: 0,
     },
 );
 
@@ -104,7 +110,10 @@ const emit = defineEmits<{
     (event: typeof STEP_REQUESTED_EVENT, payload: StepRequestedEvent): void;
     (event: typeof IMAGE_VIEWED_EVENT): void;
     (event: typeof PANEL_CLOSED_EVENT): void;
+    (event: typeof EDIT_TOGETHER_REQUESTED_EVENT): void;
 }>();
+
+defineExpose({ leaveImage });
 
 const { $gettext, interpolate, current } = useGettext();
 const confirm = useConfirm();
@@ -132,6 +141,25 @@ const isSavingNext = ref(false);
 
 const name = computed(
     (): string => textIn(props.image.label, current) || props.image.file_name,
+);
+
+const showsSelectionNote = computed(
+    (): boolean => props.selectedCount > 1 && !props.readOnly,
+);
+
+const selectionNote = computed((): string =>
+    interpolate(
+        $gettext(
+            "%{count} images selected. This panel still edits #%{position} only.",
+        ),
+        { count: props.selectedCount, position: props.image.position },
+    ),
+);
+
+const editTogetherLabel = computed((): string =>
+    interpolate($gettext("Edit %{count} together"), {
+        count: props.selectedCount,
+    }),
 );
 
 const details = computed((): string =>
@@ -257,6 +285,10 @@ function requestClose(): void {
     leaveImage(() => emit(PANEL_CLOSED_EVENT));
 }
 
+function requestEditTogether(): void {
+    leaveImage(() => emit(EDIT_TOGETHER_REQUESTED_EVENT));
+}
+
 async function saveAndNext(): Promise<void> {
     if (!canSaveAndNext.value) {
         return;
@@ -300,6 +332,21 @@ function onKeydown(event: KeyboardEvent): void {
             :has-next="props.hasNext"
             @step-requested="requestStep($event.direction)"
         />
+        <div
+            v-if="showsSelectionNote"
+            class="selection-note"
+            role="status"
+        >
+            <span>{{ selectionNote }}</span>
+            <Button
+                class="edit-together"
+                size="small"
+                variant="text"
+                :label="editTogetherLabel"
+                :disabled="isSaving"
+                @click="requestEditTogether"
+            />
+        </div>
         <div
             v-if="props.canStep && props.stepFilter"
             class="step-progress"
@@ -452,6 +499,25 @@ function onKeydown(event: KeyboardEvent): void {
     display: flex;
     flex-direction: column;
     gap: 1.2rem;
+}
+
+/* Selecting more images doesn't switch the panel to bulk edit: this says
+   so, and offers it. */
+.image-edit-panel .selection-note {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    padding: 0.6rem 1rem;
+    border-radius: 0.4rem;
+    background: var(--p-highlight-background);
+    color: var(--p-text-color);
+    font-size: 1.2rem;
+}
+
+.image-edit-panel .selection-note span {
+    flex: 1 1 20rem;
 }
 
 .image-edit-panel .step-progress {

@@ -1810,6 +1810,318 @@ describe("ImagesTab", () => {
         });
     });
 
+    describe("selecting more images while one is open", () => {
+        function sidePanel(wrapper: VueWrapper) {
+            return wrapper.find(".side-panel");
+        }
+
+        function editPanel(wrapper: VueWrapper) {
+            return wrapper.find(".image-edit-panel");
+        }
+
+        function bulkPanel(wrapper: VueWrapper) {
+            return wrapper.find(".bulk-edit-panel");
+        }
+
+        function heading(wrapper: VueWrapper): string {
+            return editPanel(wrapper).find(".image-heading h2").text();
+        }
+
+        async function openCard(wrapper: VueWrapper, index: number) {
+            await wrapper
+                .findAll(".image-card .open-image")
+                [index].trigger("click");
+            await flushPromises();
+        }
+
+        async function tick(wrapper: VueWrapper, index: number, on = true) {
+            await wrapper.findAll(".image-card .select")[index].setValue(on);
+            await flushPromises();
+        }
+
+        function summaryBox(wrapper: VueWrapper) {
+            return wrapper.find<HTMLTextAreaElement>("#image-edit-summary");
+        }
+
+        function confirmButton(label: string): HTMLButtonElement {
+            return [
+                ...document.body.querySelectorAll<HTMLButtonElement>(
+                    ".p-confirmdialog button",
+                ),
+            ].find((candidate) => candidate.textContent?.trim() === label)!;
+        }
+
+        beforeEach(() => {
+            updateMock.mockImplementation(async (_service, imageId, changes) =>
+                makeImage(Number(imageId.replace("image-", "")), changes),
+            );
+        });
+
+        it("keeps the open image in the panel and offers to edit them together", async () => {
+            const { wrapper } = await mountTab(makeImages(4));
+            await openCard(wrapper, 0);
+
+            await tick(wrapper, 2);
+            await tick(wrapper, 3);
+
+            expect(heading(wrapper)).toBe("Page 1");
+            expect(bulkPanel(wrapper).exists()).toBe(false);
+            expect(editPanel(wrapper).find(".selection-note").text()).toContain(
+                "3 images selected. This panel still edits #1 only.",
+            );
+            expect(
+                button(wrapper, "Edit 3 together").attributes("disabled"),
+            ).toBeUndefined();
+            expect(sidePanel(wrapper).classes()).toContain("editing");
+        });
+
+        it("has no note while only the open image is selected", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+
+            expect(editPanel(wrapper).find(".selection-note").exists()).toBe(
+                false,
+            );
+            expect(button(wrapper, "Edit 1 together")).toBeUndefined();
+        });
+
+        it("opens bulk edit from the bar, and goes back to the open image", async () => {
+            const { wrapper } = await mountTab(makeImages(4));
+            await openCard(wrapper, 1);
+            await tick(wrapper, 3);
+
+            await button(wrapper, "Edit 2 together").trigger("click");
+            await flushPromises();
+
+            expect(editPanel(wrapper).exists()).toBe(false);
+            expect(bulkPanel(wrapper).find("h2").text()).toBe(
+                "Edit 2 images together",
+            );
+            expect(bulkPanel(wrapper).find(".back").text()).toBe(
+                "Back to #2 Page 2",
+            );
+            expect(
+                bulkPanel(wrapper)
+                    .findAll(".thumbnail .position")
+                    .map((position) => position.text()),
+            ).toEqual(["2", "4"]);
+            expect(
+                button(wrapper, "Edit 2 together").attributes("disabled"),
+            ).toBeDefined();
+            // Bulk edit takes the same width: the grid doesn't reflow.
+            expect(sidePanel(wrapper).classes()).toContain("editing");
+
+            await bulkPanel(wrapper).find(".back").trigger("click");
+            await flushPromises();
+
+            expect(heading(wrapper)).toBe("Page 2");
+            expect(wrapper.findAll(".image-card.selected")).toHaveLength(2);
+        });
+
+        it("names an image without a label by its file", async () => {
+            const { wrapper } = await mountTab([
+                makeImage(1, { label: {} }),
+                makeImage(2, { label: {} }),
+            ]);
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+            await button(wrapper, "Edit 2 together").trigger("click");
+            await flushPromises();
+
+            expect(bulkPanel(wrapper).find(".back").text()).toBe(
+                "Back to #1 page-1.jpg",
+            );
+            expect(
+                bulkPanel(wrapper).find(".leave-out").attributes("aria-label"),
+            ).toBe("Leave out #1 page-1.jpg");
+        });
+
+        it("opens bulk edit from the panel's note", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+
+            await editPanel(wrapper)
+                .find(".selection-note .edit-together")
+                .trigger("click");
+            await flushPromises();
+
+            expect(bulkPanel(wrapper).exists()).toBe(true);
+        });
+
+        it("asks about unsaved changes before editing together", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+            await tick(wrapper, 1);
+            // Ticking kept the draft.
+            expect(summaryBox(wrapper).element.value).toBe("Cover");
+
+            await button(wrapper, "Edit 2 together").trigger("click");
+            await flushPromises();
+            expect(confirmText()).toContain("Save your changes?");
+            expect(bulkPanel(wrapper).exists()).toBe(false);
+
+            acceptConfirm();
+            await flushPromises();
+
+            expect(updateMock).toHaveBeenCalledWith("service-1", "image-1", {
+                summary: { en: ["Cover"] },
+            });
+            expect(bulkPanel(wrapper).exists()).toBe(true);
+        });
+
+        it("takes an image out from the bulk panel's strip", async () => {
+            const { wrapper } = await mountTab(makeImages(4));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+            await tick(wrapper, 2);
+            await button(wrapper, "Edit 3 together").trigger("click");
+            await flushPromises();
+
+            const leaveOut = bulkPanel(wrapper).findAll(".leave-out");
+            expect(leaveOut[1].attributes("aria-label")).toBe(
+                "Leave out #2 Page 2",
+            );
+            await leaveOut[1].trigger("click");
+            await flushPromises();
+            expect(bulkPanel(wrapper).find("h2").text()).toBe(
+                "Edit 2 images together",
+            );
+
+            // Down to one: the open image comes back.
+            await bulkPanel(wrapper).findAll(".leave-out")[1].trigger("click");
+            await flushPromises();
+            expect(heading(wrapper)).toBe("Page 1");
+        });
+
+        it("opens the one left when the open image is taken out", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 2);
+            await button(wrapper, "Edit 2 together").trigger("click");
+            await flushPromises();
+
+            await bulkPanel(wrapper).findAll(".leave-out")[0].trigger("click");
+            await flushPromises();
+
+            expect(heading(wrapper)).toBe("Page 3");
+        });
+
+        it("shows a count for images past the strip", async () => {
+            const { wrapper } = await mountTab(makeImages(12));
+            await button(wrapper, "Select all").trigger("click");
+            await flushPromises();
+
+            // Nothing was open, so bulk edit shows at once, with no way back.
+            expect(bulkPanel(wrapper).find(".back").exists()).toBe(false);
+            expect(bulkPanel(wrapper).findAll(".thumbnail")).toHaveLength(8);
+            expect(bulkPanel(wrapper).find(".more").text()).toBe("+4 more");
+        });
+
+        it("keeps the open image through Select all", async () => {
+            const { wrapper } = await mountTab(makeImages(5));
+            await openCard(wrapper, 2);
+
+            await button(wrapper, "Select all").trigger("click");
+            await flushPromises();
+
+            expect(heading(wrapper)).toBe("Page 3");
+            expect(button(wrapper, "Edit 5 together").exists()).toBe(true);
+        });
+
+        it("goes to bulk edit when the open image is unticked", async () => {
+            const { wrapper } = await mountTab(makeImages(4));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+            await tick(wrapper, 2);
+
+            await tick(wrapper, 0, false);
+
+            expect(bulkPanel(wrapper).find("h2").text()).toBe(
+                "Edit 2 images together",
+            );
+        });
+
+        it("asks before unticking the open image with changes", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await tick(wrapper, 0, false);
+            expect(confirmText()).toContain("Save your changes?");
+            expect(heading(wrapper)).toBe("Page 1");
+
+            confirmButton("Discard and go").click();
+            await flushPromises();
+
+            expect(editPanel(wrapper).exists()).toBe(false);
+            expect(wrapper.find(".field-coverage").exists()).toBe(true);
+        });
+
+        it("asks before opening another picture with changes", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await openCard(wrapper, 0);
+            // The open image again: no question, the draft stays.
+            expect(summaryBox(wrapper).element.value).toBe("Cover");
+
+            await openCard(wrapper, 2);
+            expect(confirmText()).toContain("Save your changes?");
+            confirmButton("Discard and go").click();
+            await flushPromises();
+
+            expect(heading(wrapper)).toBe("Page 3");
+        });
+
+        it("asks before clearing the selection with changes", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await button(wrapper, "Clear selection").trigger("click");
+            await flushPromises();
+            expect(confirmText()).toContain("Save your changes?");
+
+            acceptConfirm();
+            await flushPromises();
+
+            expect(updateMock).toHaveBeenCalledTimes(1);
+            expect(wrapper.find(".field-coverage").exists()).toBe(true);
+        });
+
+        it("clears the selection at once with nothing open", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await button(wrapper, "Select all").trigger("click");
+            await flushPromises();
+
+            await button(wrapper, "Clear selection").trigger("click");
+            await flushPromises();
+
+            expect(wrapper.find(".field-coverage").exists()).toBe(true);
+        });
+
+        it("offers no bulk edit for a partner's images", async () => {
+            hostReadOnly.value = true;
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+
+            expect(heading(wrapper)).toBe("Page 1");
+            expect(editPanel(wrapper).find(".selection-note").exists()).toBe(
+                false,
+            );
+            expect(button(wrapper, "Edit 2 together")).toBeUndefined();
+
+            await tick(wrapper, 0, false);
+            await tick(wrapper, 2);
+            expect(wrapper.find(".selection-panel").exists()).toBe(true);
+            expect(sidePanel(wrapper).classes()).not.toContain("editing");
+        });
+    });
+
     describe("adding images", () => {
         function imageFile(name: string): File {
             return new File(["x"], name, { type: "image/jpeg" });

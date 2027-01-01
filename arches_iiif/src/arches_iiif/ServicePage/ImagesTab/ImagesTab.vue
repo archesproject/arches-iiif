@@ -130,6 +130,10 @@ const {
     onlyIds: justAddedIds,
 } = toRefs(filters);
 const selectedIds = ref(new Set<string>());
+// The image opened by a click on its picture (or an arrow). It stays in
+// the panel while more images are selected, until Edit N together.
+const openId = ref<string | null>(null);
+const isBulkRequested = ref(false);
 // Images saved in the edit panel while a filter is set. They stay in the
 // grid until the filter changes, so stepping through "Missing: Summary"
 // doesn't lose its place as each image gets one.
@@ -137,6 +141,8 @@ const keptIds = ref(new Set<string>());
 // How many of the shown images the grid draws, for a large service.
 const drawnCount = ref(0);
 const imageGrid = useTemplateRef<InstanceType<typeof ImageGrid>>("imageGrid");
+const imageEditPanel =
+    useTemplateRef<InstanceType<typeof ImageEditPanel>>("imageEditPanel");
 const isMoving = ref(false);
 const moveDialogVisible = ref(false);
 const isPanelHidden = ref(false);
@@ -243,11 +249,54 @@ const selectedImages = computed(() =>
     images.value.filter((image) => selectedIds.value.has(image.id)),
 );
 
-// The image the side panel edits: the only image, or the one selected.
-const editedImage = computed(() => {
-    const candidates =
-        band.value === "one" ? images.value : selectedImages.value;
-    return candidates.length === 1 ? candidates[0] : null;
+// The open image while it's still selected; else a lone selected image
+// (ticking one box opens it, as clicking its picture does).
+const openImageId = computed((): string | null => {
+    if (openId.value && selectedIds.value.has(openId.value)) {
+        return openId.value;
+    }
+    return selectedIds.value.size === 1 ? [...selectedIds.value][0] : null;
+});
+
+// Bulk edit shows once asked for, or for a selection with no image open
+// (Select all, or unticking the open image).
+const isEditingTogether = computed(
+    (): boolean =>
+        band.value !== "one" &&
+        selectedImages.value.length > 1 &&
+        (isBulkRequested.value || openImageId.value === null),
+);
+
+// The image the side panel edits: the only image, or the open one.
+const editedImage = computed((): ServiceImage | null => {
+    if (band.value === "one") {
+        return images.value[0];
+    }
+    if (isEditingTogether.value) {
+        return null;
+    }
+    return images.value.find((image) => image.id === openImageId.value) ?? null;
+});
+
+// Editing, one image or several, takes the wider panel: switching between
+// them then doesn't reflow the grid.
+const isPanelWide = computed(
+    (): boolean =>
+        editedImage.value !== null ||
+        (isEditingTogether.value && !isReadOnly.value),
+);
+
+// Bulk edit goes back to the image open before it.
+const backLabel = computed((): string => {
+    const image = images.value.find(
+        (candidate) => candidate.id === openImageId.value,
+    );
+    return image
+        ? interpolate($gettext("#%{position} %{name}"), {
+              position: image.position,
+              name: textIn(image.label, current) || image.file_name,
+          })
+        : "";
 });
 
 // Where the edited image is among the images the grid shows: the panel
@@ -386,6 +435,16 @@ watch([search, missingKey, sectionId, outsideSections, justAddedIds], () => {
     selectedIds.value = new Set();
 });
 
+// Bulk edit ends once fewer than two images are selected.
+watch(
+    () => selectedIds.value.size,
+    (size) => {
+        if (size < 2) {
+            isBulkRequested.value = false;
+        }
+    },
+);
+
 watch(
     () => route.query[ADD_QUERY],
     (add) => {
@@ -451,6 +510,51 @@ function selectAllShown(): void {
 
 function selectOnly(imageId: string): void {
     selectedIds.value = new Set([imageId]);
+    openId.value = imageId;
+    isBulkRequested.value = false;
+}
+
+// The open image's unsaved changes are saved or dropped first, as the
+// user says (ImageEditPanel asks); with none open, goes straight on.
+function leaveOpenImage(then: () => void): void {
+    if (imageEditPanel.value) {
+        imageEditPanel.value.leaveImage(then);
+        return;
+    }
+    then();
+}
+
+// A click on a picture opens that image alone. Clicking the open one again
+// keeps its draft.
+function openImage(imageId: string): void {
+    if (imageId === editedImage.value?.id) {
+        selectOnly(imageId);
+        return;
+    }
+    leaveOpenImage(() => selectOnly(imageId));
+}
+
+// Unticking the open image puts it down, so its changes come first.
+function toggleFromCard(imageId: string): void {
+    if (imageId === editedImage.value?.id && band.value !== "one") {
+        leaveOpenImage(() => toggleSelected(imageId));
+        return;
+    }
+    toggleSelected(imageId);
+}
+
+function editTogether(): void {
+    leaveOpenImage(() => {
+        isBulkRequested.value = true;
+    });
+}
+
+function backToOpenImage(): void {
+    isBulkRequested.value = false;
+}
+
+function clearSelectionFromBar(): void {
+    leaveOpenImage(clearSelection);
 }
 
 // The panel steps to the image before or after, drawing the grid that far
@@ -813,12 +917,14 @@ async function remove(imageIds: string[]): Promise<void> {
                         :filter-label="filterLabel"
                         :hint="hint"
                         :can-edit="!isReadOnly"
+                        :is-editing-together="isEditingTogether"
                         @add-requested="requestAdd([])"
                         @filter-cleared="clearFilter"
                         @move-requested="moveDialogVisible = true"
                         @remove-requested="requestRemove"
                         @all-selected="selectAllShown"
-                        @selection-cleared="selectedIds = new Set()"
+                        @selection-cleared="clearSelectionFromBar"
+                        @edit-together-requested="editTogether"
                     />
                     <p
                         v-if="shownImages.length === 0"
@@ -842,8 +948,8 @@ async function remove(imageIds: string[]): Promise<void> {
                         :remaining-count="
                             shownImages.length - gridImages.length
                         "
-                        @selection-toggled="toggleSelected($event.imageId)"
-                        @image-opened="selectOnly($event.imageId)"
+                        @selection-toggled="toggleFromCard($event.imageId)"
+                        @image-opened="openImage($event.imageId)"
                         @image-viewed="view($event.imageId)"
                         @image-dropped="
                             dropImage($event.draggedId, $event.targetId)
@@ -886,7 +992,7 @@ async function remove(imageIds: string[]): Promise<void> {
         <SidePanel
             v-if="!error && images.length > 0"
             v-model:hidden="isPanelHidden"
-            :class="{ editing: editedImage !== null }"
+            :class="{ editing: isPanelWide }"
             :label="$gettext('Image metadata')"
             :rail-label="$gettext('Selection')"
             :rail-marked="false"
@@ -896,6 +1002,7 @@ async function remove(imageIds: string[]): Promise<void> {
         >
             <ImageEditPanel
                 v-if="editedImage"
+                ref="imageEditPanel"
                 :key="editedImage.id"
                 :service-id="props.serviceId"
                 :image="editedImage"
@@ -916,10 +1023,12 @@ async function remove(imageIds: string[]): Promise<void> {
                 :previous-position="previousImage?.position ?? null"
                 :previous-summary="previousSummary"
                 :can-close="band !== 'one'"
+                :selected-count="selectedIds.size"
                 @image-saved="keepSaved($event.image)"
                 @step-requested="step($event.direction)"
                 @image-viewed="view(editedImage.id)"
                 @panel-closed="clearSelection"
+                @edit-together-requested="editTogether"
                 @field-value-saved="
                     applyFieldValue(
                         $event.imageId,
@@ -938,7 +1047,10 @@ async function remove(imageIds: string[]): Promise<void> {
                 :images="selectedImages"
                 :other-fields="otherFields"
                 :field-values="fieldValues"
+                :back-label="backLabel"
                 @image-saved="applyImage($event.image)"
+                @back-requested="backToOpenImage"
+                @image-unselected="toggleSelected($event.imageId)"
                 @field-value-saved="
                     applyFieldValue(
                         $event.imageId,
@@ -975,8 +1087,9 @@ async function remove(imageIds: string[]): Promise<void> {
     padding: 1.8rem 2.4rem;
 }
 
-/* Wider while it edits an image, for the preview, the summary box and
-   Save and next; coverage and bulk edit keep the usual width. */
+/* Wider while it edits, for the image panel's preview, summary box and
+   Save and next; bulk edit matches it so switching doesn't reflow the
+   grid. Coverage keeps the usual width. */
 .images-tab .side-panel.editing {
     flex-basis: 50rem;
     max-inline-size: 50rem;
