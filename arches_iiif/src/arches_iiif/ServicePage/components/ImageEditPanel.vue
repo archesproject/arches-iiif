@@ -26,6 +26,7 @@ const IMAGE_SAVED_EVENT = "image-saved" as const;
 const FIELD_VALUE_SAVED_EVENT = "field-value-saved" as const;
 const STEP_REQUESTED_EVENT = "step-requested" as const;
 const IMAGE_VIEWED_EVENT = "image-viewed" as const;
+const PANEL_CLOSED_EVENT = "panel-closed" as const;
 const FORM_ID = "image-edit";
 const SAVE_AND_NEXT_KEY = "Enter";
 
@@ -73,6 +74,9 @@ const props = withDefaults(
         // The summary of the image before it in the grid, to copy.
         previousPosition?: number | null;
         previousSummary?: string;
+        // The footer's Close puts the image down (the Images tab clears
+        // the selection); a service's only image has nothing to go back to.
+        canClose?: boolean;
     }>(),
     {
         readOnly: false,
@@ -87,6 +91,7 @@ const props = withDefaults(
         previewUrl: null,
         previousPosition: null,
         previousSummary: "",
+        canClose: false,
     },
 );
 
@@ -98,6 +103,7 @@ const emit = defineEmits<{
     ): void;
     (event: typeof STEP_REQUESTED_EVENT, payload: StepRequestedEvent): void;
     (event: typeof IMAGE_VIEWED_EVENT): void;
+    (event: typeof PANEL_CLOSED_EVENT): void;
 }>();
 
 const { $gettext, interpolate, current } = useGettext();
@@ -205,18 +211,19 @@ function copyPreviousSummary(): void {
     edit({ ...draft.value, summary: props.previousSummary });
 }
 
-// Unsaved changes are saved or dropped first, as the user says; closing
-// the question stays on this image.
-function requestStep(direction: StepRequestedEvent["direction"]): void {
+// Before the panel leaves this image, for another or to close, unsaved
+// changes are saved or dropped, as the user says; closing the question
+// stays on this image.
+function leaveImage(then: () => void): void {
     if (!isChanged.value) {
-        emit(STEP_REQUESTED_EVENT, { direction });
+        then();
         return;
     }
     confirm.require({
         header: $gettext("Save your changes?"),
         message: interpolate(
             $gettext(
-                "“%{name}” has changes that aren’t saved. Save them before going to another image?",
+                "“%{name}” has changes that aren’t saved. Save them before leaving this image?",
             ),
             { name: name.value },
         ),
@@ -232,14 +239,22 @@ function requestStep(direction: StepRequestedEvent["direction"]): void {
         },
         accept: async () => {
             if (await save()) {
-                emit(STEP_REQUESTED_EVENT, { direction });
+                then();
             }
         },
         reject: () => {
             discard();
-            emit(STEP_REQUESTED_EVENT, { direction });
+            then();
         },
     });
+}
+
+function requestStep(direction: StepRequestedEvent["direction"]): void {
+    leaveImage(() => emit(STEP_REQUESTED_EVENT, { direction }));
+}
+
+function requestClose(): void {
+    leaveImage(() => emit(PANEL_CLOSED_EVENT));
 }
 
 async function saveAndNext(): Promise<void> {
@@ -370,7 +385,7 @@ function onKeydown(event: KeyboardEvent): void {
             }}
         </p>
         <div
-            v-else
+            v-if="!props.readOnly || props.canClose"
             class="footer"
         >
             <div class="actions">
@@ -385,6 +400,7 @@ function onKeydown(event: KeyboardEvent): void {
                     @click="saveAndNext"
                 />
                 <Button
+                    v-if="!props.readOnly"
                     :variant="showsSaveAndNext ? 'outlined' : undefined"
                     :label="$gettext('Save')"
                     :disabled="!canSave"
@@ -392,11 +408,22 @@ function onKeydown(event: KeyboardEvent): void {
                     @click="saveChanges"
                 />
                 <Button
+                    v-if="!props.readOnly"
                     severity="secondary"
                     variant="outlined"
                     :label="$gettext('Discard changes')"
                     :disabled="!isChanged || isSaving"
                     @click="discardChanges"
+                />
+                <Button
+                    v-if="props.canClose"
+                    class="close-panel"
+                    severity="secondary"
+                    variant="outlined"
+                    icon="pi pi-times"
+                    :label="$gettext('Close')"
+                    :disabled="isSaving"
+                    @click="requestClose"
                 />
             </div>
             <p
@@ -410,6 +437,7 @@ function onKeydown(event: KeyboardEvent): void {
                 }}
             </p>
             <p
+                v-if="!props.readOnly"
                 class="saved"
                 aria-live="polite"
             >
@@ -564,6 +592,12 @@ function onKeydown(event: KeyboardEvent): void {
 
 .image-edit-panel .actions .save-next {
     flex-basis: 100%;
+}
+
+/* Close sits apart from the save buttons, at the far end of their row.
+   (Not "close": Bootstrap, which Arches loads, fades that class.) */
+.image-edit-panel .actions .close-panel {
+    margin-inline-start: auto;
 }
 
 .image-edit-panel .saved {

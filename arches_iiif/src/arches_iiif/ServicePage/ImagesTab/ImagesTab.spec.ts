@@ -1612,7 +1612,7 @@ describe("ImagesTab", () => {
 
                 expect(confirmText()).toContain("Save your changes?");
                 expect(confirmText()).toContain(
-                    "“Page 1” has changes that aren’t saved. Save them before going to another image?",
+                    "“Page 1” has changes that aren’t saved. Save them before leaving this image?",
                 );
                 expect(place(wrapper)).toBe("#1 of 3");
 
@@ -1646,6 +1646,86 @@ describe("ImagesTab", () => {
                 await arrow(wrapper, "Previous image").trigger("click");
                 await flushPromises();
                 expect(summaryBox(wrapper).element.value).toBe("A page");
+            });
+        });
+
+        describe("closing the panel", () => {
+            function closeButton(wrapper: VueWrapper) {
+                return panel(wrapper).find(".footer .close-panel");
+            }
+
+            it("is wider only while it edits an image", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                expect(wrapper.find(".side-panel").classes()).not.toContain(
+                    "editing",
+                );
+
+                await open(wrapper, 0);
+
+                expect(wrapper.find(".side-panel").classes()).toContain(
+                    "editing",
+                );
+            });
+
+            it("puts the image down and shows the metadata coverage", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                await open(wrapper, 0);
+
+                expect(closeButton(wrapper).text()).toBe("Close");
+                await closeButton(wrapper).trigger("click");
+                await flushPromises();
+
+                expect(panel(wrapper).exists()).toBe(false);
+                expect(wrapper.find(".image-card.selected").exists()).toBe(
+                    false,
+                );
+                expect(wrapper.find(".field-coverage").exists()).toBe(true);
+                expect(wrapper.find(".side-panel").classes()).not.toContain(
+                    "editing",
+                );
+            });
+
+            it("asks first when there are changes not saved", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                await open(wrapper, 0);
+                await summaryBox(wrapper).setValue("Cover");
+
+                await closeButton(wrapper).trigger("click");
+                await flushPromises();
+                expect(confirmText()).toContain("Save your changes?");
+                expect(panel(wrapper).exists()).toBe(true);
+
+                acceptConfirm();
+                await flushPromises();
+
+                expect(updateMock).toHaveBeenCalledTimes(1);
+                expect(panel(wrapper).exists()).toBe(false);
+            });
+
+            it("is the only button in a partner's read-only footer", async () => {
+                hostReadOnly.value = true;
+                const { wrapper } = await mountTab(makeImages(3));
+                await open(wrapper, 0);
+
+                expect(
+                    panel(wrapper)
+                        .findAll(".footer button")
+                        .map((button) => button.text()),
+                ).toEqual(["Close"]);
+                expect(panel(wrapper).find(".saved").exists()).toBe(false);
+            });
+
+            it("isn't offered for a service's only image", async () => {
+                const { wrapper } = await mountTab([makeImage(1)]);
+
+                expect(closeButton(wrapper).exists()).toBe(false);
+            });
+
+            it("leaves a partner's only image with no footer", async () => {
+                hostReadOnly.value = true;
+                const { wrapper } = await mountTab([makeImage(1)]);
+
+                expect(panel(wrapper).find(".footer").exists()).toBe(false);
             });
         });
 

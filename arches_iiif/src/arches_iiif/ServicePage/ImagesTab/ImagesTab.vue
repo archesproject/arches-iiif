@@ -469,6 +469,10 @@ async function step(direction: StepRequestedEvent["direction"]): Promise<void> {
     imageGrid.value?.scrollToImage(target.id);
 }
 
+function clearSelection(): void {
+    selectedIds.value = new Set();
+}
+
 // A saved image stays in the filtered grid (see keptIds).
 function keepSaved(image: ServiceImage): void {
     applyImage(image);
@@ -882,6 +886,7 @@ async function remove(imageIds: string[]): Promise<void> {
         <SidePanel
             v-if="!error && images.length > 0"
             v-model:hidden="isPanelHidden"
+            :class="{ editing: editedImage !== null }"
             :label="$gettext('Image metadata')"
             :rail-label="$gettext('Selection')"
             :rail-marked="false"
@@ -910,9 +915,11 @@ async function remove(imageIds: string[]): Promise<void> {
                 :preview-url="previewUrl"
                 :previous-position="previousImage?.position ?? null"
                 :previous-summary="previousSummary"
+                :can-close="band !== 'one'"
                 @image-saved="keepSaved($event.image)"
                 @step-requested="step($event.direction)"
                 @image-viewed="view(editedImage.id)"
+                @panel-closed="clearSelection"
                 @field-value-saved="
                     applyFieldValue(
                         $event.imageId,
@@ -966,6 +973,13 @@ async function remove(imageIds: string[]): Promise<void> {
     gap: 1.4rem;
     min-inline-size: 0;
     padding: 1.8rem 2.4rem;
+}
+
+/* Wider while it edits an image, for the preview, the summary box and
+   Save and next; coverage and bulk edit keep the usual width. */
+.images-tab .side-panel.editing {
+    flex-basis: 50rem;
+    max-inline-size: 50rem;
 }
 
 .images-tab .added-banner {
