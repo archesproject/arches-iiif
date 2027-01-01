@@ -13,7 +13,7 @@ import Tabs from "openvue/tabs";
 import Textarea from "openvue/textarea";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
+import PartnerServiceForm from "@/arches_iiif/components/PartnerServiceForm.vue";
 
 import { ApiError, createService } from "@/arches_iiif/api.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
@@ -46,7 +46,6 @@ const summary = ref("");
 const imageServerId = ref<string | null>(null);
 const isSaving = ref(false);
 const tab = ref<string>(UPLOAD_TAB);
-const isAddingPartner = ref(false);
 const titleMissing = ref(false);
 const fieldErrors = ref<Record<string, string[]>>({});
 const formError = ref<string | null>(null);
@@ -172,6 +171,10 @@ function drop(event: DragEvent): void {
     isDropTarget.value = false;
     addFiles(droppedFiles(event));
 }
+
+function cancel(): void {
+    void router.push({ name: routeNames.library });
+}
 </script>
 
 <template>
@@ -219,18 +222,10 @@ function drop(event: DragEvent): void {
                     "Paste the address of another organization’s IIIF manifest, or a IIIF link copied from a viewer. Link to it, read only, or make an editable copy. Its images stay on their image server, so you don’t need one of your own.",
                 )
             }}</span>
-            <div class="partner-option-actions">
-                <Button
-                    as="router-link"
-                    variant="outlined"
-                    :label="$gettext('Cancel')"
-                    :to="{ name: routeNames.library }"
-                />
-                <Button
-                    :label="$gettext('Add a partner’s service')"
-                    @click="isAddingPartner = true"
-                />
-            </div>
+            <PartnerServiceForm
+                class="partner-form"
+                @cancelled="cancel"
+            />
         </section>
 
         <div
@@ -312,8 +307,8 @@ function drop(event: DragEvent): void {
                     <Button
                         variant="outlined"
                         size="small"
-                        :label="$gettext('Add a partner’s service')"
-                        @click="isAddingPartner = true"
+                        :label="$gettext('Import a manifest by URL')"
+                        @click="tab = IMPORT_TAB"
                     />
                 </aside>
             </section>
@@ -491,8 +486,6 @@ function drop(event: DragEvent): void {
                 </div>
             </form>
         </div>
-
-        <PartnerServiceDialog v-model:visible="isAddingPartner" />
     </main>
 </template>
 
@@ -691,14 +684,9 @@ function drop(event: DragEvent): void {
     font-size: 1.3rem;
 }
 
-.new-service-page .partner-option .partner-option-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-}
-
-.new-service-page .partner-option .partner-option-actions :deep(a.p-button) {
-    text-decoration: none;
+.new-service-page .partner-option .partner-form {
+    align-self: stretch;
+    padding-block-start: 0.8rem;
 }
 
 .new-service-page .images .drop-area.drop-target {

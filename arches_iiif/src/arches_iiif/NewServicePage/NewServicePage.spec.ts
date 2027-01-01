@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Select from "openvue/select";
 
 import NewServicePage from "@/arches_iiif/NewServicePage/NewServicePage.vue";
-import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
+import PartnerServiceForm from "@/arches_iiif/components/PartnerServiceForm.vue";
 import { providePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
 import {
     ApiError,
@@ -280,18 +280,14 @@ describe("NewServicePage", () => {
         expect(option.find("strong").text()).toBe(
             "Add a partner’s IIIF service",
         );
-        const cancel = option.find(".partner-option-actions a");
-        expect(cancel.text()).toBe("Cancel");
-        expect(cancel.attributes("href")).toBe(
-            router.resolve({ name: routeNames.library }).href,
-        );
-        await option.find("button").trigger("click");
+        // The form is on the page, not behind a button.
+        const form = option.findComponent(PartnerServiceForm);
+        expect(form.find(".address-row input").exists()).toBe(true);
+        expect(document.body.querySelector(".p-dialog")).toBeNull();
+
+        form.vm.$emit("cancelled");
         await flushPromises();
-        const dialog = wrapper.findComponent(PartnerServiceDialog);
-        expect(dialog.props("visible")).toBe(true);
-        dialog.vm.$emit("update:visible", false);
-        await flushPromises();
-        expect(dialog.props("visible")).toBe(false);
+        expect(router.currentRoute.value.name).toBe(routeNames.library);
     });
 
     it("shows the server's message next to the field it is about", async () => {
@@ -369,16 +365,6 @@ describe("NewServicePage", () => {
             );
             await dropFiles(wrapper, [imageFile("a.jpg")]);
             expect(wrapper.find(".chosen-files").exists()).toBe(false);
-            // A partner's manifest needs no server.
-            const partner = wrapper.find(".images .partner-option");
-            expect(partner.find("strong").text()).toBe(
-                "Linking a partner’s manifest instead?",
-            );
-            await partner.find("button").trigger("click");
-            await flushPromises();
-            expect(
-                document.body.querySelector(".partner-service-dialog"),
-            ).not.toBeNull();
             expect(wrapper.find(".drop-area").text()).toContain(
                 "Available once an image server is set up.",
             );
@@ -386,6 +372,18 @@ describe("NewServicePage", () => {
             expect(create.attributes("disabled")).toBeDefined();
             expect(wrapper.find(".create-note").text()).toBe(
                 "Needs an image server",
+            );
+
+            // A partner's manifest needs no server: its link opens the import tab.
+            const partner = wrapper.find(".images .partner-option");
+            expect(partner.find("strong").text()).toBe(
+                "Linking a partner’s manifest instead?",
+            );
+            await partner.find("button").trigger("click");
+            await flushPromises();
+            expect(wrapper.find("form").exists()).toBe(false);
+            expect(wrapper.findComponent(PartnerServiceForm).exists()).toBe(
+                true,
             );
         });
 
