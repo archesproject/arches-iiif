@@ -1293,6 +1293,41 @@ describe("DetailsTab", () => {
             expect(router.currentRoute.value.name).toBe("service-details");
         });
 
+        it("has nothing to save after stepping to a service with other fields", async () => {
+            vi.mocked(fetchService).mockImplementation(async (id) =>
+                makeService({ id }),
+            );
+            vi.mocked(fetchFields).mockImplementation(async (id) =>
+                id === "service-1"
+                    ? [makeField("collector", "service", "Collector")]
+                    : [makeField("date", "service", "Date")],
+            );
+            const { wrapper, router } = await mountPage(Host, {
+                path: DETAILS_PATH,
+            });
+            await flushPromises();
+
+            await goTo(
+                router,
+                "/plugins/arches-iiif/services/service-2/details",
+            );
+            expect(router.currentRoute.value.params.serviceId).toBe(
+                "service-2",
+            );
+            expect(
+                wrapper
+                    .findAll<HTMLInputElement>(".other-fields-card input")
+                    .map((input) => input.element.value),
+            ).toContain("Date");
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+
+            await goTo(router, "/plugins/arches-iiif");
+            expect(document.body.textContent).not.toContain(
+                "Leave without saving?",
+            );
+            expect(router.currentRoute.value.name).toBe("library");
+        });
+
         it("stays when the dialog is closed", async () => {
             const { wrapper, router } = await mountTab();
             await editTitle(wrapper, "Ledger 1");
