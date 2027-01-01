@@ -64,23 +64,6 @@ const saveTitle = computed((): string => {
 <template>
     <header class="service-header">
         <div class="identity">
-            <router-link
-                class="back"
-                :to="{ name: routeNames.library }"
-                :title="$gettext('Back to all image services')"
-            >
-                <i
-                    class="pi pi-chevron-left"
-                    aria-hidden="true"
-                />
-                <span>{{ $gettext("Image services") }}</span>
-            </router-link>
-            <span
-                class="separator"
-                aria-hidden="true"
-            >
-                /
-            </span>
             <h1 class="title">
                 <ServiceSwitcher
                     :service-id="props.serviceId"
@@ -179,21 +162,6 @@ const saveTitle = computed((): string => {
     align-items: center;
     gap: 0.8rem;
     padding: 0.8rem 0;
-}
-
-.service-header .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-    text-decoration: none;
-}
-
-.service-header .back .pi {
-    font-size: 1.2rem;
-}
-
-.service-header .separator {
-    color: var(--p-text-muted-color);
 }
 
 .service-header .title {

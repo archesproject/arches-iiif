@@ -9,7 +9,7 @@ Each PR that builds a screen shows screenshots of it in its description and name
 Two things about the Arches page affect every screen:
 
 - **1rem is 10px.** Arches sets `html { font-size: 0.625rem }`, so the boards' pixel sizes are written as rem divided by ten: base text 1.3rem, small text 1.2rem, page titles 2.2rem, controls 3.4rem high, borders 0.1rem. OpenVue gives default-size inputs, buttons and selects `font-size: 1rem`, so `app-base.css` sets them, and the overlays they open, to 1.3rem.
-- **Core's legacy stylesheets reach application components.** The build fences them off only from core's own components. Bootstrap and Arches classes such as `table`, `thumbnail`, `dropzone`, `tag`, `page-header`, `breadcrumb`, `heading`, `card-grid` and `library-header` have global rules, and so do bare `p`, `a`, `h1` and `label`. `app-base.css` resets the element rules inside `.iiif-app`. Before naming a class, check that `arches/app/media/css` and Bootstrap don't define it.
+- **Core's legacy stylesheets reach application components.** The build fences them off only from core's own components. Bootstrap and Arches classes such as `table`, `thumbnail`, `dropzone`, `tag`, `page-header`, `breadcrumb`, `heading`, `card-grid`, `library-header`, `close` (faded to 20%) and `progress` have global rules, and so do bare `p`, `a`, `h1` and `label`. `app-base.css` resets the element rules inside `.iiif-app`. Before naming a class, check that `arches/app/media/css` and Bootstrap don't define it.
 
 The palette and why it lives here are in [ADR 0006](../decisions/0006-theme.md).
 
