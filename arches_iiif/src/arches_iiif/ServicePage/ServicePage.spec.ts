@@ -350,8 +350,8 @@ describe("ServicePage", () => {
                         owner: "The Museum",
                     },
                 ],
-                source_checked_at: "2026-03-04T10:00:00Z",
-                source_updated_at: "2026-03-04T10:00:00Z",
+                source_checked_at: `${new Date().getFullYear()}-03-04T10:00:00Z`,
+                source_updated_at: `${new Date().getFullYear()}-03-04T10:00:00Z`,
                 ...overrides,
             });
         }
