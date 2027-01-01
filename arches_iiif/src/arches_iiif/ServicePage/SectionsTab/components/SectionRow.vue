@@ -109,20 +109,9 @@ const { $gettext, interpolate } = useGettext();
                         })
                     }}
                 </span>
-                <span
-                    v-if="props.movedNote !== ''"
-                    class="moved-tag"
-                >
-                    {{ $gettext("Images changed") }}
-                </span>
             </button>
-        </div>
-        <p
-            v-if="props.movedNote !== ''"
-            class="moved-note"
-        >
-            <span>{{ props.movedNote }}</span>
             <button
+                v-if="props.movedNote !== ''"
                 class="reviewed"
                 type="button"
                 :aria-label="
@@ -132,8 +121,18 @@ const { $gettext, interpolate } = useGettext();
                 "
                 @click="emit(REVIEWED_EVENT)"
             >
-                {{ $gettext("Reviewed") }}
+                <i
+                    class="pi pi-check"
+                    aria-hidden="true"
+                />
+                <span>{{ $gettext("Reviewed") }}</span>
             </button>
+        </div>
+        <p
+            v-if="props.movedNote !== ''"
+            class="moved-note"
+        >
+            {{ props.movedNote }}
         </p>
         <div
             v-if="props.isSelected && props.canEdit"
@@ -298,39 +297,37 @@ const { $gettext, interpolate } = useGettext();
     font-size: 1.2rem;
 }
 
-.section-row .summary .moved-tag {
-    padding: 0.1rem 0.6rem;
+/* Where the row's tags go, but a button: it clears the highlight. */
+.section-row .reviewed {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.1rem 0.8rem;
+    border: 0.1rem solid var(--p-primary-color);
     border-radius: 10rem;
     background: var(--p-content-background);
-    color: var(--iiif-tag-warn-color);
-    font-size: 1.1rem;
-    font-weight: 600;
-}
-
-/* Under the name, past the twisty's space. */
-.section-row .moved-note {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.2rem 1.2rem;
-    margin: 0;
-    padding: 0 0.8rem 0.6rem 3.6rem;
-    color: var(--p-text-color);
-    font-size: 1.2rem;
-}
-
-.section-row .moved-note .reviewed {
-    padding: 0;
-    border: 0;
-    background: none;
     color: var(--p-primary-color);
     font: inherit;
+    font-size: 1.1rem;
     font-weight: 600;
     cursor: pointer;
 }
 
-.section-row .moved-note .reviewed:hover {
-    text-decoration: underline;
+.section-row .reviewed:hover {
+    background: var(--p-highlight-background);
+}
+
+.section-row .reviewed .pi {
+    font-size: 1rem;
+}
+
+/* Under the name, past the twisty's space. */
+.section-row .moved-note {
+    margin: 0;
+    padding: 0 0.8rem 0.6rem 3.6rem;
+    color: var(--p-text-color);
+    font-size: 1.2rem;
 }
 
 .section-row .summary .hidden-tag {

@@ -614,11 +614,11 @@ describe("SectionsTab", () => {
             );
             const moved = wrapper.findAll(".section-row.is-moved");
             expect(moved).toHaveLength(2);
-            expect(moved[0].find(".moved-tag").text()).toBe("Images changed");
-            expect(moved[0].find(".moved-note span").text()).toBe(
+            expect(moved[0].find(".reviewed").text()).toBe("Reviewed");
+            expect(moved[0].find(".moved-note").text()).toBe(
                 "Moving images changed this section. It was images 2–70.",
             );
-            expect(moved[1].find(".moved-note span").text()).toBe(
+            expect(moved[1].find(".moved-note").text()).toBe(
                 "Moving images changed this section. It was image 3 only.",
             );
 
