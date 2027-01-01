@@ -2,8 +2,8 @@
 import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
 import DeleteServiceButton from "@/arches_iiif/LibraryPage/components/DeleteServiceButton.vue";
+import PublishStatusLine from "@/arches_iiif/LibraryPage/components/PublishStatusLine.vue";
 
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { formatShortDate } from "@/arches_iiif/utils/dates.ts";
@@ -20,6 +20,7 @@ const props = defineProps<{
     coverUrl: string | null;
     updatedAt: string;
     publishedVersion: number | null;
+    publishedAt: string | null;
     hasUnpublishedChanges: boolean;
     source: ServiceRow["source"];
     annotatedImageCount: number;
@@ -77,10 +78,6 @@ const sourceText = computed((): string =>
                 />
                 <span>{{ imageCountText }}</span>
             </span>
-            <PublishStatus
-                :published-version="props.publishedVersion"
-                :has-changes="props.hasUnpublishedChanges"
-            />
         </div>
         <div class="body">
             <div class="heading-row">
@@ -97,6 +94,15 @@ const sourceText = computed((): string =>
             >
                 {{ summary }}
             </p>
+            <PublishStatusLine
+                class="status-row"
+                :service-id="serviceId"
+                :published-version="props.publishedVersion"
+                :published-at="props.publishedAt"
+                :has-changes="props.hasUnpublishedChanges"
+                :is-linked="props.source === 'linked'"
+                :stacked="true"
+            />
             <div class="footer">
                 <span class="source">{{ sourceText }}</span>
                 <DeleteServiceButton
@@ -167,14 +173,6 @@ const sourceText = computed((): string =>
     font-size: 1.2rem;
 }
 
-.service-card .cover .publish-status {
-    position: absolute;
-    inset-inline-end: 0.8rem;
-    inset-block-start: 0.8rem;
-    flex-direction: column;
-    align-items: flex-end;
-}
-
 .service-card .body {
     display: flex;
     flex: 1;
@@ -207,14 +205,17 @@ const sourceText = computed((): string =>
     line-clamp: 2;
 }
 
+.service-card .body .status-row {
+    margin-block-start: auto;
+    padding-block-start: 1rem;
+    border-block-start: 0.1rem solid var(--p-content-border-color);
+}
+
 .service-card .body .footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.8rem;
-    margin-block-start: auto;
-    padding-block-start: 1rem;
-    border-block-start: 0.1rem solid var(--p-content-border-color);
     font-size: 1.2rem;
 }
 

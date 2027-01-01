@@ -64,6 +64,7 @@ const rows = computed((): ServiceRow[] =>
             : null,
         updatedAt: service.updated_at,
         publishedVersion: service.published_version,
+        publishedAt: service.published_at,
         hasUnpublishedChanges: service.has_unpublished_changes,
         source: sourceOf(service),
         annotatedImageCount: service.annotations.image_count,
@@ -234,6 +235,7 @@ function requestDelete(serviceId: string): void {
                             :cover-url="row.coverUrl"
                             :updated-at="row.updatedAt"
                             :published-version="row.publishedVersion"
+                            :published-at="row.publishedAt"
                             :has-unpublished-changes="row.hasUnpublishedChanges"
                             :source="row.source"
                             :annotated-image-count="row.annotatedImageCount"

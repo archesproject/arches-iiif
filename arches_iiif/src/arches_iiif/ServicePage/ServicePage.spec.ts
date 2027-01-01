@@ -147,24 +147,37 @@ describe("ServicePage", () => {
         expect(status.classes()).toContain("live");
     });
 
-    it("shows unpublished changes once an edit to this service is saved", async () => {
+    it("offers Publish changes once an edit to this service is saved", async () => {
         fetchServiceMock.mockResolvedValue(
             makeService({ published_version: 4 }),
         );
-        const { wrapper } = await mountService();
-        expect(wrapper.find(".service-header .changes").exists()).toBe(false);
+        const { wrapper, router } = await mountService();
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
+        );
         const listener = vi.mocked(onServiceEdited).mock.lastCall![0];
 
         listener("service-2");
         await flushPromises();
-        expect(wrapper.find(".service-header .changes").exists()).toBe(false);
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
+        );
 
         listener("service-1");
         await flushPromises();
-        const changes = wrapper.find(".service-header .changes");
-        expect(changes.text()).toBe("Unpublished changes");
-        expect(changes.attributes("title")).toBe(
+        const button = wrapper.find(".service-header .publish-changes");
+        expect(button.text()).toBe("Publish changes");
+        expect(button.attributes("href")).toBe(
+            "/plugins/arches-iiif/services/service-1/publish",
+        );
+        expect(button.attributes("title")).toBe(
             "Edits saved since version 4 reach viewers when you publish again.",
+        );
+
+        await router.push("/plugins/arches-iiif/services/service-1/publish");
+        await flushPromises();
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
         );
     });
 
@@ -176,7 +189,9 @@ describe("ServicePage", () => {
         const { wrapper } = await mountService();
 
         expect(wrapper.find(".service-header .status").text()).toBe("Draft");
-        expect(wrapper.find(".service-header .changes").exists()).toBe(false);
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
+        );
     });
 
     it.each([

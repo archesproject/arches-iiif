@@ -67,7 +67,7 @@ Before the first publish there is nothing to compare, and `changes` is `null`.
 
 ## Unpublished changes
 
-The library and the service header tag a published service **Unpublished changes** while edits wait to be published. Building every manifest would be too slow for the library, so the service keeps a flag, `has_unpublished_changes`:
+While edits wait to be published, a library card's status row reads "Version 5 · edits waiting" over a full-width **Publish changes** button, which opens the service's Publish tab; the list view's Status column shows the same, and the service header shows the button beside its "Version 5 live" tag, on every tab but Publish. An up-to-date service reads "Version 2 · published 12 Dec", a draft "Draft · not published yet", and a linked service "Follows the partner’s manifest". Building every manifest would be too slow for the library, so the service keeps a flag, `has_unpublished_changes`:
 
 - every edit sets it: `signals.py` catches each save or delete of the service, its images, sections, fields and field values, and `ordering.reorder_images` sets it itself, as a bulk update sends no signals. Saving only bookkeeping (core's copy, the partner check time, linking) doesn't;
 - publishing clears it, and restoring an older version sets it, as the tables may now differ from what is live;

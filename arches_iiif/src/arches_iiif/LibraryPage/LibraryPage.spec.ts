@@ -1,4 +1,4 @@
-import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { DOMWrapper, enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Select from "openvue/select";
@@ -99,6 +99,16 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+// A status line's words, without its button.
+function statusLine(within: {
+    find: (selector: string) => DOMWrapper<Element>;
+}): string {
+    return within
+        .find(".publish-status-line .state")
+        .text()
+        .replace(/\s+/g, " ");
+}
+
 describe("LibraryPage", () => {
     it("shows a card for each service", async () => {
         fetchServicesMock.mockResolvedValue(
@@ -115,7 +125,7 @@ describe("LibraryPage", () => {
         );
         expect(card.find(".summary").text()).toBe("Accounts, 1921–1924");
         expect(card.find(".image-count").text()).toBe("12 images");
-        expect(card.find(".status").text()).toBe("Draft");
+        expect(statusLine(card)).toBe("Draft · not published yet");
         expect(card.find(".source").text()).toBe("Hosted · Today");
         expect(card.find("img").attributes("src")).toBe(
             "http://localhost:8182/iiif/3/ledger-1.jpg/full/!400,400/0/default.jpg",
@@ -171,47 +181,86 @@ describe("LibraryPage", () => {
         );
     });
 
-    it("shows each service's live version", async () => {
+    it("shows each service's live version and when it was published", async () => {
         fetchServicesMock.mockResolvedValue(
-            page([makeService({ published_version: 2 })]),
+            page([makeService({ published_version: 2, published_at: TODAY })]),
         );
         const { wrapper } = await mountLibrary();
 
-        expect(wrapper.find(".service-card .status").text()).toBe(
-            "Version 2 live",
+        const card = wrapper.find(".service-card");
+        expect(statusLine(card)).toBe("Version 2 · published today");
+        expect(card.find(".publish-status-line").classes()).toContain(
+            "current",
         );
+        expect(card.find(".publish-changes").exists()).toBe(false);
 
         await chooseLayout(wrapper, "List");
 
-        expect(wrapper.find(".service-table tbody .status").text()).toBe(
-            "Version 2 live",
+        expect(statusLine(wrapper.find(".service-table tbody"))).toBe(
+            "Version 2 · published today",
         );
     });
 
-    it("marks a published service with unpublished changes", async () => {
+    it("says a published version without a date as published", async () => {
+        fetchServicesMock.mockResolvedValue(
+            page([makeService({ published_version: 1 })]),
+        );
+        const { wrapper } = await mountLibrary();
+
+        expect(statusLine(wrapper.find(".service-card"))).toBe(
+            "Version 1 · published",
+        );
+    });
+
+    it("says a linked service follows the partner's manifest", async () => {
+        fetchServicesMock.mockResolvedValue(
+            page([makeService({ is_linked: true, published_version: 3 })]),
+        );
+        const { wrapper } = await mountLibrary();
+
+        expect(statusLine(wrapper.find(".service-card"))).toBe(
+            "Follows the partner’s manifest",
+        );
+    });
+
+    it("offers Publish changes where edits wait to be published", async () => {
         fetchServicesMock.mockResolvedValue(
             page([
                 makeService({
                     id: "edited",
-                    published_version: 2,
+                    published_version: 5,
                     has_unpublished_changes: true,
                 }),
                 makeService({ id: "current", published_version: 1 }),
+                makeService({ id: "draft", has_unpublished_changes: true }),
             ]),
         );
         const { wrapper } = await mountLibrary();
 
         const cards = wrapper.findAll(".service-card");
-        expect(cards[0].find(".changes").text()).toBe("Unpublished changes");
-        expect(cards[1].find(".changes").exists()).toBe(false);
+        expect(statusLine(cards[0])).toBe("Version 5 · edits waiting");
+        expect(cards[0].find(".publish-status-line").classes()).toEqual(
+            expect.arrayContaining(["waiting", "stacked"]),
+        );
+        const button = cards[0].find(".publish-changes");
+        expect(button.text()).toBe("Publish changes");
+        expect(button.attributes("href")).toBe(
+            "/plugins/arches-iiif/services/edited/publish",
+        );
+        expect(cards[1].find(".publish-changes").exists()).toBe(false);
+        expect(cards[2].find(".publish-changes").exists()).toBe(false);
 
         await chooseLayout(wrapper, "List");
 
+        const buttons = wrapper.findAll(
+            ".service-table tbody .publish-changes",
+        );
+        expect(buttons.map((link) => link.attributes("href"))).toEqual([
+            "/plugins/arches-iiif/services/edited/publish",
+        ]);
         expect(
-            wrapper
-                .findAll(".service-table tbody .changes")
-                .map((tag) => tag.text()),
-        ).toEqual(["Unpublished changes"]);
+            wrapper.find(".service-table tbody .publish-status-line").classes(),
+        ).not.toContain("stacked");
     });
 
     it("shows loading placeholders until the first page arrives", async () => {
@@ -525,7 +574,7 @@ describe("LibraryPage", () => {
             "/plugins/arches-iiif/services/service-1",
         );
         expect(row.find(".summary").text()).toBe("Accounts, 1921–1924");
-        expect(row.find(".status").text()).toBe("Draft");
+        expect(statusLine(row)).toBe("Draft · not published yet");
         expect(row.text()).toContain("Hosted here");
         expect(row.text()).toContain("Today");
         expect(localStorage.getItem("arches-iiif.library-layout")).toBe("list");

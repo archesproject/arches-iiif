@@ -5,6 +5,7 @@ import { useGettext } from "vue3-gettext";
 import Button from "openvue/button";
 import Tag from "openvue/tag";
 
+import PublishChangesButton from "@/arches_iiif/components/PublishChangesButton.vue";
 import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
 import ServiceStepper from "@/arches_iiif/ServicePage/components/ServiceStepper.vue";
 import ServiceSwitcher from "@/arches_iiif/ServicePage/components/ServiceSwitcher.vue";
@@ -22,6 +23,8 @@ const props = defineProps<{
     sectionCount: number;
     publishedVersion: number | null;
     hasUnpublishedChanges: boolean;
+    // On the Publish tab the tab itself is where edits are published.
+    isPublishTab: boolean;
     // A service linked to a partner's manifest: read only, so it has the
     // partner's manifest and Make a copy where others have Save.
     isLinked: boolean;
@@ -39,6 +42,14 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext } = useGettext();
+
+// A draft is all unpublished, so only a published service offers this.
+const showsPublishChanges = computed(
+    (): boolean =>
+        props.publishedVersion !== null &&
+        props.hasUnpublishedChanges &&
+        !props.isPublishTab,
+);
 
 const saveTitle = computed((): string => {
     if (!props.hasEdits) {
@@ -82,11 +93,14 @@ const saveTitle = computed((): string => {
                 severity="warn"
                 :value="$gettext('Partner · read only')"
             />
-            <PublishStatus
-                v-else
-                :published-version="props.publishedVersion"
-                :has-changes="props.hasUnpublishedChanges"
-            />
+            <template v-else>
+                <PublishStatus :published-version="props.publishedVersion" />
+                <PublishChangesButton
+                    v-if="showsPublishChanges"
+                    :service-id="props.serviceId"
+                    :published-version="props.publishedVersion as number"
+                />
+            </template>
             <ServiceStepper :service-id="props.serviceId" />
         </div>
         <span

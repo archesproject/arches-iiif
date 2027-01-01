@@ -8,6 +8,7 @@ export interface ServiceRow {
     updatedAt: string;
     // The live version; null for a draft.
     publishedVersion: number | null;
+    publishedAt: string | null;
     // Whether edits wait to be published since the live version.
     hasUnpublishedChanges: boolean;
     // Made here, or from a partner's manifest: linked (read only) or copied.

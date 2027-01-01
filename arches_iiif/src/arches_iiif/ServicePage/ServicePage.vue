@@ -181,6 +181,7 @@ function applyService(changed: Service): void {
             :section-count="service.section_count"
             :published-version="service.published_version"
             :has-unpublished-changes="service.has_unpublished_changes"
+            :is-publish-tab="route.name === routeNames.servicePublish"
             :is-linked="service.is_linked"
             :source-url="service.source_url"
             :can-save="edits?.hasChanges.value ?? false"

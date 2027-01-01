@@ -662,7 +662,7 @@ describe("PublishTab changes", () => {
             ],
         });
 
-        const { wrapper } = await mountTab(
+        const { wrapper, router } = await mountTab(
             makeService({ published_version: 2 }),
         );
 
@@ -674,9 +674,9 @@ describe("PublishTab changes", () => {
         expect(wrapper.find(".publish-status-card").classes()).toContain(
             "waiting",
         );
-        // The comparison corrects the header's mark.
-        expect(text(wrapper, ".service-header .changes")).toBe(
-            "Unpublished changes",
+        // The Publish tab is where they're published: no button to it here.
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
         );
         expect(
             wrapper.findAll(".pending-changes li").map((line) => line.text()),
@@ -686,6 +686,14 @@ describe("PublishTab changes", () => {
             "Images reordered",
         ]);
         expect(publishButton(wrapper).attributes("disabled")).toBeUndefined();
+
+        // The comparison corrects the service's mark: another tab's header
+        // offers the button.
+        await router.push("/plugins/arches-iiif/services/service-1/images");
+        await flushPromises();
+        expect(text(wrapper, ".service-header .publish-changes")).toBe(
+            "Publish changes",
+        );
     });
 
     it("says everything is new before the first publish", async () => {
