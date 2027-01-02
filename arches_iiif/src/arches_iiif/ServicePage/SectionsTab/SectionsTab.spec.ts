@@ -1220,6 +1220,48 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".section-panel .saved").exists()).toBe(false);
         });
 
+        it("puts back what's typed and not saved with Cancel", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+            vi.mocked(updateSection).mockRejectedValue(new Error("Offline"));
+            await open(wrapper, "Vol. 1");
+            const cancel = wrapper.find<HTMLButtonElement>(
+                ".section-panel .cancel",
+            );
+            expect(cancel.text()).toBe("Cancel");
+            expect(cancel.element.disabled).toBe(true);
+
+            const label = wrapper.find<HTMLInputElement>(
+                ".section-editor input",
+            );
+            await typeInto(label, "Volume 1");
+            const edges = wrapper.findAllComponents(InputNumber);
+            edges[1].vm.$emit("update:modelValue", 30);
+            await flushPromises();
+            await wrapper.find(".section-panel .save").trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".section-editor .save-error").exists()).toBe(
+                true,
+            );
+            // A failed save puts the fields back; type again.
+            await typeInto(label, "Volume 1");
+            expect(cancel.element.disabled).toBe(false);
+            // Like Save, it keeps the focus in the field, which would save.
+            const press = new MouseEvent("mousedown", { cancelable: true });
+            cancel.element.dispatchEvent(press);
+            expect(press.defaultPrevented).toBe(true);
+
+            await cancel.trigger("click");
+            await flushPromises();
+
+            expect(label.element.value).toBe("Vol. 1");
+            expect(edges[1].props("modelValue")).toBe(40);
+            expect(wrapper.find(".section-editor .save-error").exists()).toBe(
+                false,
+            );
+            expect(cancel.element.disabled).toBe(true);
+            expect(updateSection).toHaveBeenCalledTimes(1);
+        });
+
         it("edits the label in the page's editing language", async () => {
             hostLanguage.value = "fr";
             const { wrapper } = await mountTab(makeImages(80), [VOL_1]);

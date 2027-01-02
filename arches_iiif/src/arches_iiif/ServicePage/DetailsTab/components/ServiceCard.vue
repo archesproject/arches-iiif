@@ -317,6 +317,8 @@ function applyProvider(text: ProviderText): void {
                 :values="props.languageValues"
                 :can-add="!props.readOnly"
             />
+            <!-- Save and Cancel, for an editable service. -->
+            <slot name="actions" />
         </div>
         <div class="fields">
             <PanelField

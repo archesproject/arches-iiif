@@ -13,7 +13,6 @@ import ServiceTabs from "@/arches_iiif/ServicePage/components/ServiceTabs.vue";
 
 import { routeNames } from "@/arches_iiif/route-names.ts";
 
-const SAVE_REQUESTED_EVENT = "save-requested" as const;
 const PREVIEW_REQUESTED_EVENT = "preview-requested" as const;
 
 const props = defineProps<{
@@ -26,18 +25,12 @@ const props = defineProps<{
     // On the Publish tab the tab itself is where edits are published.
     isPublishTab: boolean;
     // A service linked to a partner's manifest: read only, so it has the
-    // partner's manifest and Make a copy where others have Save.
+    // partner's manifest and Make a copy in place of Preview manifest.
     isLinked: boolean;
     sourceUrl: string;
-    // Save saves the open tab's changes to the service: the Details tab's.
-    // The other tabs save as they go.
-    hasEdits: boolean;
-    canSave: boolean;
-    isSaving: boolean;
 }>();
 
 const emit = defineEmits<{
-    (event: typeof SAVE_REQUESTED_EVENT): void;
     (event: typeof PREVIEW_REQUESTED_EVENT): void;
 }>();
 
@@ -50,15 +43,6 @@ const showsPublishChanges = computed(
         props.hasUnpublishedChanges &&
         !props.isPublishTab,
 );
-
-const saveTitle = computed((): string => {
-    if (!props.hasEdits) {
-        return $gettext(
-            "The Images, Viewer and Sections tabs save each change as you make it.",
-        );
-    }
-    return props.canSave ? "" : $gettext("No changes to save.");
-});
 </script>
 
 <template>
@@ -131,15 +115,6 @@ const saveTitle = computed((): string => {
                 :label="$gettext('Preview manifest')"
                 @click="emit(PREVIEW_REQUESTED_EVENT)"
             />
-            <span :title="saveTitle">
-                <Button
-                    size="small"
-                    :label="$gettext('Save')"
-                    :loading="props.isSaving"
-                    :disabled="!props.canSave || props.isSaving"
-                    @click="emit(SAVE_REQUESTED_EVENT)"
-                />
-            </span>
         </div>
     </header>
 </template>

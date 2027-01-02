@@ -18,11 +18,8 @@ import type { Service } from "@/arches_iiif/types.ts";
 
 // A tab's unsaved changes to the service, saved by the header's Save.
 export interface ServiceEdits {
-    // Whether there are changes Save can save.
+    // Whether the tab has changes not saved yet.
     hasChanges: Readonly<Ref<boolean>>;
-    isSaving: Readonly<Ref<boolean>>;
-    // Resolves to whether the changes were saved.
-    save: () => Promise<boolean>;
 }
 
 export interface ServiceContext {
