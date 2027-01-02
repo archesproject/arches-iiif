@@ -524,6 +524,26 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".no-match").text()).toBe("No images match.");
         });
 
+        it("clears the search from its clear button", async () => {
+            const { wrapper } = await mountTab(IMAGES);
+            const search = wrapper.find(".images-toolbar input");
+            expect(wrapper.find(".images-toolbar .clear-search").exists()).toBe(
+                false,
+            );
+
+            await search.setValue("page 1");
+            await wrapper
+                .find(".images-toolbar .clear-search button")
+                .trigger("click");
+
+            expect((search.element as HTMLInputElement).value).toBe("");
+            expect(barText(wrapper)).toBe("20 of 20 images");
+            expect(document.activeElement).toBe(search.element);
+            expect(wrapper.find(".images-toolbar .clear-search").exists()).toBe(
+                false,
+            );
+        });
+
         it("selects with the checkbox, or one image by clicking it", async () => {
             const { wrapper } = await mountTab(IMAGES);
             const cards = wrapper.findAll(".image-card");
