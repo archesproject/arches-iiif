@@ -22,6 +22,7 @@ import VersionDialog from "@/arches_iiif/ServicePage/PublishTab/components/Versi
 import {
     RouterViewHost,
     makeImages,
+    makeSection,
     makeService,
     mountPage,
     pageOf,
@@ -361,7 +362,6 @@ describe("PublishTab", () => {
             .map((reason) => reason.text());
         expect(reasons).toEqual(
             expect.arrayContaining([
-                "Opening the manifest in Mirador or Universal Viewer is coming in a later release.",
                 "Limiting who can see a service is coming in a later release. Until then a published service is public.",
                 "Linking image services to resources is coming in a later release.",
                 "Including image services in Arches package exports is coming in a later release.",
@@ -439,6 +439,47 @@ describe("PublishTab checks", () => {
             "Ready, with 2 warnings",
         );
         expect(publishButton(wrapper).attributes("disabled")).toBeUndefined();
+    });
+
+    it("lists a note after the warnings, without counting it as one", async () => {
+        vi.mocked(fetchChecks).mockResolvedValue([
+            { code: "images_without_label", level: "warning", count: 1 },
+            { code: "images_not_in_section", level: "info", count: 2 },
+            { code: "images_with_rights", level: "passed" },
+        ]);
+
+        const { wrapper } = await mountTab();
+
+        expect(checkRows(wrapper)[1]).toBe(
+            "Note: | 2 images aren't in any section, so they won't appear in the table of contents | Show them",
+        );
+        expect(wrapper.findAll(".checks-card .check")[1].classes()).toContain(
+            "info",
+        );
+        expect(text(wrapper, ".checks-card .title-row .muted")).toBe(
+            "Problems stop publishing; warnings and notes don’t.",
+        );
+        expect(text(wrapper, ".publish-status-card .readiness")).toBe(
+            "Ready, with 1 warning",
+        );
+    });
+
+    it("shows the images outside the sections on the Sections tab", async () => {
+        vi.mocked(fetchChecks).mockResolvedValue([
+            { code: "images_not_in_section", level: "info", count: 2 },
+        ]);
+        vi.mocked(fetchSections).mockResolvedValue([
+            makeSection("first", 1, 1),
+        ]);
+        const { wrapper, router } = await mountTab();
+
+        await openFix(wrapper, "Show them");
+
+        expect(router.currentRoute.value.name).toBe("service-sections");
+        expect(router.currentRoute.value.query).toEqual({});
+        expect(wrapper.find(".gap-panel h3").text()).toBe(
+            "Images 2–3 · 2 images",
+        );
     });
 
     it("says when every check passed", async () => {
@@ -550,11 +591,6 @@ describe("PublishTab checks", () => {
             "Fix on Images tab",
             "Missing: Summary",
         ],
-        [
-            { code: "images_not_in_section", level: "warning", count: 3 },
-            "Show them",
-            "Not in a section",
-        ],
     ] as [PublishCheck, string, string][])(
         "fixes %o on the Images tab",
         async (check, label, filterLabel) => {
@@ -598,6 +634,23 @@ describe("PublishTab checks", () => {
 });
 
 describe("PublishTab changes", () => {
+    it("clears the header's mark when nothing differs from the live version", async () => {
+        vi.mocked(fetchVersions).mockResolvedValue([makeVersion(2)]);
+        vi.mocked(fetchChanges).mockResolvedValue({
+            live_version: 2,
+            changes: [],
+        });
+
+        const { wrapper } = await mountTab(
+            makeService({
+                published_version: 2,
+                has_unpublished_changes: true,
+            }),
+        );
+
+        expect(wrapper.find(".service-header .changes").exists()).toBe(false);
+    });
+
     it("lists the changes waiting since the live version", async () => {
         vi.mocked(fetchVersions).mockResolvedValue([makeVersion(2)]);
         vi.mocked(fetchChanges).mockResolvedValue({
@@ -609,7 +662,7 @@ describe("PublishTab changes", () => {
             ],
         });
 
-        const { wrapper } = await mountTab(
+        const { wrapper, router } = await mountTab(
             makeService({ published_version: 2 }),
         );
 
@@ -621,6 +674,10 @@ describe("PublishTab changes", () => {
         expect(wrapper.find(".publish-status-card").classes()).toContain(
             "waiting",
         );
+        // The Publish tab is where they're published: no button to it here.
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
+        );
         expect(
             wrapper.findAll(".pending-changes li").map((line) => line.text()),
         ).toEqual([
@@ -629,6 +686,14 @@ describe("PublishTab changes", () => {
             "Images reordered",
         ]);
         expect(publishButton(wrapper).attributes("disabled")).toBeUndefined();
+
+        // The comparison corrects the service's mark: another tab's header
+        // offers the button.
+        await router.push("/plugins/arches-iiif/services/service-1/images");
+        await flushPromises();
+        expect(text(wrapper, ".service-header .publish-changes")).toBe(
+            "Publish changes",
+        );
     });
 
     it("says everything is new before the first publish", async () => {
@@ -750,7 +815,7 @@ describe("PublishTab versions", () => {
         expect(dialogText()).toContain(
             "This is the live version: viewers see it now.",
         );
-        expect(dialogButton("Restore Version 2")).toBeUndefined();
+        expect(dialogButton("Restore version 2")).toBeUndefined();
         dialogButton("Close").click();
         await flushPromises();
         expect(wrapper.findComponent(VersionDialog).props("visible")).toBe(
@@ -779,7 +844,7 @@ describe("PublishTab versions", () => {
         await rowButton(wrapper, 1, "View").trigger("click");
 
         expect(dialog().querySelector(".p-skeleton")).not.toBeNull();
-        expect(dialogButton("Restore Version 1")).toBeUndefined();
+        expect(dialogButton("Restore version 1")).toBeUndefined();
     });
 
     it("ignores a version that arrives after another was asked for", async () => {
@@ -854,7 +919,7 @@ describe("PublishTab versions", () => {
 
         await rowButton(wrapper, 1, "View").trigger("click");
         await flushPromises();
-        dialogButton("Restore Version 1").click();
+        dialogButton("Restore version 1").click();
         await flushPromises();
 
         expect(dialogText()).toContain("Restore version 1?");

@@ -1,7 +1,8 @@
 """What the Publish tab checks, and what changed since the live version.
 
-Checks are problems, which stop publishing, warnings, which don't, and
-checks that passed. Each is a code with counts; the Publish tab words them.
+Checks are problems, which stop publishing, warnings, which don't, notes,
+which say something worth knowing that isn't wrong, and checks that
+passed. Each is a code with counts; the Publish tab words them.
 Images are checked by fetching each one's info.json from its image server,
 in parallel and against a deadline, so one slow server can't hold the tab.
 
@@ -18,6 +19,7 @@ from arches_iiif.manifests import build_v3
 
 PROBLEM = "problem"
 WARNING = "warning"
+INFO = "info"
 PASSED = "passed"
 
 # Seconds to wait for one image's info.json, and for all of them.
@@ -139,12 +141,13 @@ def section_checks(service, images):
         )
     outside = service.images.exclude(inside).count()
     if outside:
-        return [check("images_not_in_section", WARNING, count=outside)]
+        # Leaving images out of the table of contents is allowed.
+        return [check("images_not_in_section", INFO, count=outside)]
     return []
 
 
 def run_checks(service, responds=None):
-    """Every check, problems first, then warnings, then those that passed.
+    """Every check: problems, then warnings, then notes, then those that passed.
 
     responds(image) says whether an image's server answers for it; tests
     pass their own.
@@ -166,7 +169,7 @@ def run_checks(service, responds=None):
             *missing_check(images, "summary", "images_without_summary", None),
             *section_checks(service, images),
         ]
-    order = {PROBLEM: 0, WARNING: 1, PASSED: 2}
+    order = {PROBLEM: 0, WARNING: 1, INFO: 2, PASSED: 3}
     return sorted(found, key=lambda each: order[each["level"]])
 
 

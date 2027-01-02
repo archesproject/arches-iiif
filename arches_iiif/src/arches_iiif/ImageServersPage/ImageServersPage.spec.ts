@@ -10,9 +10,9 @@ import {
     checkImageServer,
     createImageServer,
     deleteImageServer,
-    fetchImageServer,
     fetchImageServerSetup,
     fetchImageServers,
+    fetchServerServices,
     fetchServices,
     testImageServer,
     updateImageServer,
@@ -27,7 +27,8 @@ import type { VueWrapper } from "@vue/test-utils";
 
 import type {
     ImageServer,
-    ImageServerDetail,
+    ImageServerService,
+    Page,
     ImageServerSetup,
     ServerCheck,
     ServerCheckResult,
@@ -39,7 +40,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchServices: vi.fn(),
     fetchImageServers: vi.fn(),
     fetchImageServerSetup: vi.fn(),
-    fetchImageServer: vi.fn(),
+    fetchServerServices: vi.fn(),
     testImageServer: vi.fn(),
     checkImageServer: vi.fn(),
     createImageServer: vi.fn(),
@@ -50,7 +51,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
 const fetchServicesMock = vi.mocked(fetchServices);
 const fetchServersMock = vi.mocked(fetchImageServers);
 const fetchSetupMock = vi.mocked(fetchImageServerSetup);
-const fetchServerMock = vi.mocked(fetchImageServer);
+const fetchUsedMock = vi.mocked(fetchServerServices);
 const testMock = vi.mocked(testImageServer);
 const checkMock = vi.mocked(checkImageServer);
 const createMock = vi.mocked(createImageServer);
@@ -226,16 +227,65 @@ async function checkAddress(url: string): Promise<void> {
     await flushPromises();
 }
 
+// The services using the shown server, as the API filters, orders and
+// pages them: untitled last when ordered by title.
+let usedRows: ImageServerService[] = [];
+
+function serveUsed(rows: ImageServerService[]): void {
+    usedRows = rows;
+}
+
+function usedRow(
+    id: string,
+    title: string,
+    imageCount: number,
+    createdAt: string,
+): ImageServerService {
+    return {
+        id,
+        label: title ? { en: [title] } : {},
+        image_count: imageCount,
+        created_at: createdAt,
+    };
+}
+
+function usedPage(
+    page: { limit?: number; offset?: number } = {},
+    search = "",
+    order = "title",
+): Page<ImageServerService> {
+    const titleOf = (row: ImageServerService): string =>
+        (row.label.en ?? [""])[0].toLowerCase();
+    const byTitle = (first: ImageServerService, second: ImageServerService) =>
+        Number(titleOf(first) === "") - Number(titleOf(second) === "") ||
+        (order === "title-desc" ? -1 : 1) *
+            titleOf(first).localeCompare(titleOf(second));
+    const byAge = (first: ImageServerService, second: ImageServerService) =>
+        (order === "newest" ? -1 : 1) *
+        first.created_at.localeCompare(second.created_at);
+    const matching = usedRows
+        .filter((row) => titleOf(row).includes(search.toLowerCase()))
+        .sort(order.startsWith("title") ? byTitle : byAge);
+    const offset = page.offset ?? 0;
+    return {
+        count: matching.length,
+        next: null,
+        previous: null,
+        results: matching.slice(offset, offset + (page.limit ?? 25)),
+    };
+}
+
 enableAutoUnmount(afterEach);
 
 beforeEach(() => {
+    vi.useRealTimers();
     vi.resetAllMocks();
     fetchServicesMock.mockResolvedValue(pageOf([]));
     fetchSetupMock.mockResolvedValue(ADMIN);
-    fetchServerMock.mockImplementation(async (serverId) => ({
-        ...current.find((server) => server.id === serverId)!,
-        services: [],
-    }));
+    serveUsed([]);
+    fetchUsedMock.mockImplementation(async (_serverId, page, search, order) =>
+        usedPage(page, search, order),
+    );
     serveServers([localServer(), partnerServer()]);
 });
 
@@ -345,18 +395,11 @@ describe("ImageServersPage", () => {
 
     describe("a server Arches manages", () => {
         it("shows its checks, tags, capabilities and services", async () => {
-            fetchServerMock.mockResolvedValue({
-                ...localServer(),
-                services: [
-                    {
-                        id: "s1",
-                        label: { en: ["Landscapes"] },
-                        image_count: 30,
-                    },
-                    { id: "s2", label: {}, image_count: 0 },
-                    { id: "s3", label: { en: ["Ships"] }, image_count: 1 },
-                ],
-            });
+            serveUsed([
+                usedRow("s1", "Landscapes", 30, "2026-10-01T10:00:00Z"),
+                usedRow("s2", "", 0, "2026-12-01T10:00:00Z"),
+                usedRow("s3", "Ships", 1, "2026-11-01T10:00:00Z"),
+            ]);
             serveServers([localServer({ service_count: 3 })]);
 
             const { wrapper } = await mountServers();
@@ -386,8 +429,8 @@ describe("ImageServersPage", () => {
                 card.findAll(".used-list li").map((item) => item.text()),
             ).toEqual([
                 "Landscapes30 images here",
-                "Untitled image serviceSet as its server",
                 "Ships1 image here",
+                "Untitled image serviceSet as its server",
             ]);
             expect(card.find(".used-list a").attributes("href")).toBe(
                 "/plugins/arches-iiif/services/s1",
@@ -395,6 +438,198 @@ describe("ImageServersPage", () => {
             expect(fieldInput(wrapper, "Public URL").element.value).toBe(
                 "http://localhost:8182/iiif/3/",
             );
+        });
+
+        describe("its services list", () => {
+            function usedNames(wrapper: VueWrapper): string[] {
+                return details(wrapper)
+                    .findAll(".used-list a")
+                    .map((link) => link.text());
+            }
+
+            async function mountWithServices() {
+                serveUsed([
+                    usedRow("s1", "Landscapes", 3, "2026-10-01T10:00:00Z"),
+                    usedRow("s2", "Harbour", 2, "2026-12-01T10:00:00Z"),
+                    usedRow("s3", "Ships", 1, "2026-11-01T10:00:00Z"),
+                ]);
+                serveServers([
+                    localServer({ service_count: 3 }),
+                    partnerServer(),
+                ]);
+                return mountServers(`${PAGE}/local`);
+            }
+
+            function orderSelect(wrapper: VueWrapper) {
+                return wrapper
+                    .findAllComponents(Select)
+                    .find(
+                        (select) =>
+                            select.props("inputId") === "server-used-order",
+                    )!;
+            }
+
+            it("orders them A to Z, Z to A, newest or oldest first", async () => {
+                const { wrapper } = await mountWithServices();
+                expect(usedNames(wrapper)).toEqual([
+                    "Harbour",
+                    "Landscapes",
+                    "Ships",
+                ]);
+                expect(
+                    (
+                        orderSelect(wrapper).props("options") as {
+                            label: string;
+                        }[]
+                    ).map((option) => option.label),
+                ).toEqual(["A to Z", "Z to A", "Newest first", "Oldest first"]);
+
+                const orders: [string, string[]][] = [
+                    ["title-desc", ["Ships", "Landscapes", "Harbour"]],
+                    ["newest", ["Harbour", "Ships", "Landscapes"]],
+                    ["oldest", ["Landscapes", "Ships", "Harbour"]],
+                ];
+                for (const [order, names] of orders) {
+                    orderSelect(wrapper).vm.$emit("update:modelValue", order);
+                    await flushPromises();
+                    expect(usedNames(wrapper)).toEqual(names);
+                }
+            });
+
+            it("filters them by name once typing pauses", async () => {
+                const { wrapper } = await mountWithServices();
+                vi.useFakeTimers();
+                const filter = wrapper.find("#server-used-filter");
+
+                await filter.setValue("  SH ");
+                expect(usedNames(wrapper)).toHaveLength(3);
+                await vi.advanceTimersByTimeAsync(300);
+                expect(fetchUsedMock).toHaveBeenLastCalledWith(
+                    "local",
+                    { limit: 25, offset: 0 },
+                    "SH",
+                    "title",
+                );
+                expect(usedNames(wrapper)).toEqual(["Ships"]);
+
+                await filter.setValue("nothing");
+                await vi.advanceTimersByTimeAsync(300);
+                expect(details(wrapper).find(".no-match").text()).toBe(
+                    "No services match “nothing”.",
+                );
+                expect(details(wrapper).find(".used-list").exists()).toBe(
+                    false,
+                );
+            });
+
+            it("clears the filter with its button, back in the input", async () => {
+                const { wrapper } = await mountWithServices();
+                const filter = wrapper.find<HTMLInputElement>(
+                    "#server-used-filter",
+                );
+                expect(wrapper.find(".clear-filter").exists()).toBe(false);
+
+                vi.useFakeTimers();
+                await filter.setValue("ships");
+                await vi.advanceTimersByTimeAsync(300);
+                expect(usedNames(wrapper)).toEqual(["Ships"]);
+                await wrapper.find(".clear-filter button").trigger("click");
+                await flushPromises();
+
+                expect(filter.element.value).toBe("");
+                expect(document.activeElement).toBe(filter.element);
+                expect(wrapper.find(".clear-filter").exists()).toBe(false);
+                expect(usedNames(wrapper)).toHaveLength(3);
+            });
+
+            it("starts the filter again for another server", async () => {
+                const { wrapper, router } = await mountWithServices();
+                await wrapper.find("#server-used-filter").setValue("ships");
+
+                await router.push(`${PAGE}/partner`);
+                await flushPromises();
+                await router.push(`${PAGE}/local`);
+                await flushPromises();
+
+                expect(
+                    wrapper.find<HTMLInputElement>("#server-used-filter")
+                        .element.value,
+                ).toBe("");
+            });
+
+            it("shows more of them, 25 at a time", async () => {
+                serveUsed(
+                    Array.from({ length: 30 }, (_, index) =>
+                        usedRow(
+                            `s${index}`,
+                            `Service ${String(index).padStart(2, "0")}`,
+                            1,
+                            "2026-10-01T10:00:00Z",
+                        ),
+                    ),
+                );
+                serveServers([localServer({ service_count: 30 })]);
+                const { wrapper } = await mountServers();
+                expect(usedNames(wrapper)).toHaveLength(25);
+                expect(details(wrapper).find(".used-more").text()).toContain(
+                    "Showing 25 of 30",
+                );
+
+                await details(wrapper)
+                    .find(".used-more button")
+                    .trigger("click");
+                await flushPromises();
+
+                expect(fetchUsedMock).toHaveBeenLastCalledWith(
+                    "local",
+                    { limit: 25, offset: 25 },
+                    "",
+                    "title",
+                );
+                expect(usedNames(wrapper)).toHaveLength(30);
+                expect(usedNames(wrapper)[29]).toBe("Service 29");
+                expect(details(wrapper).find(".used-more").exists()).toBe(
+                    false,
+                );
+            });
+
+            it("keeps what it has when more can't be loaded", async () => {
+                serveUsed(
+                    Array.from({ length: 30 }, (_, index) =>
+                        usedRow(
+                            `s${index}`,
+                            `S${index}`,
+                            1,
+                            "2026-10-01T10:00:00Z",
+                        ),
+                    ),
+                );
+                serveServers([localServer({ service_count: 30 })]);
+                const { wrapper } = await mountServers();
+                fetchUsedMock.mockRejectedValueOnce(new Error("offline"));
+
+                await details(wrapper)
+                    .find(".used-more button")
+                    .trigger("click");
+                await flushPromises();
+
+                expect(usedNames(wrapper)).toHaveLength(25);
+                expect(details(wrapper).find(".used-more").exists()).toBe(true);
+            });
+
+            it("has no filter or order for a single service", async () => {
+                serveUsed([
+                    usedRow("s1", "Landscapes", 3, "2026-10-01T10:00:00Z"),
+                ]);
+                serveServers([localServer({ service_count: 1 })]);
+
+                const { wrapper } = await mountServers();
+
+                expect(wrapper.find("#server-used-filter").exists()).toBe(
+                    false,
+                );
+                expect(usedNames(wrapper)).toEqual(["Landscapes"]);
+            });
         });
 
         it("says when it takes no uploads or no service uses it", async () => {
@@ -419,7 +654,7 @@ describe("ImageServersPage", () => {
         });
 
         it("lists no services when they can't be loaded", async () => {
-            fetchServerMock.mockRejectedValue(new Error("offline"));
+            fetchUsedMock.mockRejectedValue(new Error("offline"));
 
             const { wrapper } = await mountServers();
 
@@ -428,22 +663,26 @@ describe("ImageServersPage", () => {
         });
 
         it("ignores the services of a server no longer shown", async () => {
-            let finishLocal: (detail: ImageServerDetail) => void = () => {};
-            fetchServerMock.mockImplementation((serverId) =>
+            let finishLocal: (
+                page: Page<ImageServerService>,
+            ) => void = () => {};
+            fetchUsedMock.mockImplementation((serverId) =>
                 serverId === "local"
                     ? new Promise((resolve) => {
                           finishLocal = resolve;
                       })
-                    : Promise.resolve({ ...partnerServer(), services: [] }),
+                    : Promise.resolve(usedPage()),
             );
             const { wrapper, router } = await mountServers(`${PAGE}/local`);
 
             await router.push(`${PAGE}/partner`);
             await flushPromises();
             finishLocal({
-                ...localServer(),
-                services: [
-                    { id: "s1", label: { en: ["Landscapes"] }, image_count: 3 },
+                count: 1,
+                next: null,
+                previous: null,
+                results: [
+                    usedRow("s1", "Landscapes", 3, "2026-10-01T10:00:00Z"),
                 ],
             });
             await flushPromises();

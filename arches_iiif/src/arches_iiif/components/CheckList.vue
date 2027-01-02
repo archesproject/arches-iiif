@@ -10,7 +10,7 @@ export interface CheckItem {
     text: string;
 }
 
-// A list of checks, each marked passed, warning or problem.
+// A list of checks, each marked passed, note, warning or problem.
 const props = defineProps<{
     checks: CheckItem[];
 }>();
@@ -20,12 +20,14 @@ const { $gettext } = useGettext();
 const LEVEL_ICONS: Record<CheckLevel, string> = {
     problem: "pi pi-times",
     warning: "pi pi-exclamation-triangle",
+    info: "pi pi-info",
     passed: "pi pi-check",
 };
 
 const levelNames = computed((): Record<CheckLevel, string> => ({
     problem: $gettext("Problem"),
     warning: $gettext("Warning"),
+    info: $gettext("Note"),
     passed: $gettext("Passed"),
 }));
 </script>
@@ -88,6 +90,11 @@ const levelNames = computed((): Record<CheckLevel, string> => ({
 .check-list .warning .check-icon {
     background: var(--iiif-tag-warn-background);
     color: var(--iiif-tag-warn-color);
+}
+
+.check-list .info .check-icon {
+    background: var(--p-content-hover-background);
+    color: var(--p-text-muted-color);
 }
 
 .check-list .problem .check-icon {

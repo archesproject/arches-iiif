@@ -1,14 +1,13 @@
 <script setup lang="ts">
+import { onMounted, useTemplateRef, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
+import { stripThumbnailUrl } from "@/arches_iiif/ServicePage/ViewerTab/strip-thumbnails.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { ServiceImage } from "@/arches_iiif/types.ts";
 
 const IMAGE_PICKED_EVENT = "image-picked" as const;
-// Twice the largest thumbnail, for sharp thumbnails on high-density screens.
-const THUMBNAIL_SIZE = 128;
 
 interface ImagePickedEvent {
     position: number;
@@ -32,8 +31,15 @@ const props = defineProps<{
     fadedIds: Set<string>;
     // Images that start a section, set apart from the one before.
     sectionStartIds: Set<string>;
+    // The images of the section the Contents panel points out, striped,
+    // and its name for the legend; blank for none.
+    sectionImageIds: Set<string>;
+    sectionName: string;
     // Explains the faded images; blank when none are.
     fadedNote: string;
+    // False until the image above has started to show, so its tiles
+    // aren't kept waiting behind the thumbnails.
+    canLoadImages: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -41,6 +47,30 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext, interpolate, current } = useGettext();
+
+const row = useTemplateRef<HTMLDivElement>("row");
+
+// After the DOM has the new current image, so its place is known.
+watch(() => props.currentId, keepCurrentInView, { flush: "post" });
+
+onMounted(keepCurrentInView);
+
+// A whole strip scrolls once its thumbnails reach their smallest width:
+// scroll the least that shows the current image.
+function keepCurrentInView(): void {
+    const strip = row.value as HTMLDivElement;
+    const button = strip.querySelector<HTMLElement>(".strip-image.current");
+    if (!button) {
+        return;
+    }
+    const start = button.offsetLeft;
+    const end = start + button.offsetWidth;
+    if (start < strip.scrollLeft) {
+        strip.scrollLeft = start;
+    } else if (end > strip.scrollLeft + strip.clientWidth) {
+        strip.scrollLeft = end - strip.clientWidth;
+    }
+}
 
 function pickLabel(image: ServiceImage): string {
     return interpolate($gettext("Show #%{position} %{name}"), {
@@ -55,7 +85,10 @@ function pickLabel(image: ServiceImage): string {
         class="thumbnail-strip"
         :class="{ whole: props.isWhole }"
     >
-        <div class="strip-row">
+        <div
+            ref="row"
+            class="strip-row"
+        >
             <span
                 v-if="props.hasMoreBefore"
                 class="more"
@@ -77,6 +110,7 @@ function pickLabel(image: ServiceImage): string {
                     :class="{
                         current: image.id === props.currentId,
                         faded: props.fadedIds.has(image.id),
+                        'in-section': props.sectionImageIds.has(image.id),
                     }"
                     type="button"
                     :style="{ aspectRatio: props.aspectRatio }"
@@ -89,13 +123,8 @@ function pickLabel(image: ServiceImage): string {
                     "
                 >
                     <img
-                        :src="
-                            thumbnailUrl(
-                                image.image_service_url,
-                                THUMBNAIL_SIZE,
-                                Math.max(image.width, image.height),
-                            )
-                        "
+                        v-if="props.canLoadImages"
+                        :src="stripThumbnailUrl(image)"
                         alt=""
                         loading="lazy"
                     />
@@ -127,6 +156,16 @@ function pickLabel(image: ServiceImage): string {
                 <span class="swatch current" />
                 <span>{{ $gettext("current") }}</span>
             </span>
+            <span v-if="props.sectionName">
+                <span class="swatch section" />
+                <span>
+                    {{
+                        interpolate($gettext("in “%{section}”"), {
+                            section: props.sectionName,
+                        })
+                    }}
+                </span>
+            </span>
             <span v-if="props.fadedNote">{{ props.fadedNote }}</span>
         </div>
     </div>
@@ -139,11 +178,20 @@ function pickLabel(image: ServiceImage): string {
     gap: 0.6rem;
 }
 
+/* Positioned, so a thumbnail's offsetLeft is measured from the row. */
 .thumbnail-strip .strip-row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.6rem;
     overflow: hidden;
+}
+
+.thumbnail-strip.whole .strip-row {
+    padding-block-end: 0.4rem;
+    overflow-x: auto;
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
 }
 
 .thumbnail-strip .more {
@@ -164,11 +212,12 @@ function pickLabel(image: ServiceImage): string {
     cursor: pointer;
 }
 
-/* Every image shares the row, up to the usual thumbnail width. */
+/* Every image shares the row, between a useful and the usual thumbnail
+   width. Past what fits at the smallest, the row scrolls. */
 .thumbnail-strip.whole .strip-image {
-    flex: 1 1 0;
+    flex: 1 0 4.8rem;
     inline-size: auto;
-    min-inline-size: 0;
+    min-inline-size: 4.8rem;
     max-inline-size: 6.4rem;
 }
 
@@ -178,6 +227,16 @@ function pickLabel(image: ServiceImage): string {
 
 .thumbnail-strip .strip-image.faded {
     opacity: 0.3;
+}
+
+/* Over the image, so it shows at any thumbnail size. */
+.thumbnail-strip .strip-image.in-section::after {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: 0.4rem;
+    background: var(--iiif-viewer-section-mark);
+    content: "";
 }
 
 .thumbnail-strip .strip-image img {
@@ -239,6 +298,11 @@ function pickLabel(image: ServiceImage): string {
 .thumbnail-strip .legend .swatch.missing {
     border-radius: 50%;
     background: var(--iiif-missing-mark);
+}
+
+.thumbnail-strip .legend .swatch.section {
+    block-size: 0.4rem;
+    background: var(--iiif-viewer-section-mark);
 }
 
 .thumbnail-strip .legend .swatch.current {

@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
-from arches_iiif import providers, publishing, zoom
+from arches_iiif import ordering, providers, publishing, zoom
 from arches_iiif.summary_html import clean_summary
 from arches_iiif.models import (
     FieldDefinition,
@@ -113,23 +113,15 @@ class ImageServerSerializer(ModelCleanMixin, serializers.ModelSerializer):
         return super().save(**kwargs)
 
 
-class ImageServerDetailSerializer(ImageServerSerializer):
-    """A server with the services that use it, for its page."""
+class ServerServiceSerializer(serializers.ModelSerializer):
+    """A service that uses a server, for the server's page. image_count is
+    annotated: how many of its images are on that server."""
 
-    services = serializers.SerializerMethodField()
+    image_count = serializers.IntegerField(read_only=True)
 
-    class Meta(ImageServerSerializer.Meta):
-        fields = ImageServerSerializer.Meta.fields + ["services"]
-
-    def get_services(self, server):
-        return [
-            {
-                "id": service.pk,
-                "label": service.label,
-                "image_count": service.images.filter(image_server=server).count(),
-            }
-            for service in server.services_using().order_by("-updated_at")
-        ]
+    class Meta:
+        model = Service
+        fields = ["id", "label", "image_count", "created_at"]
 
 
 class ServerCheckSerializer(serializers.Serializer):
@@ -156,6 +148,7 @@ class ServiceSerializer(
     source_servers = serializers.SerializerMethodField()
     site_provider = serializers.SerializerMethodField()
     max_zoom = serializers.SerializerMethodField()
+    annotations = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
@@ -174,6 +167,8 @@ class ServiceSerializer(
             "cover_image_service_url",
             "published_version",
             "published_at",
+            "has_unpublished_changes",
+            "annotations",
             "manifest_url",
             "manifest_v2_url",
             "source_url",
@@ -187,6 +182,7 @@ class ServiceSerializer(
         ]
         # A partner's service gets these when it is added (partners.py).
         read_only_fields = [
+            "has_unpublished_changes",
             "source_url",
             "is_linked",
             "source_version",
@@ -212,6 +208,19 @@ class ServiceSerializer(
         """How far viewers may zoom, as a multiple of full size (IIIF_MAX_ZOOM).
         The same for every service."""
         return zoom.max_zoom()
+
+    def get_annotations(self, service):
+        """How many of its images have core annotations, and in how many
+        resources. While any do, the service can't be deleted."""
+        image_count = service.annotated_image_count
+        return {
+            "image_count": image_count,
+            "resource_count": (
+                ordering.annotated_resource_count(service.images.all())
+                if image_count
+                else 0
+            ),
+        }
 
     def get_source_servers(self, service):
         """For a partner's service, the image servers its images are on:

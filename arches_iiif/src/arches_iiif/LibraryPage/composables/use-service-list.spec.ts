@@ -6,7 +6,7 @@ import { fetchServices } from "@/arches_iiif/api.ts";
 import { useServiceList } from "@/arches_iiif/LibraryPage/composables/use-service-list.ts";
 import { makeService } from "@/arches_iiif/test-utils.ts";
 
-import type { Page, Service } from "@/arches_iiif/types.ts";
+import type { Page, Service, ServiceFilters } from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", () => ({ fetchServices: vi.fn() }));
 
@@ -42,10 +42,10 @@ describe("useServiceList", () => {
         fetchServicesMock
             .mockReturnValueOnce(older.promise)
             .mockReturnValueOnce(newer.promise);
-        const search = ref("a");
-        const list = useServiceList(search, ref(0), 24);
+        const filters = ref<ServiceFilters>({ search: "a" });
+        const list = useServiceList(filters, ref(0), 24);
 
-        search.value = "ab";
+        filters.value = { search: "ab" };
         await flushPromises();
         newer.resolve(page("Newer"));
         await flushPromises();
@@ -61,10 +61,10 @@ describe("useServiceList", () => {
         fetchServicesMock
             .mockReturnValueOnce(older.promise)
             .mockResolvedValueOnce(page("Newer"));
-        const search = ref("a");
-        const list = useServiceList(search, ref(0), 24);
+        const filters = ref<ServiceFilters>({ search: "a" });
+        const list = useServiceList(filters, ref(0), 24);
 
-        search.value = "ab";
+        filters.value = { search: "ab" };
         await flushPromises();
         older.reject("offline");
         await flushPromises();
@@ -76,10 +76,26 @@ describe("useServiceList", () => {
     it("reports errors that aren't Error objects", async () => {
         fetchServicesMock.mockRejectedValue("offline");
 
-        const list = useServiceList(ref(""), ref(0), 24);
+        const list = useServiceList(ref({}), ref(0), 24);
         await flushPromises();
 
         expect(list.error.value).toBe("offline");
         expect(list.services.value).toEqual([]);
+    });
+
+    it("asks for the filters, with the search trimmed", async () => {
+        fetchServicesMock.mockResolvedValue(page("One"));
+
+        useServiceList(
+            ref<ServiceFilters>({ search: "  ledger ", order: "title" }),
+            ref(2),
+            24,
+        );
+        await flushPromises();
+
+        expect(fetchServicesMock).toHaveBeenCalledWith(
+            { limit: 24, offset: 48 },
+            { search: "ledger", order: "title" },
+        );
     });
 });

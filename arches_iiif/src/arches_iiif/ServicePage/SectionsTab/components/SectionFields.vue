@@ -108,6 +108,7 @@ function add(): void {
             </label>
             <InputText
                 :id="`section-field-${props.sectionId}-${row.fieldId}`"
+                :class="{ 'read-only': props.readOnly }"
                 :model-value="row.value"
                 :disabled="props.isSaving"
                 :readonly="props.readOnly"
@@ -262,5 +263,12 @@ function add(): void {
     font-size: 1.2rem;
     text-decoration: underline;
     cursor: pointer;
+}
+
+/* Read-only text looks disabled, as on the image panels, but can still be
+   selected and copied. */
+.section-fields .read-only {
+    background: var(--p-inputtext-disabled-background);
+    color: var(--p-inputtext-disabled-color);
 }
 </style>

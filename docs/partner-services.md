@@ -42,7 +42,7 @@ A manifest with no canvas that has a IIIF image service is refused, as Arches co
 
 ## On screen
 
-The library's and the New service form's **Add a partner's service** open a dialog: paste or drop the address, **Check**, see what it gives, then **Link to it** or **Make an editable copy**. The new service opens once added. The library's **Source** filter shows services made here or partners' (linked and copied), and each card says which.
+On the New service form, the **Import a manifest by URL** tab holds the form (the library's first-run card links to it): paste or drop the address, **Check**, see what it gives, then **Link to it** or **Make an editable copy**. The new service opens once added. The library's **Source** filter shows services made here or partners' (linked and copied), and each card says which.
 
 A linked service's page says so:
 

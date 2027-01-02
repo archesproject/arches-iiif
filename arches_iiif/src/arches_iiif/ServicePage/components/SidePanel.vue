@@ -1,5 +1,10 @@
 <script setup lang="ts">
+import { provide, ref, toRef } from "vue";
 import { useGettext } from "vue3-gettext";
+
+import HidePanelButton from "@/arches_iiif/ServicePage/components/HidePanelButton.vue";
+
+import { SIDE_PANEL_KEY } from "@/arches_iiif/ServicePage/side-panel-context.ts";
 
 // The panel on the right of a tab. It can be hidden to a narrow rail, to
 // give the images more room.
@@ -21,6 +26,19 @@ const props = withDefaults(
 const isHidden = defineModel<boolean>("hidden", { required: true });
 
 const { $gettext } = useGettext();
+
+// Headings inside (ImageHeading) that show the hide button themselves.
+const headingCount = ref(0);
+
+provide(SIDE_PANEL_KEY, {
+    hide,
+    hideTitle: toRef(props, "hideTitle"),
+    headingCount,
+});
+
+function hide(): void {
+    isHidden.value = true;
+}
 </script>
 
 <template>
@@ -46,20 +64,13 @@ const { $gettext } = useGettext();
     <aside
         v-else
         class="side-panel"
+        :class="{ 'corner-button': headingCount === 0 }"
         :aria-label="props.label"
     >
-        <button
-            class="hide-panel"
-            type="button"
-            :title="props.hideTitle"
-            :aria-label="$gettext('Hide this panel')"
-            @click="isHidden = true"
-        >
-            <i
-                class="pi pi-angle-double-right"
-                aria-hidden="true"
-            />
-        </button>
+        <HidePanelButton
+            v-if="headingCount === 0"
+            class="corner"
+        />
         <slot />
     </aside>
 </template>
@@ -72,27 +83,27 @@ const { $gettext } = useGettext();
     flex-direction: column;
     gap: 1.2rem;
     max-inline-size: 33rem;
-    padding: 3.8rem 2rem 1.8rem;
+    /* A long panel scrolls on its own, beside the image or grid, and no
+       taller than the tab: otherwise its content would set the height of
+       the tab's row, and the image or grid would stretch with it. */
+    min-block-size: 0;
+    max-block-size: 100%;
+    overflow-y: auto;
+    padding: 1.8rem 2rem;
     border-inline-start: 0.1rem solid var(--p-content-border-color);
     background: var(--p-content-background);
 }
 
-/* In the corner, where the boards put it, above the panel's content. */
-.side-panel .hide-panel {
+/* Without a heading to hold it, the hide button sits in the corner, above
+   the panel's content. */
+.side-panel.corner-button {
+    padding-block-start: 3.8rem;
+}
+
+.side-panel .corner {
     position: absolute;
     inset-block-start: 0.8rem;
     inset-inline-end: 0.8rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 2.6rem;
-    block-size: 2.6rem;
-    padding: 0;
-    border: 0;
-    border-radius: 0.2rem;
-    background: transparent;
-    color: var(--p-text-muted-color);
-    cursor: pointer;
 }
 
 .panel-rail {

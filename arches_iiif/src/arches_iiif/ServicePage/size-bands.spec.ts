@@ -19,10 +19,10 @@ describe("sizeBand", () => {
         expect(sizeBand(count)).toBe(band);
     });
 
-    it("pages and stops dragging only for large services", () => {
-        expect(BAND_LAYOUTS.many.pageSize).toBe(24);
+    it("draws in batches and stops dragging only for large services", () => {
+        expect(BAND_LAYOUTS.many.batchSize).toBe(48);
         expect(BAND_LAYOUTS.many.canDrag).toBe(false);
-        expect(BAND_LAYOUTS.some.pageSize).toBeNull();
+        expect(BAND_LAYOUTS.some.batchSize).toBeNull();
         expect(BAND_LAYOUTS.few.hasToolbar).toBe(false);
     });
 });

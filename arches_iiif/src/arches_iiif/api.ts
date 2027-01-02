@@ -12,7 +12,7 @@ import type {
     FieldValueTarget,
     ImageServer,
     ImageServerChanges,
-    ImageServerDetail,
+    ImageServerService,
     ImageAddressesAdded,
     ImageAddressesPreview,
     ImageAddressesRequest,
@@ -44,7 +44,8 @@ import type {
     Section,
     SectionChanges,
     SectionTreeEntry,
-    ServiceSource,
+    ServiceFilters,
+    ServiceOrder,
     SourceCheckResult,
 } from "@/arches_iiif/types.ts";
 
@@ -52,6 +53,7 @@ const URL_NAMES = {
     imageServers: "arches_iiif:api_image_servers",
     imageServer: "arches_iiif:api_image_server",
     imageServerTest: "arches_iiif:api_image_server_test",
+    imageServerServices: "arches_iiif:api_image_server_services",
     imageServerCheck: "arches_iiif:api_image_server_check",
     imageServerSetup: "arches_iiif:api_image_server_setup",
     // Arches core's list of the languages it has set up.
@@ -194,13 +196,54 @@ async function request<Result>(
     return (await response.json()) as Result;
 }
 
+// Told of every saved edit to a service's images, sections, fields or
+// details, so the page can show that it has unpublished changes.
+type ServiceEditedListener = (serviceId: string) => void;
+const serviceEditedListeners = new Set<ServiceEditedListener>();
+
+// Returns the function that stops listening.
+export function onServiceEdited(listener: ServiceEditedListener): () => void {
+    serviceEditedListeners.add(listener);
+    return () => serviceEditedListeners.delete(listener);
+}
+
+function reportEdit(serviceId: string): void {
+    for (const listener of serviceEditedListeners) {
+        listener(serviceId);
+    }
+}
+
+async function editRequest<Result>(
+    serviceId: string,
+    url: string,
+    method: string,
+    body?: unknown,
+): Promise<Result> {
+    const result = await request<Result>(url, method, body);
+    reportEdit(serviceId);
+    return result;
+}
+
 export function fetchImageServers(): Promise<ImageServer[]> {
     return request(generateArchesURL(URL_NAMES.imageServers));
 }
 
-// One server, with the services that use it.
-export function fetchImageServer(serverId: string): Promise<ImageServerDetail> {
-    return request(generateArchesURL(URL_NAMES.imageServer, { pk: serverId }));
+// The services that use a server, a page at a time, each with how many of
+// its images are there. search matches titles.
+export function fetchServerServices(
+    serverId: string,
+    page: PageRequest = {},
+    search: string = "",
+    order: ServiceOrder = "title",
+): Promise<Page<ImageServerService>> {
+    const query = pageQuery(page, { search: search || undefined, order });
+    return request(
+        generateArchesURL(
+            URL_NAMES.imageServerServices,
+            { pk: serverId },
+            query,
+        ),
+    );
 }
 
 // Needs the add permission. The first local server becomes the default.
@@ -213,7 +256,7 @@ export function createImageServer(
 export function updateImageServer(
     serverId: string,
     changes: ImageServerChanges,
-): Promise<ImageServerDetail> {
+): Promise<ImageServer> {
     return request(
         generateArchesURL(URL_NAMES.imageServer, { pk: serverId }),
         "PATCH",
@@ -230,7 +273,7 @@ export function deleteImageServer(serverId: string): Promise<void> {
 }
 
 // Tests a saved server's connection; the server comes back with the result.
-export function testImageServer(serverId: string): Promise<ImageServerDetail> {
+export function testImageServer(serverId: string): Promise<ImageServer> {
     return request(
         generateArchesURL(URL_NAMES.imageServerTest, { pk: serverId }),
         "POST",
@@ -300,7 +343,8 @@ export function addImageAddresses(
     serviceId: string,
     images: ImageAddressesRequest,
 ): Promise<ImageAddressesAdded> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.serviceImagesFromUrls, {
             service_id: serviceId,
         }),
@@ -331,7 +375,8 @@ export function addManifestImages(
     canvases: number[],
     afterPosition: number | null,
 ): Promise<ManifestImagesAdded> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.serviceImagesFromManifest, {
             service_id: serviceId,
         }),
@@ -352,21 +397,26 @@ export function checkServiceSource(
 
 // Makes a linked service editable here; it stops following its partner.
 export function copyServiceSource(serviceId: string): Promise<Service> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.sourceCopy, { service_id: serviceId }),
         "POST",
     );
 }
 
-// source: only services made here, or only partners'; all if omitted.
+// A page of the library: all services, most recently edited first, unless
+// filters say otherwise.
 export function fetchServices(
     page: PageRequest = {},
-    search: string = "",
-    source: ServiceSource | null = null,
+    filters: ServiceFilters = {},
 ): Promise<Page<Service>> {
     const query = pageQuery(page, {
-        search: search || undefined,
-        source: source ?? undefined,
+        search: filters.search || undefined,
+        source: filters.source ?? undefined,
+        status: filters.status ?? undefined,
+        server: filters.server ?? undefined,
+        edited_since: filters.editedSince ?? undefined,
+        order: filters.order,
     });
     return request(generateArchesURL(URL_NAMES.services, {}, query));
 }
@@ -391,7 +441,8 @@ export function updateService(
     serviceId: string,
     changes: ServiceChanges,
 ): Promise<Service> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.service, { pk: serviceId }),
         "PATCH",
         changes,
@@ -422,7 +473,8 @@ export function createServiceImage(
     serviceId: string,
     image: NewServiceImage,
 ): Promise<ServiceImage> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.serviceImages, { service_id: serviceId }),
         "POST",
         image,
@@ -467,6 +519,7 @@ export function uploadServiceImage(
         xhr.addEventListener("load", () => {
             const body = parseJson(xhr.responseText);
             if (xhr.status === HTTP_CREATED) {
+                reportEdit(serviceId);
                 resolve(body as ServiceImage);
             } else {
                 reject(errorFromBody(xhr.status, xhr.statusText, body));
@@ -486,7 +539,8 @@ export function updateServiceImage(
     imageId: string,
     changes: ServiceImageChanges,
 ): Promise<ServiceImage> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.serviceImage, {
             service_id: serviceId,
             pk: imageId,
@@ -500,7 +554,8 @@ export function deleteServiceImage(
     serviceId: string,
     imageId: string,
 ): Promise<void> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.serviceImage, {
             service_id: serviceId,
             pk: imageId,
@@ -513,7 +568,8 @@ export function reorderServiceImages(
     serviceId: string,
     imageIds: string[],
 ): Promise<void> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.serviceImagesReorder, {
             service_id: serviceId,
         }),
@@ -539,7 +595,8 @@ export function createSection(
     serviceId: string,
     section: NewSection,
 ): Promise<Section> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.sections, { service_id: serviceId }),
         "POST",
         section,
@@ -551,7 +608,12 @@ export function updateSection(
     sectionId: string,
     changes: SectionChanges,
 ): Promise<Section> {
-    return request(sectionUrl(serviceId, sectionId), "PATCH", changes);
+    return editRequest(
+        serviceId,
+        sectionUrl(serviceId, sectionId),
+        "PATCH",
+        changes,
+    );
 }
 
 export function deleteSection(
@@ -559,7 +621,8 @@ export function deleteSection(
     sectionId: string,
     children: DeleteSectionChildren = "keep",
 ): Promise<void> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(
             URL_NAMES.section,
             { service_id: serviceId, pk: sectionId },
@@ -575,7 +638,8 @@ export function replaceSections(
     serviceId: string,
     sections: SectionTreeEntry[],
 ): Promise<Section[]> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.sections, { service_id: serviceId }),
         "PUT",
         { sections },
@@ -586,7 +650,8 @@ export function indentSection(
     serviceId: string,
     sectionId: string,
 ): Promise<IndentResult> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.sectionIndent, {
             service_id: serviceId,
             pk: sectionId,
@@ -599,7 +664,8 @@ export function outdentSection(
     serviceId: string,
     sectionId: string,
 ): Promise<Section> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.sectionOutdent, {
             service_id: serviceId,
             pk: sectionId,
@@ -619,7 +685,8 @@ export function createField(
     level: FieldLevel,
     label: LanguageMap,
 ): Promise<FieldDefinition> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.fields, { service_id: serviceId }),
         "POST",
         { level, label },
@@ -631,7 +698,8 @@ export function renameField(
     fieldId: string,
     label: LanguageMap,
 ): Promise<FieldDefinition> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.field, {
             service_id: serviceId,
             pk: fieldId,
@@ -642,7 +710,8 @@ export function renameField(
 }
 
 export function deleteField(serviceId: string, fieldId: string): Promise<void> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.field, {
             service_id: serviceId,
             pk: fieldId,
@@ -673,7 +742,8 @@ export function setFieldValue(
     value: LanguageMap,
     target: FieldValueTarget = {},
 ): Promise<FieldValue | undefined> {
-    return request(
+    return editRequest(
+        serviceId,
         generateArchesURL(URL_NAMES.fieldValues, { service_id: serviceId }),
         "PUT",
         { definition: fieldId, value, ...target },

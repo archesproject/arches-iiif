@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -13,13 +13,23 @@ import Tabs from "openvue/tabs";
 import Textarea from "openvue/textarea";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
+import PartnerServiceForm from "@/arches_iiif/components/PartnerServiceForm.vue";
 
 import { ApiError, createService } from "@/arches_iiif/api.ts";
+import { useLibraryLink } from "@/arches_iiif/composables/use-library-link.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
+import { usePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
 import { useServerSetup } from "@/arches_iiif/composables/use-server-setup.ts";
 import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
-import { routeNames } from "@/arches_iiif/route-names.ts";
+import {
+    ADD_IMAGES_QUERY,
+    IMPORT_MANIFEST_QUERY,
+    routeNames,
+} from "@/arches_iiif/route-names.ts";
+import {
+    ACCEPTED_FILES,
+    droppedFiles,
+} from "@/arches_iiif/ServicePage/ImagesTab/image-uploads.ts";
 import { singleLanguageMap } from "@/arches_iiif/utils/language-map.ts";
 
 const TITLE_INPUT_ID = "new-service-title";
@@ -29,21 +39,29 @@ const RESOURCE_INPUT_ID = "new-service-resource";
 const UPLOAD_TAB = "upload";
 const IMPORT_TAB = "import";
 
+const route = useRoute();
 const router = useRouter();
-const { $gettext, current } = useGettext();
+const libraryLink = useLibraryLink();
+const { $gettext, $ngettext, interpolate, current } = useGettext();
 const laterFeatures = useLaterFeatures();
 const servicesChanged = useServicesChanged();
+const pendingUploads = usePendingUploads();
 const { localServers, needsServer, setup, canAdd } = useServerSetup();
 
 const title = ref("");
 const summary = ref("");
 const imageServerId = ref<string | null>(null);
 const isSaving = ref(false);
-const tab = ref<string>(UPLOAD_TAB);
-const isAddingPartner = ref(false);
+const tab = ref<string>(
+    IMPORT_MANIFEST_QUERY in route.query ? IMPORT_TAB : UPLOAD_TAB,
+);
 const titleMissing = ref(false);
 const fieldErrors = ref<Record<string, string[]>>({});
 const formError = ref<string | null>(null);
+// Files dropped or chosen: the new service's Add images opens with them.
+const files = shallowRef<File[]>([]);
+const isDropTarget = ref(false);
+const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 
 // What the administrator's button leads to.
 const setUpText = computed((): string =>
@@ -60,6 +78,17 @@ const dropHelp = computed((): string =>
         : $gettext(
               "JPEG, PNG, TIFF or JPEG 2000, up to 500 MB each. Large images are tiled for deep zoom.",
           ),
+);
+
+const filesText = computed((): string =>
+    interpolate(
+        $ngettext(
+            "%{count} image ready. Once the service is created, it opens in Add images to upload.",
+            "%{count} images ready. Once the service is created, they open in Add images to upload.",
+            files.value.length,
+        ),
+        { count: files.value.length },
+    ),
 );
 
 const titleError = computed((): string | null => {
@@ -79,6 +108,15 @@ watch(localServers, (servers) => {
     imageServerId.value = servers[0]?.id ?? null;
 });
 
+// The default server is saved as none: the service then follows the
+// default, if another server becomes the default later.
+function chosenServerId(): string | null {
+    const chosen = localServers.value.find(
+        (server) => server.id === imageServerId.value,
+    );
+    return chosen?.is_default ? null : imageServerId.value;
+}
+
 async function save(): Promise<void> {
     titleMissing.value = title.value.trim() === "";
     if (titleMissing.value) {
@@ -91,13 +129,22 @@ async function save(): Promise<void> {
         const service = await createService({
             label: singleLanguageMap(title.value, current),
             summary: singleLanguageMap(summary.value, current),
-            image_server: imageServerId.value,
+            image_server: chosenServerId(),
         });
         servicesChanged.notify();
-        await router.push({
-            name: routeNames.service,
-            params: { serviceId: service.id },
-        });
+        if (files.value.length > 0) {
+            pendingUploads.hold(files.value);
+            await router.push({
+                name: routeNames.serviceImages,
+                params: { serviceId: service.id },
+                query: { [ADD_IMAGES_QUERY]: "1" },
+            });
+        } else {
+            await router.push({
+                name: routeNames.service,
+                params: { serviceId: service.id },
+            });
+        }
     } catch (caught) {
         if (
             caught instanceof ApiError &&
@@ -111,6 +158,32 @@ async function save(): Promise<void> {
         isSaving.value = false;
     }
 }
+
+function addFiles(chosen: File[]): void {
+    if (chosen.length > 0 && !needsServer.value) {
+        files.value = [...files.value, ...chosen];
+    }
+}
+
+function openFilePicker(): void {
+    (fileInput.value as HTMLInputElement).click();
+}
+
+function choose(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    addFiles(Array.from(input.files as FileList));
+    // So choosing the same file again still counts as a change.
+    input.value = "";
+}
+
+function drop(event: DragEvent): void {
+    isDropTarget.value = false;
+    addFiles(droppedFiles(event));
+}
+
+function cancel(): void {
+    void router.push(libraryLink.value);
+}
 </script>
 
 <template>
@@ -120,7 +193,7 @@ async function save(): Promise<void> {
                 class="crumbs"
                 :aria-label="$gettext('Breadcrumb')"
             >
-                <router-link :to="{ name: routeNames.library }">
+                <router-link :to="libraryLink">
                     {{ $gettext("Image services") }}
                 </router-link>
                 <span
@@ -158,10 +231,9 @@ async function save(): Promise<void> {
                     "Paste the address of another organization’s IIIF manifest, or a IIIF link copied from a viewer. Link to it, read only, or make an editable copy. Its images stay on their image server, so you don’t need one of your own.",
                 )
             }}</span>
-            <Button
-                variant="outlined"
-                :label="$gettext('Add a partner’s service')"
-                @click="isAddingPartner = true"
+            <PartnerServiceForm
+                class="partner-form"
+                @cancelled="cancel"
             />
         </section>
 
@@ -175,8 +247,23 @@ async function save(): Promise<void> {
             >
                 <div
                     class="drop-area"
-                    :class="{ waiting: needsServer }"
+                    :class="{
+                        waiting: needsServer,
+                        'drop-target': isDropTarget,
+                    }"
+                    @dragover.prevent="isDropTarget = !needsServer"
+                    @dragleave="isDropTarget = false"
+                    @drop.prevent="drop"
                 >
+                    <input
+                        ref="fileInput"
+                        class="file-input"
+                        type="file"
+                        multiple
+                        :accept="ACCEPTED_FILES"
+                        :aria-label="$gettext('Choose image files')"
+                        @change="choose"
+                    />
                     <i
                         class="pi pi-cloud-upload drop-area-icon"
                         aria-hidden="true"
@@ -185,13 +272,34 @@ async function save(): Promise<void> {
                         {{ $gettext("Drop images here") }}
                     </p>
                     <p class="drop-area-help">{{ dropHelp }}</p>
-                    <LaterFeature :message="laterFeatures.upload">
-                        <Button
-                            variant="outlined"
-                            :label="$gettext('Choose files')"
-                            :disabled="true"
-                        />
-                    </LaterFeature>
+                    <Button
+                        variant="outlined"
+                        :label="$gettext('Choose files')"
+                        :disabled="needsServer || isSaving"
+                        @click="openFilePicker"
+                    />
+                    <div
+                        v-if="files.length > 0"
+                        class="chosen-files"
+                        role="status"
+                    >
+                        <span>{{ filesText }}</span>
+                        <ul>
+                            <li
+                                v-for="(file, index) in files"
+                                :key="index"
+                            >
+                                {{ file.name }}
+                            </li>
+                        </ul>
+                        <button
+                            class="clear-files"
+                            type="button"
+                            @click="files = []"
+                        >
+                            {{ $gettext("Clear") }}
+                        </button>
+                    </div>
                 </div>
                 <aside
                     v-if="needsServer"
@@ -208,8 +316,8 @@ async function save(): Promise<void> {
                     <Button
                         variant="outlined"
                         size="small"
-                        :label="$gettext('Add a partner’s service')"
-                        @click="isAddingPartner = true"
+                        :label="$gettext('Import a manifest by URL')"
+                        @click="tab = IMPORT_TAB"
                     />
                 </aside>
             </section>
@@ -370,7 +478,7 @@ async function save(): Promise<void> {
                         as="router-link"
                         variant="outlined"
                         :label="$gettext('Cancel')"
-                        :to="{ name: routeNames.library }"
+                        :to="libraryLink"
                     />
                     <Button
                         type="submit"
@@ -387,8 +495,6 @@ async function save(): Promise<void> {
                 </div>
             </form>
         </div>
-
-        <PartnerServiceDialog v-model:visible="isAddingPartner" />
     </main>
 </template>
 
@@ -585,6 +691,53 @@ async function save(): Promise<void> {
 .new-service-page .partner-option .partner-option-text {
     color: var(--p-text-muted-color);
     font-size: 1.3rem;
+}
+
+.new-service-page .partner-option .partner-form {
+    align-self: stretch;
+    padding-block-start: 0.8rem;
+}
+
+.new-service-page .images .drop-area.drop-target {
+    border-color: var(--p-primary-color);
+    background: var(--p-primary-100);
+}
+
+.new-service-page .images .drop-area .file-input {
+    display: none;
+}
+
+.new-service-page .images .chosen-files {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 1.3rem;
+}
+
+.new-service-page .images .chosen-files ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem 1rem;
+    margin: 0;
+    padding: 0;
+    color: var(--p-text-muted-color);
+    list-style: none;
+}
+
+.new-service-page .images .clear-files {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.new-service-page .images .clear-files:hover {
+    text-decoration: underline;
 }
 
 .new-service-page .images .drop-area.waiting {

@@ -61,7 +61,7 @@ const header = computed((): string =>
 );
 
 const restoreLabel = computed((): string =>
-    interpolate($gettext("Restore Version %{number}"), {
+    interpolate($gettext("Restore version %{number}"), {
         number: props.number,
     }),
 );

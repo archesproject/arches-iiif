@@ -9,15 +9,12 @@ import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useServerSetup } from "@/arches_iiif/composables/use-server-setup.ts";
-import { routeNames } from "@/arches_iiif/route-names.ts";
+import {
+    IMPORT_MANIFEST_QUERY,
+    routeNames,
+} from "@/arches_iiif/route-names.ts";
 
 import type { ImageServer } from "@/arches_iiif/types.ts";
-
-const PARTNER_REQUESTED_EVENT = "partner-requested" as const;
-
-const emit = defineEmits<{
-    (event: typeof PARTNER_REQUESTED_EVENT): void;
-}>();
 
 const { $gettext, interpolate } = useGettext();
 const laterFeatures = useLaterFeatures();
@@ -162,9 +159,13 @@ const readyText = computed((): string =>
                 </div>
                 <div class="actions">
                     <Button
+                        as="router-link"
                         variant="outlined"
                         :label="$gettext('Add a partner\'s service')"
-                        @click="emit(PARTNER_REQUESTED_EVENT)"
+                        :to="{
+                            name: routeNames.newService,
+                            query: { [IMPORT_MANIFEST_QUERY]: null },
+                        }"
                     />
                 </div>
             </div>
@@ -289,7 +290,7 @@ const readyText = computed((): string =>
     color: var(--iiif-tag-warn-color);
 }
 
-.get-started .option .actions .create {
+.get-started .option .actions :deep(a.p-button) {
     text-decoration: none;
 }
 

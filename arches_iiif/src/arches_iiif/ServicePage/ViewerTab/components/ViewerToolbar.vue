@@ -2,10 +2,6 @@
 import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
-
 import type { ViewerTool } from "@/arches_iiif/ServicePage/ViewerTab/types.ts";
 
 const TOOL_USED_EVENT = "tool-used" as const;
@@ -60,7 +56,6 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext } = useGettext();
-const laterFeatures = useLaterFeatures();
 
 const tools = computed((): ToolButton[] => [
     { tool: "zoom-in", label: $gettext("Zoom in"), icon: "pi-search-plus" },
@@ -152,19 +147,6 @@ const fullScreenLabel = computed((): string =>
         >
             {{ $gettext("Contents") }}
         </button>
-        <span
-            class="divider"
-            aria-hidden="true"
-        />
-        <LaterFeature :message="laterFeatures.viewLinks">
-            <button
-                class="outlined"
-                type="button"
-                :disabled="true"
-            >
-                {{ $gettext("Copy link to this view") }}
-            </button>
-        </LaterFeature>
         <span class="spacer" />
         <span
             v-if="props.positionText"

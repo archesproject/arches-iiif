@@ -2,11 +2,9 @@
 import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
-import ServiceActions from "@/arches_iiif/LibraryPage/components/ServiceActions.vue";
+import DeleteServiceButton from "@/arches_iiif/LibraryPage/components/DeleteServiceButton.vue";
+import PublishStatusLine from "@/arches_iiif/LibraryPage/components/PublishStatusLine.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { formatShortDate } from "@/arches_iiif/utils/dates.ts";
 
@@ -22,7 +20,10 @@ const props = defineProps<{
     coverUrl: string | null;
     updatedAt: string;
     publishedVersion: number | null;
+    publishedAt: string | null;
+    hasUnpublishedChanges: boolean;
     source: ServiceRow["source"];
+    annotatedImageCount: number;
 }>();
 
 const emit = defineEmits<{
@@ -30,7 +31,6 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext, $ngettext, interpolate, current } = useGettext();
-const laterFeatures = useLaterFeatures();
 
 const imageCountText = computed((): string =>
     interpolate(
@@ -78,7 +78,6 @@ const sourceText = computed((): string =>
                 />
                 <span>{{ imageCountText }}</span>
             </span>
-            <PublishStatus :published-version="props.publishedVersion" />
         </div>
         <div class="body">
             <div class="heading-row">
@@ -88,11 +87,6 @@ const sourceText = computed((): string =>
                 >
                     {{ title }}
                 </router-link>
-                <ServiceActions
-                    :service-id="serviceId"
-                    :title="title"
-                    @delete-requested="emit(DELETE_REQUESTED_EVENT)"
-                />
             </div>
             <p
                 v-if="summary"
@@ -100,13 +94,22 @@ const sourceText = computed((): string =>
             >
                 {{ summary }}
             </p>
+            <PublishStatusLine
+                class="status-row"
+                :service-id="serviceId"
+                :published-version="props.publishedVersion"
+                :published-at="props.publishedAt"
+                :has-changes="props.hasUnpublishedChanges"
+                :is-linked="props.source === 'linked'"
+                :stacked="true"
+            />
             <div class="footer">
-                <LaterFeature :message="laterFeatures.resourceLinks">
-                    <span class="linked">{{
-                        $gettext("Linked resources")
-                    }}</span>
-                </LaterFeature>
                 <span class="source">{{ sourceText }}</span>
+                <DeleteServiceButton
+                    :title="title"
+                    :annotated-image-count="props.annotatedImageCount"
+                    @delete-requested="emit(DELETE_REQUESTED_EVENT)"
+                />
             </div>
         </div>
     </article>
@@ -118,10 +121,16 @@ const sourceText = computed((): string =>
     flex-direction: column;
     block-size: 100%;
     overflow: hidden;
-    border: 0.1rem solid var(--iiif-card-border);
+    border: 0.2rem solid var(--iiif-card-border);
     border-radius: var(--p-content-border-radius);
     background: var(--p-content-background);
     box-shadow: var(--iiif-card-shadow);
+    transition: border-color 0.15s;
+}
+
+.service-card:hover,
+.service-card:focus-within {
+    border-color: var(--p-primary-color);
 }
 
 .service-card .cover {
@@ -164,12 +173,6 @@ const sourceText = computed((): string =>
     font-size: 1.2rem;
 }
 
-.service-card .cover .status {
-    position: absolute;
-    inset-inline-end: 0.8rem;
-    inset-block-start: 0.8rem;
-}
-
 .service-card .body {
     display: flex;
     flex: 1;
@@ -202,18 +205,20 @@ const sourceText = computed((): string =>
     line-clamp: 2;
 }
 
+.service-card .body .status-row {
+    margin-block-start: auto;
+    padding-block-start: 1rem;
+    border-block-start: 0.1rem solid var(--p-content-border-color);
+}
+
 .service-card .body .footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.8rem;
-    margin-block-start: auto;
-    padding-block-start: 1rem;
-    border-block-start: 0.1rem solid var(--p-content-border-color);
     font-size: 1.2rem;
 }
 
-.service-card .body .footer .linked,
 .service-card .body .footer .source {
     color: var(--p-text-muted-color);
     white-space: nowrap;

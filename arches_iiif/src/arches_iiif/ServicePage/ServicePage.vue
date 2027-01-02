@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef, watch, watchEffect } from "vue";
+import {
+    computed,
+    onUnmounted,
+    reactive,
+    ref,
+    shallowRef,
+    watch,
+    watchEffect,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
@@ -10,7 +18,8 @@ import PartnerNote from "@/arches_iiif/ServicePage/components/PartnerNote.vue";
 import PreviewManifestDialog from "@/arches_iiif/ServicePage/components/PreviewManifestDialog.vue";
 import ServiceHeader from "@/arches_iiif/ServicePage/components/ServiceHeader.vue";
 
-import { ApiError, fetchService } from "@/arches_iiif/api.ts";
+import { ApiError, fetchService, onServiceEdited } from "@/arches_iiif/api.ts";
+import { useLibraryLink } from "@/arches_iiif/composables/use-library-link.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { opensOnViewer } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
@@ -18,6 +27,7 @@ import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { useSourceWording } from "@/arches_iiif/ServicePage/composables/use-source-wording.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
+import type { MovedSection } from "@/arches_iiif/ServicePage/section-moves.ts";
 import type { ServiceEdits } from "@/arches_iiif/ServicePage/service-context.ts";
 import type { Service } from "@/arches_iiif/types.ts";
 
@@ -35,6 +45,7 @@ const props = defineProps<{
 const { $gettext, current } = useGettext();
 const route = useRoute();
 const router = useRouter();
+const libraryLink = useLibraryLink();
 const { hostOf, hostName, checkedText } = useSourceWording();
 
 const service = ref<Service | null>(null);
@@ -42,6 +53,7 @@ const error = ref<string | null>(null);
 const reloads = ref(0);
 
 const filters = reactive(noFilters());
+const movedSections = ref<MovedSection[]>([]);
 const edits = shallowRef<ServiceEdits | null>(null);
 const isPreviewOpen = ref(false);
 const editingLanguage = ref(current);
@@ -55,6 +67,7 @@ provideService({
     reload,
     applyService,
     filters,
+    movedSections,
     edits,
     editingLanguage,
     unsavedEditors,
@@ -97,10 +110,13 @@ watchEffect(async () => {
 // Read only while the service is shown.
 const host = computed(() => hostOf((service.value as Service).source_servers));
 
-// Each service starts unfiltered.
+// Each service starts unfiltered, with no moved sections to point out.
 watch(
     () => props.serviceId,
-    () => Object.assign(filters, noFilters()),
+    () => {
+        Object.assign(filters, noFilters());
+        movedSections.value = [];
+    },
 );
 
 // A link to the service itself opens the tab that suits its size.
@@ -135,8 +151,19 @@ watch([service, () => route.name], ([loaded, routeName]) => {
     }
 });
 
+const stopListening = onServiceEdited(markEdited);
+
+onUnmounted(stopListening);
+
 function reload(): void {
     reloads.value += 1;
+}
+
+// A saved edit is waiting to be published, as the server now records too.
+function markEdited(serviceId: string): void {
+    if (service.value?.id === serviceId) {
+        service.value = { ...service.value, has_unpublished_changes: true };
+    }
 }
 
 function applyService(changed: Service): void {
@@ -155,6 +182,8 @@ function applyService(changed: Service): void {
             :image-count="service.image_count"
             :section-count="service.section_count"
             :published-version="service.published_version"
+            :has-unpublished-changes="service.has_unpublished_changes"
+            :is-publish-tab="route.name === routeNames.servicePublish"
             :is-linked="service.is_linked"
             :source-url="service.source_url"
             :can-save="edits?.hasChanges.value ?? false"
@@ -167,7 +196,7 @@ function applyService(changed: Service): void {
             v-else
             class="header-placeholder"
         >
-            <router-link :to="{ name: routeNames.library }">
+            <router-link :to="libraryLink">
                 {{ $gettext("Image services") }}
             </router-link>
             <Skeleton
@@ -210,10 +239,12 @@ function applyService(changed: Service): void {
 </template>
 
 <style scoped>
+/* As tall as the app leaves it: the header stays and the tab scrolls. */
 .service-page {
     display: flex;
     flex: 1;
     flex-direction: column;
+    min-block-size: 0;
 }
 
 .service-page .header-placeholder {
@@ -230,12 +261,15 @@ function applyService(changed: Service): void {
     text-decoration: none;
 }
 
-/* Each tab sets its own padding, so side panels can reach the edges. */
+/* Each tab sets its own padding, so side panels can reach the edges. A tab
+   that doesn't scroll its own parts (as the Images grid does) scrolls here. */
 .service-page .tab-body {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-inline-size: 0;
+    min-block-size: 0;
+    overflow-y: auto;
 }
 
 .service-page .load-error {

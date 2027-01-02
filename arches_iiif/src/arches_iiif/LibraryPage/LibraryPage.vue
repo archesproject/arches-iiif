@@ -1,60 +1,87 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 import Message from "openvue/message";
 import Paginator from "openvue/paginator";
 import Skeleton from "openvue/skeleton";
-import { useConfirm } from "openvue/useconfirm";
-import { useToast } from "openvue/usetoast";
 
-import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
+import DeleteServiceDialog from "@/arches_iiif/components/DeleteServiceDialog.vue";
 import GetStarted from "@/arches_iiif/LibraryPage/components/GetStarted.vue";
 import LibraryFilters from "@/arches_iiif/LibraryPage/components/LibraryFilters.vue";
 import ServiceCard from "@/arches_iiif/LibraryPage/components/ServiceCard.vue";
 import ServiceTable from "@/arches_iiif/LibraryPage/components/ServiceTable.vue";
 
-import { deleteService } from "@/arches_iiif/api.ts";
-import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
+import { useServiceDeletion } from "@/arches_iiif/composables/use-service-deletion.ts";
 import { useServiceList } from "@/arches_iiif/LibraryPage/composables/use-service-list.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
+import {
+    editedSince,
+    libraryQueryOf,
+    libraryStateOf,
+    rememberLibraryQuery,
+} from "@/arches_iiif/utils/library-query.ts";
 import { plainSummary } from "@/arches_iiif/utils/summary-html.ts";
 
 import type {
     LibraryLayout,
     ServiceRow,
 } from "@/arches_iiif/LibraryPage/types.ts";
-import type { Service, ServiceSource } from "@/arches_iiif/types.ts";
+import type {
+    Service,
+    ServiceFilters,
+    ServiceOrder,
+    ServiceSource,
+    ServiceStatus,
+} from "@/arches_iiif/types.ts";
+import type { EditedWithin } from "@/arches_iiif/utils/library-query.ts";
 
 const PAGE_SIZE = 24;
 const SEARCH_DELAY_MS = 300;
 const COVER_SIZE = 400;
 const LOADING_CARD_COUNT = 5;
 const LAYOUT_STORAGE_KEY = "arches-iiif.library-layout";
-const TOAST_LIFE_MS = 6000;
 
+const route = useRoute();
+const router = useRouter();
 const { $gettext, interpolate, current } = useGettext();
-const confirm = useConfirm();
-const toast = useToast();
-const servicesChanged = useServicesChanged();
 
-const searchText = ref("");
-const search = ref("");
-const source = ref<ServiceSource | null>(null);
-const page = ref(0);
-const isAddingPartner = ref(false);
+// What the address asks for: returning to the library shows it as it was.
+const asked = libraryStateOf(route.query);
+
+const searchText = ref(asked.search);
+const search = ref(asked.search);
+const source = ref<ServiceSource | null>(asked.source);
+const status = ref<ServiceStatus | null>(asked.status);
+const server = ref<string | null>(asked.server);
+const edited = ref<EditedWithin | null>(asked.edited);
+const order = ref<ServiceOrder>(asked.order);
+const page = ref(asked.page);
 const layout = ref<LibraryLayout>(
-    localStorage.getItem(LAYOUT_STORAGE_KEY) === "list" ? "list" : "gallery",
+    asked.layout ??
+        (localStorage.getItem(LAYOUT_STORAGE_KEY) === "list"
+            ? "list"
+            : "gallery"),
 );
+
+const filters = computed((): ServiceFilters => ({
+    search: search.value,
+    source: source.value,
+    status: status.value,
+    server: server.value,
+    editedSince: edited.value ? editedSince(edited.value, new Date()) : null,
+    order: order.value,
+}));
 
 const { services, count, isLoading, error, reload } = useServiceList(
-    search,
+    filters,
     page,
     PAGE_SIZE,
-    source,
 );
+const deletion = useServiceDeletion(reload);
 
 const rows = computed((): ServiceRow[] =>
     services.value.map((service) => ({
@@ -69,12 +96,33 @@ const rows = computed((): ServiceRow[] =>
             : null,
         updatedAt: service.updated_at,
         publishedVersion: service.published_version,
+        publishedAt: service.published_at,
+        hasUnpublishedChanges: service.has_unpublished_changes,
         source: sourceOf(service),
+        annotatedImageCount: service.annotations.image_count,
     })),
 );
 
 const isFiltering = computed(
-    (): boolean => search.value.trim() !== "" || source.value !== null,
+    (): boolean =>
+        search.value.trim() !== "" ||
+        source.value !== null ||
+        status.value !== null ||
+        server.value !== null ||
+        edited.value !== null,
+);
+
+const libraryQuery = computed(() =>
+    libraryQueryOf({
+        search: search.value,
+        source: source.value,
+        status: status.value,
+        server: server.value,
+        edited: edited.value,
+        order: order.value,
+        page: page.value,
+        layout: layout.value,
+    }),
 );
 const isFirstVisit = computed(
     (): boolean =>
@@ -93,13 +141,18 @@ const rangeText = computed((): string => {
     );
 });
 
-const noMatchText = computed((): string =>
-    search.value.trim() === ""
+const noMatchText = computed((): string => {
+    if (search.value.trim() !== "") {
+        return interpolate($gettext("No image services match “%{search}”."), {
+            search: search.value.trim(),
+        });
+    }
+    const onlySource =
+        status.value === null && server.value === null && edited.value === null;
+    return onlySource
         ? $gettext("No image services come from there.")
-        : interpolate($gettext("No image services match “%{search}”."), {
-              search: search.value.trim(),
-          }),
-);
+        : $gettext("No image services match these filters.");
+});
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 watch(searchText, (text) => {
@@ -110,9 +163,27 @@ watch(searchText, (text) => {
     }, SEARCH_DELAY_MS);
 });
 
-watch(source, () => {
+watch([source, status, server, edited, order], () => {
     page.value = 0;
 });
+
+// A page past the end, say after deletions or from an old address: the
+// last page instead.
+watch([count, isLoading], () => {
+    const lastPage = Math.max(0, Math.ceil(count.value / PAGE_SIZE) - 1);
+    if (!isLoading.value && page.value > lastPage) {
+        page.value = lastPage;
+    }
+});
+
+watch(
+    libraryQuery,
+    (query) => {
+        rememberLibraryQuery(query);
+        void router.replace({ query });
+    },
+    { immediate: true },
+);
 
 watch(layout, (mode) => {
     localStorage.setItem(LAYOUT_STORAGE_KEY, mode);
@@ -129,54 +200,17 @@ function changePage(event: { page: number }): void {
     page.value = event.page;
 }
 
-function titleOf(serviceId: string): string {
-    return rows.value.find((row) => row.serviceId === serviceId)?.title ?? "";
-}
-
+// The card and the table ask only for services they show.
 function requestDelete(serviceId: string): void {
-    const title = titleOf(serviceId);
-    confirm.require({
-        header: $gettext("Delete image service?"),
-        message: interpolate(
-            $gettext(
-                "“%{title}” and its images, sections and fields will be deleted. This can't be undone.",
-            ),
-            { title },
-        ),
-        icon: "pi pi-exclamation-triangle",
-        rejectProps: {
-            label: $gettext("Cancel"),
-            severity: "secondary",
-            variant: "outlined",
-        },
-        acceptProps: {
-            label: $gettext("Delete"),
-            severity: "danger",
-        },
-        accept: () => removeService(serviceId, title),
+    const row = rows.value.find(
+        (candidate) => candidate.serviceId === serviceId,
+    ) as ServiceRow;
+    deletion.request({
+        serviceId,
+        title: row.title,
+        imageCount: row.imageCount,
+        publishedVersion: row.publishedVersion,
     });
-}
-
-async function removeService(serviceId: string, title: string): Promise<void> {
-    try {
-        await deleteService(serviceId);
-        toast.add({
-            severity: "success",
-            summary: interpolate($gettext("Deleted “%{title}”"), { title }),
-            life: TOAST_LIFE_MS,
-        });
-        servicesChanged.notify();
-        reload();
-    } catch (caught) {
-        toast.add({
-            severity: "error",
-            summary: interpolate($gettext("“%{title}” wasn't deleted"), {
-                title,
-            }),
-            detail: caught instanceof Error ? caught.message : String(caught),
-            life: TOAST_LIFE_MS,
-        });
-    }
 }
 </script>
 
@@ -186,29 +220,21 @@ async function removeService(serviceId: string, title: string): Promise<void> {
             <div class="intro-text">
                 <h1 class="title">{{ $gettext("Image services") }}</h1>
                 <p class="subtitle">
-                    {{
-                        $gettext(
-                            "IIIF manifests, the images they serve, and the resources that use them.",
-                        )
-                    }}
+                    {{ $gettext("IIIF manifests and the images they serve.") }}
                 </p>
             </div>
-            <Button
-                variant="outlined"
-                :label="$gettext('Add a partner\'s service')"
-                @click="isAddingPartner = true"
-            />
         </div>
 
-        <GetStarted
-            v-if="isFirstVisit"
-            @partner-requested="isAddingPartner = true"
-        />
+        <GetStarted v-if="isFirstVisit" />
 
         <template v-else>
             <LibraryFilters
                 v-model:search="searchText"
                 v-model:source="source"
+                v-model:status="status"
+                v-model:server="server"
+                v-model:edited="edited"
+                v-model:order="order"
                 v-model:layout="layout"
             />
 
@@ -274,7 +300,10 @@ async function removeService(serviceId: string, title: string): Promise<void> {
                             :cover-url="row.coverUrl"
                             :updated-at="row.updatedAt"
                             :published-version="row.publishedVersion"
+                            :published-at="row.publishedAt"
+                            :has-unpublished-changes="row.hasUnpublishedChanges"
                             :source="row.source"
+                            :annotated-image-count="row.annotatedImageCount"
                             @delete-requested="requestDelete(row.serviceId)"
                         />
                     </li>
@@ -302,7 +331,15 @@ async function removeService(serviceId: string, title: string): Promise<void> {
             </template>
         </template>
 
-        <PartnerServiceDialog v-model:visible="isAddingPartner" />
+        <DeleteServiceDialog
+            :visible="deletion.target.value !== null"
+            :title="deletion.target.value?.title ?? ''"
+            :image-count="deletion.target.value?.imageCount ?? 0"
+            :published-version="deletion.target.value?.publishedVersion ?? null"
+            :is-deleting="deletion.isDeleting.value"
+            @confirmed="deletion.confirm"
+            @cancelled="deletion.cancel"
+        />
     </main>
 </template>
 

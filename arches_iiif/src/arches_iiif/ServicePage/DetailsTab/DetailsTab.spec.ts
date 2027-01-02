@@ -8,13 +8,13 @@ import Textarea from "openvue/textarea";
 import Toast from "openvue/toast";
 
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
-import DeleteFieldDialog from "@/arches_iiif/ServicePage/DetailsTab/components/DeleteFieldDialog.vue";
 import LeaveDialog from "@/arches_iiif/ServicePage/DetailsTab/components/LeaveDialog.vue";
 import ProviderDialog from "@/arches_iiif/ServicePage/DetailsTab/components/ProviderDialog.vue";
 import {
     ApiError,
     createField,
     deleteField,
+    deleteService,
     fetchFieldValues,
     fetchFields,
     fetchImageServerSetup,
@@ -65,6 +65,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     createField: vi.fn(),
     renameField: vi.fn(),
     deleteField: vi.fn(),
+    deleteService: vi.fn(),
     setFieldValue: vi.fn(),
 }));
 
@@ -74,7 +75,20 @@ const CC_BY_SA = "http://creativecommons.org/licenses/by-sa/4.0/";
 const LOCAL: ImageServer = makeImageServer({
     id: "local",
     name: "Cantaloupe",
+    upload_directory: "/images",
     is_default: true,
+});
+
+const ARCHIVE: ImageServer = makeImageServer({
+    id: "archive",
+    name: "Archive",
+    upload_directory: "/archive",
+});
+
+// A local server without an upload directory: it takes no uploads.
+const READ_ONLY: ImageServer = makeImageServer({
+    id: "read-only",
+    name: "Read-only",
 });
 
 const PARTNER: ImageServer = makeImageServer({
@@ -179,6 +193,23 @@ async function goTo(router: Router, path: string): Promise<void> {
 
 describe("DetailsTab", () => {
     describe("the Service card", () => {
+        it("explains the required statement below its inputs", async () => {
+            const { wrapper } = await mountTab();
+
+            const field = wrapper
+                .findAll(".panel-field")
+                .find((candidate) =>
+                    candidate.text().startsWith("Required statement"),
+                )!;
+            expect(field.find(".help").exists()).toBe(false);
+            expect(field.find(".note").text()).toBe(
+                "Text every IIIF viewer must show with these images, such as a credit line or a condition of use the image owner requires.",
+            );
+            expect(field.element.lastElementChild).toBe(
+                field.find(".note").element,
+            );
+        });
+
         it("shows the service's fields, with nothing to save", async () => {
             const { wrapper } = await mountTab(
                 makeService({
@@ -232,36 +263,119 @@ describe("DetailsTab", () => {
             ).toBe("No changes to save.");
         });
 
-        it("offers the local image servers, and the service's own partner server", async () => {
-            const { wrapper } = await mountTab();
+        describe("uploads go to", () => {
+            beforeEach(() => {
+                vi.mocked(fetchImageServers).mockResolvedValue([
+                    LOCAL,
+                    ARCHIVE,
+                    READ_ONLY,
+                    PARTNER,
+                ]);
+            });
 
-            expect(
-                selectOf(wrapper, "service-details-image-server")
+            function labels(wrapper: VueWrapper): string[] {
+                return selectOf(wrapper, "service-details-image-server")
                     .props("options")
-                    .map((option: { label: string }) => option.label),
-            ).toEqual(["Cantaloupe · localhost:8182"]);
+                    .map((option: { label: string }) => option.label);
+            }
 
-            const partnered = await mountTab(
-                makeService({ image_server: "partner" }),
-            );
-            expect(
-                selectOf(partnered.wrapper, "service-details-image-server")
-                    .props("options")
-                    .map((option: { value: string }) => option.value),
-            ).toEqual(["local", "partner"]);
-        });
+            it("offers the default, then the servers that take uploads", async () => {
+                const { wrapper } = await mountTab();
 
-        it("names a server by its address as given when it isn't a URL", async () => {
-            vi.mocked(fetchImageServers).mockResolvedValue([
-                { ...LOCAL, base_url: "not a url" },
-            ]);
-            const { wrapper } = await mountTab();
+                expect(wrapper.find(".service-card").text()).toContain(
+                    "Uploads go to",
+                );
+                expect(wrapper.find(".service-card").text()).toContain(
+                    "Images already added stay where they are.",
+                );
+                expect(labels(wrapper)).toEqual([
+                    "The default (Cantaloupe)",
+                    "Cantaloupe · default",
+                    "Archive",
+                ]);
+                expect(
+                    selectOf(wrapper, "service-details-image-server").props(
+                        "modelValue",
+                    ),
+                ).toBe("default");
+            });
 
-            expect(
-                selectOf(wrapper, "service-details-image-server")
-                    .props("options")
-                    .map((option: { label: string }) => option.label),
-            ).toEqual(["Cantaloupe · not a url"]);
+            it("keeps the service's server when it takes no uploads", async () => {
+                const { wrapper } = await mountTab(
+                    makeService({ image_server: "read-only" }),
+                );
+
+                expect(labels(wrapper)).toEqual([
+                    "The default (Cantaloupe)",
+                    "Cantaloupe · default",
+                    "Archive",
+                    "Read-only · takes no uploads",
+                ]);
+            });
+
+            it("saves the default as none", async () => {
+                const { wrapper } = await mountTab(
+                    makeService({ image_server: "archive" }),
+                );
+
+                await choose(
+                    wrapper,
+                    "service-details-image-server",
+                    "default",
+                );
+                await saveButton(wrapper).trigger("click");
+                await flushPromises();
+
+                expect(updateService).toHaveBeenCalledWith("service-1", {
+                    image_server: null,
+                });
+            });
+
+            it("counts the images on each server when there are several", async () => {
+                vi.mocked(fetchServiceImages).mockResolvedValue(
+                    pageOf([
+                        makeImage(1, { image_server: "local" }),
+                        makeImage(2, { image_server: "archive" }),
+                        makeImage(3, { image_server: "local" }),
+                        makeImage(4, { image_server: "gone" }),
+                        makeImage(5, { image_server: "local" }),
+                        makeImage(6),
+                    ]),
+                );
+                const { wrapper } = await mountTab();
+
+                expect(wrapper.find(".uploads-field .note").text()).toBe(
+                    "3 images on Cantaloupe, 1 on Archive, and 1 on an unknown server",
+                );
+            });
+
+            it("says nothing about where the images are when they share one server", async () => {
+                vi.mocked(fetchServiceImages).mockResolvedValue(
+                    pageOf([
+                        makeImage(1, { image_server: "archive" }),
+                        makeImage(2),
+                    ]),
+                );
+                const { wrapper } = await mountTab();
+
+                expect(wrapper.find(".uploads-field .note").exists()).toBe(
+                    false,
+                );
+            });
+
+            it("words a single image on the first server", async () => {
+                vi.mocked(fetchServiceImages).mockResolvedValue(
+                    pageOf([
+                        makeImage(1, { image_server: "local" }),
+                        makeImage(2, { image_server: "archive" }),
+                    ]),
+                );
+                const { wrapper } = await mountTab();
+
+                expect(wrapper.find(".uploads-field .note").text()).toBe(
+                    "1 image on Cantaloupe and 1 on Archive",
+                );
+            });
         });
 
         it("treats a cleared text field as blank", async () => {
@@ -300,7 +414,12 @@ describe("DetailsTab", () => {
                 selectOf(wrapper, "service-details-image-server").props(
                     "options",
                 ),
-            ).toEqual([]);
+            ).toEqual([
+                {
+                    value: "default",
+                    label: "The default (no server takes uploads yet)",
+                },
+            ]);
         });
 
         it("says which image is the cover", async () => {
@@ -637,47 +756,45 @@ describe("DetailsTab", () => {
             await flushPromises();
         }
 
-        it("makes the selected text bold or italic, and saves it as HTML", async () => {
+        it("edits a saved summary without its <p>, and saves a link as HTML", async () => {
             const { wrapper } = await mountTab(
-                makeService({ summary: { en: ["Accounts and bills"] } }),
+                makeService({
+                    summary: {
+                        en: ['<p>See <a href="https://e.org">us</a></p>'],
+                    },
+                }),
             );
-
-            await select(wrapper, 0, 8);
-            await tool(wrapper, "Bold");
             expect(summaryField(wrapper).value).toBe(
-                "<b>Accounts</b> and bills",
+                'See <a href="https://e.org">us</a>',
             );
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+            expect(
+                wrapper.findAll(".summary-tools button").map((b) => b.text()),
+            ).toEqual(["a"]);
+
+            await select(wrapper, 0, 3);
+            await tool(wrapper, "Link");
+            await typeInto("summary-link-address", "https://museum.example");
+            linkButton("Add link").click();
+            await flushPromises();
             expect([
                 summaryField(wrapper).selectionStart,
                 summaryField(wrapper).selectionEnd,
-            ]).toEqual([3, 11]);
-
-            await select(wrapper, 20, 25);
-            await tool(wrapper, "Italic");
-            expect(summaryField(wrapper).value).toBe(
-                "<b>Accounts</b> and <i>bills</i>",
-            );
+            ]).toEqual([40, 40]);
 
             vi.mocked(updateService).mockResolvedValue(makeService());
             await saveButton(wrapper).trigger("click");
             await flushPromises();
 
             expect(updateService).toHaveBeenCalledWith("service-1", {
-                summary: { en: ["<b>Accounts</b> and <i>bills</i>"] },
+                summary: {
+                    en: [
+                        // It starts and ends with a tag, so viewers read it as HTML
+                        // without a <p> around it.
+                        '<a href="https://museum.example">See</a> <a href="https://e.org">us</a>',
+                    ],
+                },
             });
-        });
-
-        it("takes bold away from text that already has it", async () => {
-            const { wrapper } = await mountTab(
-                makeService({ summary: { en: ["<p><b>Accounts</b></p>"] } }),
-            );
-            expect(summaryField(wrapper).value).toBe("<b>Accounts</b>");
-            expect(saveButton(wrapper).element.disabled).toBe(true);
-
-            await select(wrapper, 3, 11);
-            await tool(wrapper, "Bold");
-
-            expect(summaryField(wrapper).value).toBe("Accounts");
         });
 
         it("adds a link to the selected text", async () => {
@@ -1175,6 +1292,41 @@ describe("DetailsTab", () => {
             expect(router.currentRoute.value.name).toBe("service-details");
         });
 
+        it("has nothing to save after stepping to a service with other fields", async () => {
+            vi.mocked(fetchService).mockImplementation(async (id) =>
+                makeService({ id }),
+            );
+            vi.mocked(fetchFields).mockImplementation(async (id) =>
+                id === "service-1"
+                    ? [makeField("collector", "service", "Collector")]
+                    : [makeField("date", "service", "Date")],
+            );
+            const { wrapper, router } = await mountPage(Host, {
+                path: DETAILS_PATH,
+            });
+            await flushPromises();
+
+            await goTo(
+                router,
+                "/plugins/arches-iiif/services/service-2/details",
+            );
+            expect(router.currentRoute.value.params.serviceId).toBe(
+                "service-2",
+            );
+            expect(
+                wrapper
+                    .findAll<HTMLInputElement>(".other-fields-card input")
+                    .map((input) => input.element.value),
+            ).toContain("Date");
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+
+            await goTo(router, "/plugins/arches-iiif");
+            expect(document.body.textContent).not.toContain(
+                "Leave without saving?",
+            );
+            expect(router.currentRoute.value.name).toBe("library");
+        });
+
         it("stays when the dialog is closed", async () => {
             const { wrapper, router } = await mountTab();
             await editTitle(wrapper, "Ledger 1");
@@ -1394,35 +1546,27 @@ describe("DetailsTab", () => {
             expect(manifest(wrapper)).not.toHaveProperty("metadata");
         });
 
-        it("asks before deleting a field with values, and can bring it back", async () => {
+        it("deletes a field with values at once, saying what goes with it, and can bring it back", async () => {
             const { wrapper } = await mountWithFields();
             vi.mocked(deleteField).mockResolvedValue(undefined);
 
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
             await flushPromises();
-            const dialog = document.body.querySelector(".p-dialog")!;
-            expect(dialog.textContent).toContain("Delete “Box”?");
-            expect(dialog.textContent).toContain(
-                "Its values on 3 images go too, when you save.",
+            expect(document.body.querySelector(".p-dialog")).toBeNull();
+            expect(rowTexts(wrapper, "image")[0]).toBe(
+                "Box Deleted on Save, with its values on 3 images",
             );
-            dialogButton("Cancel").click();
-            await flushPromises();
-            expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
-
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
-            await flushPromises();
-            dialogButton("Delete field").click();
-            await flushPromises();
-            expect(rowTexts(wrapper, "image")[0]).toBe("Box Deleted on Save");
             expect(saveButton(wrapper).element.disabled).toBe(false);
 
             await rowOf(wrapper, "image", 0).find(".undo").trigger("click");
             expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
             expect(saveButton(wrapper).element.disabled).toBe(true);
 
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
-            await flushPromises();
-            dialogButton("Delete field").click();
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
             await flushPromises();
             await saveAll(wrapper);
 
@@ -1430,21 +1574,6 @@ describe("DetailsTab", () => {
             expect(rowTexts(wrapper, "image")).toEqual([
                 "Folder 1 of 3 filled",
             ]);
-        });
-
-        it("keeps the field when the delete dialog is closed", async () => {
-            const { wrapper } = await mountWithFields();
-
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
-            await flushPromises();
-            wrapper
-                .findComponent(DeleteFieldDialog)
-                .findComponent({ name: "Dialog" })
-                .vm.$emit("update:visible", false);
-            await flushPromises();
-
-            expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
-            expect(saveButton(wrapper).element.disabled).toBe(true);
         });
 
         it("treats a cleared name or value as blank", async () => {
@@ -1466,31 +1595,100 @@ describe("DetailsTab", () => {
             );
         });
 
-        it("names the values a section field would take with it", async () => {
+        it("names the values a section field takes with it", async () => {
             vi.mocked(fetchFields).mockResolvedValue([
                 makeField("dates", "section", "Dates", 1),
+                makeField("era", "section", "Era", 2),
             ]);
             vi.mocked(fetchSections).mockResolvedValue([
                 makeSection("vol-1", 1, 2),
+                makeSection("vol-2", 3, 3),
             ]);
             const { wrapper } = await mountTab();
 
-            await rowOf(wrapper, "section", 0).find(".remove").trigger("click");
+            await column(wrapper, "section")
+                .find(".remove-all")
+                .trigger("click");
             await flushPromises();
 
-            expect(document.body.textContent).toContain(
-                "Its values on 1 section go too",
+            expect(rowTexts(wrapper, "section")).toEqual([
+                "Dates Deleted on Save, with its value on 1 section",
+                "Era Deleted on Save, with its values on 2 sections",
+            ]);
+        });
+
+        it("deletes every field of a column, and Undo all brings them back", async () => {
+            const { wrapper } = await mountWithFields();
+            vi.mocked(deleteField).mockResolvedValue(undefined);
+            await add(wrapper, "image", "Shelf");
+            expect(column(wrapper, "image").find(".undo").exists()).toBe(false);
+
+            await column(wrapper, "image").find(".remove-all").trigger("click");
+            await flushPromises();
+
+            // The new field goes at once; the saved ones wait for Save.
+            expect(rowTexts(wrapper, "image")).toEqual([
+                "Box Deleted on Save, with its values on 3 images",
+                "Folder Deleted on Save, with its value on 1 image",
+            ]);
+            expect(column(wrapper, "image").find(".remove-all").exists()).toBe(
+                false,
             );
+            expect(rowTexts(wrapper, "service")).toEqual([
+                "Collector A. Smith",
+            ]);
+
+            await column(wrapper, "image")
+                .find(".column-title .undo")
+                .trigger("click");
+            await flushPromises();
+            expect(rowTexts(wrapper, "image")).toEqual([
+                "Box 3 of 3 filled",
+                "Folder 1 of 3 filled",
+            ]);
+            expect(saveButton(wrapper).element.disabled).toBe(true);
+
+            // One already marked stays marked; the rest follow.
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
+            await column(wrapper, "image").find(".remove-all").trigger("click");
+            await column(wrapper, "service")
+                .find(".remove-all")
+                .trigger("click");
+            await flushPromises();
+            await saveAll(wrapper);
+
+            expect(vi.mocked(deleteField).mock.calls).toEqual([
+                ["service-1", "collector"],
+                ["service-1", "box"],
+                ["service-1", "folder"],
+            ]);
+        });
+
+        it("offers no Delete all for an empty column", async () => {
+            vi.mocked(fetchFields).mockResolvedValue([]);
+            const { wrapper } = await mountTab();
+
+            expect(
+                wrapper.findAll(".other-fields-card .remove-all"),
+            ).toHaveLength(0);
         });
 
         it("deletes a field without values, or a new one, without asking", async () => {
             const { wrapper } = await mountWithFields();
             vi.mocked(deleteField).mockResolvedValue(undefined);
 
-            await rowOf(wrapper, "section", 0).find(".remove").trigger("click");
-            await rowOf(wrapper, "service", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "section", 0)
+                .find(".remove button")
+                .trigger("click");
+            await rowOf(wrapper, "service", 0)
+                .find(".remove button")
+                .trigger("click");
             await add(wrapper, "image", "Shelf");
-            await rowOf(wrapper, "image", 2).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 2)
+                .find(".remove button")
+                .trigger("click");
             await flushPromises();
 
             expect(document.body.querySelector(".p-dialog")).toBeNull();
@@ -1513,7 +1711,9 @@ describe("DetailsTab", () => {
             vi.mocked(deleteField).mockResolvedValue(undefined);
             vi.mocked(renameField).mockRejectedValueOnce(new Error("Offline"));
 
-            await rowOf(wrapper, "section", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "section", 0)
+                .find(".remove button")
+                .trigger("click");
             await rowOf(wrapper, "image", 0).find("input").setValue("Boxes");
             await flushPromises();
             await saveAll(wrapper);
@@ -1568,7 +1768,9 @@ describe("DetailsTab", () => {
             const { wrapper } = await mountTab();
             vi.mocked(deleteField).mockRejectedValue("Offline");
 
-            await rowOf(wrapper, "image", 0).find(".remove").trigger("click");
+            await rowOf(wrapper, "image", 0)
+                .find(".remove button")
+                .trigger("click");
             await saveAll(wrapper);
 
             expect(wrapper.find(".details-body > .p-message").text()).toBe(
@@ -1627,45 +1829,6 @@ describe("DetailsTab", () => {
     });
 
     describe("the other cards", () => {
-        it("links to the Sections tab, with the count", async () => {
-            vi.mocked(fetchSections).mockResolvedValue([
-                makeSection("vol-1", 1, 2),
-                makeSection("part", 1, 1, { parent: "vol-1" }),
-            ]);
-            const { wrapper, router } = await mountTab();
-
-            expect(wrapper.find(".sections-link-card h2").text()).toBe(
-                "Sections1 section, 1 inside it",
-            );
-            await wrapper.find(".sections-link-card button").trigger("click");
-            await flushPromises();
-
-            expect(router.currentRoute.value.name).toBe("service-sections");
-        });
-
-        it("offers to add sections when there are none", async () => {
-            const { wrapper } = await mountTab();
-
-            expect(wrapper.find(".sections-link-card").text()).toContain(
-                "None yet",
-            );
-            expect(wrapper.find(".sections-link-card button").text()).toBe(
-                "Add sections",
-            );
-        });
-
-        it("counts only top-level sections when none are inside", async () => {
-            vi.mocked(fetchSections).mockResolvedValue([
-                makeSection("vol-1", 1, 2),
-                makeSection("vol-2", 3, 3),
-            ]);
-            const { wrapper } = await mountTab();
-
-            expect(wrapper.find(".sections-link-card h2").text()).toBe(
-                "Sections2 sections",
-            );
-        });
-
         it("says when the images and fields couldn't be loaded", async () => {
             vi.mocked(fetchSections).mockRejectedValue(new Error("Offline"));
             const { wrapper } = await mountTab();
@@ -1673,6 +1836,100 @@ describe("DetailsTab", () => {
             expect(wrapper.find(".details-body > .p-message").text()).toBe(
                 "Offline",
             );
+        });
+    });
+
+    describe("deleting the service", () => {
+        it("says what goes with it", async () => {
+            vi.mocked(fetchSections).mockResolvedValue([
+                makeSection("vol-1", 1, 2),
+            ]);
+            const { wrapper } = await mountTab();
+
+            const card = wrapper.find(".delete-service-card");
+            expect(card.find("h2").text()).toBe("Delete this service");
+            expect(card.text()).toContain(
+                "Deletes the service with its 12 images, 1 section and 0 other fields. The image files stay on the image server.",
+            );
+            expect(card.find(".published").exists()).toBe(false);
+            expect(card.find(".p-message").exists()).toBe(false);
+        });
+
+        it("warns that a published service's addresses stop working", async () => {
+            const { wrapper } = await mountTab(
+                makeService({ published_version: 4 }),
+            );
+
+            expect(wrapper.find(".delete-service-card .published").text()).toBe(
+                "It's published (version 4): its manifest addresses stop working, and Arches' own copy of the manifest is removed.",
+            );
+        });
+
+        it("deletes it after asking, then opens the library", async () => {
+            vi.mocked(deleteService).mockResolvedValue();
+            const { wrapper, router } = await mountTab(
+                makeService({ published_version: 4 }),
+            );
+            // Unsaved changes don't hold up leaving a deleted service.
+            await editTitle(wrapper, "Ledger, edited");
+
+            await wrapper.find(".delete-service-card button").trigger("click");
+            await flushPromises();
+            const dialog = document.body.querySelector(
+                ".delete-service-dialog",
+            )!;
+            expect(dialog.textContent).toContain("Delete “Ledger”?");
+            expect(dialog.textContent).toContain("Version 4 is live");
+            dialogButton("Delete service").click();
+            await flushPromises();
+
+            expect(deleteService).toHaveBeenCalledWith("service-1");
+            expect(router.currentRoute.value.name).toBe("library");
+            expect(document.body.textContent).toContain("Deleted “Ledger”");
+            expect(wrapper.findComponent(LeaveDialog).exists()).toBe(false);
+        });
+
+        it("stays when it wasn't deleted", async () => {
+            vi.mocked(deleteService).mockRejectedValue(
+                new ApiError(409, "Its images have annotations."),
+            );
+            const { wrapper, router } = await mountTab();
+
+            await wrapper.find(".delete-service-card button").trigger("click");
+            await flushPromises();
+            dialogButton("Delete service").click();
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-details");
+            expect(document.body.textContent).toContain(
+                "“Ledger” wasn't deleted",
+            );
+        });
+
+        it("can't be deleted while annotations point at its images", async () => {
+            const { wrapper } = await mountTab(
+                makeService({
+                    annotations: { image_count: 3, resource_count: 2 },
+                }),
+            );
+
+            const card = wrapper.find(".delete-service-card");
+            expect(card.find(".p-message").text()).toBe(
+                "Arches can't delete it while annotations point at its images: 3 images in 2 resources have annotations. Remove those annotations first, in the resources' IIIF fields.",
+            );
+            expect(card.find("button").attributes("disabled")).toBeDefined();
+        });
+
+        it("names one annotated image in one resource", async () => {
+            const { wrapper } = await mountTab(
+                makeService({
+                    annotations: { image_count: 1, resource_count: 1 },
+                }),
+            );
+
+            expect(
+                wrapper.find(".delete-service-card .p-message").text(),
+            ).toContain("1 image in 1 resource has annotations");
         });
     });
 
@@ -1758,10 +2015,34 @@ describe("DetailsTab for a partner's service", () => {
             wrapper
                 .findAll(".service-card .summary-tools button")
                 .map((button) => button.attributes("disabled")),
-        ).toEqual(["", "", ""]);
+        ).toEqual([""]);
         expect(wrapper.find(".cover-note").text()).toBe(
             "Image 1 · from the partner’s manifest",
         );
+    });
+
+    it("names the partner's server by its address as given when it isn't a URL", async () => {
+        vi.mocked(fetchImageServers).mockResolvedValue([
+            LOCAL,
+            { ...PARTNER, base_url: "not a url" },
+        ]);
+        const { wrapper } = await mountTab({
+            ...linkedService(),
+            source_servers: [
+                {
+                    id: "partner",
+                    name: "Partner museum",
+                    kind: "partner",
+                    owner: "The Museum",
+                },
+            ],
+        });
+
+        expect(
+            selectOf(wrapper, "service-details-image-server")
+                .props("options")
+                .map((option: { label: string }) => option.label),
+        ).toEqual(["Partner museum · not a url"]);
     });
 
     it("shows the partner's server its images are on, with no unsaved change", async () => {
@@ -1783,10 +2064,7 @@ describe("DetailsTab for a partner's service", () => {
             select
                 .props("options")
                 .map((option: { label: string }) => option.label),
-        ).toEqual([
-            "Cantaloupe · localhost:8182",
-            "Partner museum · images.partner.example",
-        ]);
+        ).toEqual(["Partner museum · images.partner.example"]);
         expect(wrapper.find(".service-card").text()).toContain(
             "Where the partner’s images are.",
         );
@@ -1831,12 +2109,10 @@ describe("DetailsTab for a partner's service", () => {
         expect(card.find(".add-field").exists()).toBe(false);
     });
 
-    it("offers to view the sections, and says the manifest is the partner's", async () => {
+    it("says the manifest is the partner's", async () => {
         const { wrapper } = await mountTab(linkedService());
 
-        expect(wrapper.find(".sections-link-card button").text()).toBe(
-            "View sections",
-        );
+        expect(wrapper.find(".sections-link-card").exists()).toBe(false);
         expect(wrapper.find(".manifest-panel p").text()).toBe(
             "This page’s fields as they are in the partner’s manifest. Read only.",
         );

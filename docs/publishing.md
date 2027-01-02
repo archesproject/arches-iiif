@@ -40,7 +40,7 @@ Deleting a service that has been published also deletes core's copy; the delete 
 
 ## Checks
 
-`arches_iiif/checks.py` checks a service for the Publish tab (`GET services/<id>/checks`). Each check is a code with counts, which the tab words; problems come first, then warnings, then checks that passed.
+`arches_iiif/checks.py` checks a service for the Publish tab (`GET services/<id>/checks`). Each check is a code with counts, which the tab words; problems come first, then warnings, then notes, then checks that passed. A note says something worth knowing that isn't wrong, and is shown in grey without counting as a warning.
 
 | Code | Level | When |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Deleting a service that has been published also deletes core's copy; the delete 
 | `images_without_label` / `images_labelled` | warning / passed | Images with no label; viewers show their number |
 | `images_without_rights` / `images_with_rights` | warning / passed | Images with no rights; says whether the service has rights they fall back on |
 | `images_without_summary` | warning | Images with no summary |
-| `images_not_in_section` | warning | Images outside every top-level section, when there are sections |
+| `images_not_in_section` | info (note) | Images outside every top-level section, when there are sections. Allowed: they just aren't in the table of contents. *Show them* opens the Sections tab on the first run of them |
 | `no_sections` | warning | 61 images or more and no sections |
 
 Only problems stop publishing, and `publish()` checks them again itself. Images are checked by fetching `{image_service_url}/info.json`, four at a time, each with a 5-second timeout and the whole check with a 15-second deadline; an image still unanswered at the deadline counts as not responding. Image URLs often go through Arches' own image server proxy, so the check asks the server it runs on: a refused or reset connection is tried once more, which the Django development server needs when several requests arrive at once.
@@ -64,6 +64,16 @@ Only problems stop publishing, and `publish()` checks them again itself. Images 
 - `sections_added`, `sections_removed` and `sections_changed`, by range ID; a section whose smaller sections change isn't counted as changed itself.
 
 Before the first publish there is nothing to compare, and `changes` is `null`.
+
+## Unpublished changes
+
+While edits wait to be published, a library card's status row reads "Version 5 · edits waiting" over a full-width **Publish changes** button, which opens the service's Publish tab; the list view's Status column shows the same, and the service header shows the button beside its "Version 5 live" tag, on every tab but Publish. An up-to-date service reads "Version 2 · published 12 Dec", a draft "Draft · not published yet", and a linked service "Follows the partner’s manifest". Building every manifest would be too slow for the library, so the service keeps a flag, `has_unpublished_changes`:
+
+- every edit sets it: `signals.py` catches each save or delete of the service, its images, sections, fields and field values, and `ordering.reorder_images` sets it itself, as a bulk update sends no signals. Saving only bookkeeping (core's copy, the partner check time, linking) doesn't;
+- publishing clears it, and restoring an older version sets it, as the tables may now differ from what is live;
+- `GET services/<id>/changes` corrects it with the exact comparison above, for an edit put back or a restored version that matches the tables.
+
+In the browser, each write in `api.ts` reports the edit (`onServiceEdited`), so the header shows the tag without reloading the service; the Publish tab corrects it from the comparison too. A draft isn't tagged: all of it is unpublished.
 
 ## Previewing
 

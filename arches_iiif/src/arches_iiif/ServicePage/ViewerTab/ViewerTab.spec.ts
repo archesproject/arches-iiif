@@ -45,6 +45,8 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
 interface FakeViewer {
     handlers: Record<string, (event?: unknown) => void>;
     open: ReturnType<typeof vi.fn>;
+    addTiledImage: ReturnType<typeof vi.fn>;
+    world: { removeItem: ReturnType<typeof vi.fn> };
     destroy: ReturnType<typeof vi.fn>;
     addOverlay: ReturnType<typeof vi.fn>;
     clearOverlays: ReturnType<typeof vi.fn>;
@@ -73,6 +75,7 @@ const Host = defineComponent({
             },
             reload: () => {},
             filters: hostFilters,
+            movedSections: ref([]),
             isReadOnly: hostReadOnly,
             edits: shallowRef(null),
             editingLanguage: ref("en"),
@@ -94,15 +97,48 @@ function viewer(): FakeViewer {
 }
 
 interface OpenedPage {
-    tileSource: string;
+    tileSource: string | { type: string; url: string };
     x: number;
     y: number;
     height: number;
 }
 
-// What the viewer last opened: one image, or the pages of a spread.
-function openedPages(): OpenedPage[] {
+interface AddedTiles extends OpenedPage {
+    success: (event: { item: unknown }) => void;
+    error: () => void;
+}
+
+// The placeholders the viewer last opened, one for each page shown.
+function openedPlaceholders(): OpenedPage[] {
     return viewer().open.mock.calls.at(-1)![0] as OpenedPage[];
+}
+
+// OpenSeadragon shows the placeholders, and the tab adds each page's tiles
+// over them: their calls to addTiledImage.
+function addedTiles(): AddedTiles[] {
+    viewer().handlers.open();
+    return viewer()
+        .addTiledImage.mock.calls.slice(-openedPlaceholders().length)
+        .map((call) => call[0] as AddedTiles);
+}
+
+// What the viewer last showed: one image, or the pages of a spread, from
+// their info.json.
+function openedPages(): OpenedPage[] {
+    return addedTiles().map(({ tileSource, x, y, height }) => ({
+        tileSource,
+        x,
+        y,
+        height,
+    }));
+}
+
+// OpenSeadragon draws a tile of the image.
+async function drawTile(): Promise<void> {
+    viewer().handlers["tile-loaded"]({
+        tiledImage: { source: new OpenSeadragon.IIIFTileSource() },
+    });
+    await flushPromises();
 }
 
 function openedUrl(): string {
@@ -217,7 +253,10 @@ describe("ViewerTab", () => {
         expect(strip).toHaveLength(3);
         expect(strip[1].attributes("aria-current")).toBe("true");
         expect(strip[1].attributes("aria-label")).toBe("Show #2 Page 2");
-        expect(strip[0].find("img").attributes("src")).toBe(
+        // The strip waits for the image's first tiles.
+        expect(strip[0].find("img").exists()).toBe(false);
+        await drawTile();
+        expect(stripImages(wrapper)[0].find("img").attributes("src")).toBe(
             "http://localhost:8182/iiif/3/page-1.jpg/full/!128,128/0/default.jpg",
         );
         expect(wrapper.find(".thumbnail-strip .more").exists()).toBe(false);
@@ -321,7 +360,7 @@ describe("ViewerTab", () => {
     it("says when the image server can't send the image", async () => {
         const { wrapper } = await mountTab(makeImages(2));
 
-        viewer().handlers["open-failed"]();
+        addedTiles()[0].error();
         await flushPromises();
         expect(wrapper.find(".deep-zoom .failed").text()).toContain(
             "couldn't be loaded",
@@ -373,15 +412,13 @@ describe("ViewerTab", () => {
         expect(toolbarButton(wrapper, "Full screen").exists()).toBe(true);
     });
 
-    it("shows the view link disabled, saying it comes later", async () => {
+    it("has no later features in the toolbar", async () => {
         const { wrapper } = await mountTab(makeImages(2));
 
-        const link = wrapper.find(".viewer-toolbar .outlined");
-        expect(link.text()).toBe("Copy link to this view");
-        expect(link.attributes("disabled")).toBeDefined();
-        expect(wrapper.find(".viewer-toolbar").text()).toContain(
-            "is coming in a later release",
+        expect(wrapper.find(".viewer-toolbar").text()).not.toContain(
+            "later release",
         );
+        expect(wrapper.find(".viewer-toolbar .divider").exists()).toBe(false);
     });
 
     it("points an empty service to the Images tab", async () => {
@@ -460,7 +497,11 @@ describe("ViewerTab in a larger service", () => {
         expect(legendItems(wrapper, ".thumbnail-strip")).toEqual([
             "missing metadata",
             "current",
+            "in “Part A”",
         ]);
+        expect(
+            strip.map((image) => image.classes().includes("in-section")),
+        ).toEqual(Array.from({ length: 30 }, (_, index) => index < 12));
         expect(wrapper.find(".overview-bar").exists()).toBe(false);
         expect(wrapper.find(".filter-note").exists()).toBe(false);
         expect(wrapper.find(".image-arrows").text()).toBe("Part A · #5 of 30");
@@ -826,13 +867,15 @@ describe("ViewerTab's contents", () => {
             ["Vol. 2", "40"],
             ["Index", "10"],
         ]);
+        // The smallest section the image is in is pointed out; the one
+        // around it is only marked as holding the image.
         expect(rows.map((row) => row.attributes("aria-current"))).toEqual([
             undefined,
-            "true",
+            undefined,
             "true",
         ]);
-        expect(rows[1].classes()).toEqual(["section-row", "here", "top-level"]);
-        expect(rows[2].classes()).toEqual(["section-row", "here"]);
+        expect(rows[1].classes()).toEqual(["section-row", "here"]);
+        expect(rows[2].classes()).toEqual(["section-row", "here", "focused"]);
         expect((rows[2].element as HTMLElement).style.paddingInlineStart).toBe(
             "2.2rem",
         );
@@ -848,6 +891,52 @@ describe("ViewerTab's contents", () => {
         expect(wrapper.find(".contents-panel .note").text()).toBe(
             "Bars show how many images in each section have complete metadata.",
         );
+    });
+
+    it("points out a picked section and its images until the image leaves it", async () => {
+        volumes();
+        const { wrapper, router } = await mountTab(makeImages(80), "?image=75");
+        const focused = (): string[] =>
+            contentsRows(wrapper)
+                .filter((row) => row.classes().includes("focused"))
+                .map((row) => row.find(".section-label").text());
+        const striped = (): number[] =>
+            stripImages(wrapper)
+                .filter((image) => image.classes().includes("in-section"))
+                .map((image) => Number(image.find(".position").text()));
+
+        expect(focused()).toEqual(["Index"]);
+        expect(striped().every((position) => position >= 71)).toBe(true);
+
+        // Vol. 2 starts before the Index, so it is picked, not the Index.
+        await contentsRows(wrapper)[1].trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.query.image).toBe("41");
+        expect(focused()).toEqual(["Vol. 2"]);
+
+        // Still in Vol. 2, though now in its Index too.
+        await router.push({ query: { image: "75" } });
+        await flushPromises();
+        expect(focused()).toEqual(["Vol. 2"]);
+        expect(striped()).toContain(70);
+
+        await router.push({ query: { image: "10" } });
+        await flushPromises();
+        expect(focused()).toEqual(["Vol. 1"]);
+        expect(striped()).toContain(10);
+        expect(striped()).not.toContain(41);
+    });
+
+    it("points out no section for an image outside them", async () => {
+        sectionsOf(["Part A", 1, 12]);
+        const { wrapper } = await mountTab(makeImages(30), "?image=20");
+
+        expect(wrapper.find(".contents-panel .focused").exists()).toBe(false);
+        expect(wrapper.find(".strip-image.in-section").exists()).toBe(false);
+        expect(legendItems(wrapper, ".thumbnail-strip")).toEqual([
+            "missing metadata",
+            "current",
+        ]);
     });
 
     it("goes to a section, keeping to the filter while it can", async () => {
@@ -1009,6 +1098,231 @@ describe("ViewerTab's cover and start", () => {
         const { wrapper } = await mountTab(makeImages(30));
 
         expect(serviceLinks(wrapper)[0].text()).toBe("Cover image ✓");
+    });
+});
+
+describe("ViewerTab loading images", () => {
+    const INFO = (position: number): string =>
+        `http://localhost:8182/iiif/3/page-${position}.jpg/info.json`;
+    const THUMBNAIL = (position: number): string =>
+        `http://localhost:8182/iiif/3/page-${position}.jpg/full/!128,128/0/default.jpg`;
+    // Each new Image() the tab makes, to preload a thumbnail.
+    let preloaded: string[];
+
+    beforeEach(() => {
+        preloaded = [];
+        vi.stubGlobal(
+            "Image",
+            class {
+                set src(url: string) {
+                    preloaded.push(url);
+                }
+            },
+        );
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    function fetched(): string[] {
+        return vi.mocked(fetch).mock.calls.map((call) => String(call[0]));
+    }
+
+    it("asks for tiles a few at a time, retries them and draws each level as it comes", async () => {
+        await mountTab(makeImages(2));
+
+        expect(openSeadragonMock.mock.calls.at(-1)![0]).toMatchObject({
+            immediateRender: true,
+            imageLoaderLimit: 4,
+            tileRetryMax: 2,
+        });
+    });
+
+    it("shows the strip's thumbnail first, then adds the image's tiles over it", async () => {
+        await mountTab(makeImages(2), "?image=2");
+
+        expect(openedPlaceholders()).toEqual([
+            {
+                tileSource: { type: "image", url: THUMBNAIL(2) },
+                x: 0,
+                y: 0,
+                height: 1,
+            },
+        ]);
+        expect(viewer().addTiledImage).not.toHaveBeenCalled();
+        expect(openedPages()).toEqual([
+            { tileSource: INFO(2), x: 0, y: 0, height: 1 },
+        ]);
+    });
+
+    it("adds the tiles when the placeholder can't be shown, and fits them", async () => {
+        await mountTab(makeImages(2));
+
+        viewer().handlers["open-failed"]();
+        const [tiles] = viewer().addTiledImage.mock.calls.at(-1)!;
+        expect(tiles.tileSource).toBe(INFO(1));
+        expect(viewer().viewport.goHome).not.toHaveBeenCalled();
+
+        tiles.success({ item: {} });
+        expect(viewer().viewport.goHome).toHaveBeenCalledWith(true);
+    });
+
+    it("drops tiles that arrive after another image was opened", async () => {
+        const { wrapper } = await mountTab(makeImages(2));
+        const [first] = addedTiles();
+        first.success({ item: "tiles of #1" });
+        expect(viewer().world.removeItem).not.toHaveBeenCalled();
+        expect(viewer().viewport.goHome).not.toHaveBeenCalled();
+
+        const [late] = addedTiles();
+        await stripImages(wrapper)[1].trigger("click");
+        await flushPromises();
+        late.success({ item: "late tiles of #1" });
+        late.error();
+        await flushPromises();
+
+        expect(viewer().world.removeItem).toHaveBeenCalledWith(
+            "late tiles of #1",
+        );
+        expect(wrapper.find(".deep-zoom .failed").exists()).toBe(false);
+    });
+
+    it("says it is loading until a tile of the image is drawn", async () => {
+        const { wrapper } = await mountTab(makeImages(2));
+        expect(wrapper.find(".deep-zoom .loading").text()).toBe(
+            "Loading image…",
+        );
+
+        // The placeholder's own tile doesn't count.
+        viewer().handlers["tile-loaded"]({ tiledImage: { source: {} } });
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").exists()).toBe(true);
+
+        await drawTile();
+        expect(wrapper.find(".deep-zoom .loading").exists()).toBe(false);
+
+        await stripImages(wrapper)[1].trigger("click");
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").text()).toBe(
+            "Loading image…",
+        );
+    });
+
+    it("says when tiles still fail after being asked for again", async () => {
+        const { wrapper } = await mountTab(makeImages(2));
+        await drawTile();
+        const image = { source: new OpenSeadragon.IIIFTileSource() };
+
+        viewer().handlers["tile-load-failed"]({
+            tiledImage: image,
+            maxReached: false,
+        });
+        viewer().handlers["tile-load-failed"]({
+            tiledImage: { source: {} },
+            maxReached: true,
+        });
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").exists()).toBe(false);
+
+        viewer().handlers["tile-load-failed"]({
+            tiledImage: image,
+            maxReached: true,
+        });
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").text()).toBe(
+            "Parts of this image didn't load. Its image server may be slow or unavailable.",
+        );
+
+        await stripImages(wrapper)[1].trigger("click");
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .loading").text()).toBe(
+            "Loading image…",
+        );
+    });
+
+    it("says the image couldn't be loaded when its info.json fails, not its placeholder", async () => {
+        const { wrapper } = await mountTab(makeImages(2));
+
+        viewer().handlers["open-failed"]();
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .failed").exists()).toBe(false);
+
+        viewer().addTiledImage.mock.calls.at(-1)![0].error();
+        await flushPromises();
+        expect(wrapper.find(".deep-zoom .failed").text()).toContain(
+            "couldn't be loaded",
+        );
+        expect(wrapper.find(".deep-zoom .loading").exists()).toBe(false);
+    });
+
+    it("loads the strip once the image shows, or after a few seconds", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const { wrapper } = await mountTab(makeImages(3));
+        expect(stripImages(wrapper)[1].find("img").exists()).toBe(false);
+
+        vi.advanceTimersByTime(4000);
+        await flushPromises();
+
+        expect(stripImages(wrapper)[1].find("img").attributes("src")).toBe(
+            THUMBNAIL(2),
+        );
+    });
+
+    it("fetches the next image ahead once one shows, each once", async () => {
+        const { wrapper } = await mountTab(makeImages(3));
+        expect(fetched()).toEqual([]);
+
+        await drawTile();
+        expect(fetched()).toEqual([INFO(2)]);
+        expect(preloaded).toEqual([THUMBNAIL(2)]);
+        expect(vi.mocked(fetch).mock.calls[0][1]).toEqual({
+            mode: "cors",
+            credentials: "omit",
+        });
+
+        // Wrapping around to the first, already fetched by the browser.
+        await stripImages(wrapper)[2].trigger("click");
+        await flushPromises();
+        await drawTile();
+        await drawTile();
+        expect(fetched()).toEqual([INFO(2), INFO(1)]);
+
+        await stripImages(wrapper)[0].trigger("click");
+        await flushPromises();
+        await drawTile();
+        expect(fetched()).toEqual([INFO(2), INFO(1)]);
+    });
+
+    it("fetches nothing ahead for a single image, and shrugs off a failed fetch", async () => {
+        vi.mocked(fetch).mockRejectedValue(new Error("offline"));
+        await mountTab(makeImages(2));
+
+        await drawTile();
+        await flushPromises();
+        expect(fetched()).toEqual([INFO(2)]);
+
+        await mountTab(makeImages(1));
+        await drawTile();
+        expect(fetched()).toEqual([INFO(2)]);
+    });
+
+    it("fetches the next spread ahead in the two-page view", async () => {
+        hostService.value = makeService({ behavior: ["paged"] });
+        const { wrapper } = await mountTab(makeImages(6), "?image=2");
+        await layoutButtons(wrapper)[1].trigger("click");
+        await flushPromises();
+
+        await drawTile();
+
+        expect(fetched()).toEqual([INFO(4), INFO(5)]);
+        expect(openedPlaceholders().map((layer) => layer.tileSource)).toEqual([
+            { type: "image", url: THUMBNAIL(2) },
+            { type: "image", url: THUMBNAIL(3) },
+        ]);
     });
 });
 
@@ -1186,13 +1500,13 @@ describe("ViewerTab for a partner's service", () => {
         hostReadOnly.value = true;
     });
 
-    it("shows a larger service's image read only, with no fix panel or contents", async () => {
+    it("shows a larger service's image read only, with contents but no fix panel", async () => {
         volumes();
         const { wrapper } = await mountTab(makeImages(80));
 
         expect(wrapper.find(".fix-image-panel").exists()).toBe(false);
-        expect(contentsToggle(wrapper).exists()).toBe(false);
-        expect(wrapper.find(".contents-panel").exists()).toBe(false);
+        expect(contentsToggle(wrapper).exists()).toBe(true);
+        expect(contentsRows(wrapper).length).toBeGreaterThan(0);
         const panel = wrapper.find(".image-edit-panel");
         expect(panel.find(".read-only-note").exists()).toBe(true);
         expect(panel.find(".actions").exists()).toBe(false);

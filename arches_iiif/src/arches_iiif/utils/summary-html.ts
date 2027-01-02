@@ -1,13 +1,12 @@
-// Summaries with bold, italic and links. IIIF reads a summary as HTML when
-// it starts with "<" and ends with ">", so a formatted summary is saved
-// wrapped in <p>…</p>, and the wrapper is taken off again for editing. The
-// server keeps only b, i, a, br and p (summary_html.py).
+// Summaries with links. IIIF reads a summary as HTML when it starts with
+// "<" and ends with ">", so a summary with markup is saved wrapped in
+// <p>…</p>, and the wrapper is taken off again for editing. The server keeps
+// only b, i, a, br and p (summary_html.py): a partner's manifest may use
+// bold and italic, though nothing here adds them.
 
 const MARKUP = /<\s*\/?\s*[a-z!]/i;
 const ONE_PARAGRAPH = /^<p>((?:(?!<\/?p[\s>]).)*)<\/p>$/is;
 const LINK_PROTOCOLS = ["http:", "https:", "mailto:"];
-
-export type FormatTag = "b" | "i";
 
 // Text with the part to select in the field afterwards.
 export interface TextEdit {
@@ -42,41 +41,6 @@ export function plainSummary(text: string): string {
     const parsed = new DOMParser().parseFromString(text, "text/html");
     // An element's textContent is never null.
     return String(parsed.body.textContent).replace(/\s+/g, " ").trim();
-}
-
-// Puts the selection inside the tag, or takes the tag away when the
-// selection is already just inside one.
-export function toggleTag(
-    text: string,
-    start: number,
-    end: number,
-    tag: FormatTag,
-): TextEdit {
-    const open = `<${tag}>`;
-    const close = `</${tag}>`;
-    const isInside =
-        text.slice(start - open.length, start) === open &&
-        text.slice(end, end + close.length) === close;
-    if (isInside) {
-        return {
-            text:
-                text.slice(0, start - open.length) +
-                text.slice(start, end) +
-                text.slice(end + close.length),
-            start: start - open.length,
-            end: end - open.length,
-        };
-    }
-    return {
-        text:
-            text.slice(0, start) +
-            open +
-            text.slice(start, end) +
-            close +
-            text.slice(end),
-        start: start + open.length,
-        end: end + open.length,
-    };
 }
 
 // Replaces the selection with a link, and puts the cursor after it. The

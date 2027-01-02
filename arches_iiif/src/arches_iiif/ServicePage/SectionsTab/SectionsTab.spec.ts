@@ -33,6 +33,8 @@ import {
 
 import type { DOMWrapper, VueWrapper } from "@vue/test-utils";
 
+import type { MovedSection } from "@/arches_iiif/ServicePage/section-moves.ts";
+
 import type {
     FieldDefinition,
     FieldValue,
@@ -61,6 +63,7 @@ const SECTIONS_PATH = "/plugins/arches-iiif/services/service-1/sections";
 const fetchSectionsMock = vi.mocked(fetchSections);
 const hostService = ref<Service | null>(null);
 const hostFilters = reactive(noFilters());
+const hostMovedSections = ref<MovedSection[]>([]);
 // True for a service linked to a partner's manifest.
 const hostReadOnly = ref(false);
 const hostLanguage = ref("en");
@@ -83,24 +86,6 @@ function makeSectionField(id: string, label: string): FieldDefinition {
         filled_count: 1,
         created_at: "",
         updated_at: "",
-    };
-}
-
-function makeImageField(id: string, label: string): FieldDefinition {
-    return { ...makeSectionField(id, label), level: "image" };
-}
-
-function makeImageValue(
-    definition: string,
-    position: number,
-    text: string,
-): FieldValue {
-    return {
-        id: `${definition}-${position}`,
-        definition,
-        image: `image-${position}`,
-        section: null,
-        value: { en: [text] },
     };
 }
 
@@ -140,6 +125,7 @@ const Host = defineComponent({
             applyService: () => {},
             reload: reloadService,
             filters: hostFilters,
+            movedSections: hostMovedSections,
             isReadOnly: hostReadOnly,
             edits: shallowRef(null),
             editingLanguage: hostLanguage,
@@ -155,6 +141,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     hostService.value = makeService();
     Object.assign(hostFilters, noFilters());
+    hostMovedSections.value = [];
     hostReadOnly.value = false;
     hostLanguage.value = "en";
     vi.mocked(fetchFields).mockResolvedValue([]);
@@ -187,7 +174,9 @@ function toolbarButton(
     name: string,
 ): DOMWrapper<HTMLButtonElement> {
     return wrapper
-        .findAll<HTMLButtonElement>(".outline-toolbar .action")
+        .findAll<HTMLButtonElement>(
+            ".section-row.is-selected .row-actions button",
+        )
         .find((button) => button.text().includes(name))!;
 }
 
@@ -196,6 +185,20 @@ async function open(wrapper: VueWrapper, label: string): Promise<void> {
         .findAll(".section-row .summary")
         .find((summary) => summary.find(".name").text() === label)!
         .trigger("click");
+}
+
+// Types into an input without leaving it (setValue also fires change).
+async function typeInto(
+    input: DOMWrapper<Element>,
+    text: string,
+): Promise<void> {
+    (input.element as HTMLInputElement).value = text;
+    await input.trigger("input");
+}
+
+// The open section's own Delete, on its summary line.
+function deleteButton(wrapper: VueWrapper): DOMWrapper<HTMLButtonElement> {
+    return wrapper.find<HTMLButtonElement>(".section-panel .delete button");
 }
 
 function titleButton(
@@ -232,7 +235,7 @@ describe("SectionsTab", () => {
             expect(router.currentRoute.value.query).toEqual({ add: "1" });
         });
 
-        it("adds a section by hand over every image, and opens it", async () => {
+        it("adds a first section over every image, and opens it", async () => {
             const { wrapper } = await mountTab(makeImages(3));
             const added = makeSection("new", 1, 3, {
                 label: { en: ["New section"] },
@@ -242,6 +245,9 @@ describe("SectionsTab", () => {
 
             expect(wrapper.find(".empty").text()).toContain(
                 "front, back and detail",
+            );
+            expect(wrapper.find(".empty button").text()).toBe(
+                "Add first section",
             );
             await wrapper.find(".empty button").trigger("click");
             await flushPromises();
@@ -256,20 +262,20 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a section at the end.",
             );
-            expect(wrapper.find(".section-row.is-open .name").text()).toBe(
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
                 "New section",
             );
             expect(wrapper.find(".empty").exists()).toBe(false);
         });
 
-        it("offers to create sections from fields, and from labels only when they fall into runs", async () => {
+        it("offers to create sections from labels only when they fall into runs", async () => {
             const { wrapper } = await mountTab(makeImages(20));
 
             expect(
                 wrapper
                     .findAll(".title-line button")
                     .map((button) => button.text()),
-            ).toEqual(["Create from fields…", "+ Add section"]);
+            ).toEqual(["+ Add section"]);
             expect(wrapper.find(".empty").text()).toContain(
                 "front, back and detail",
             );
@@ -333,6 +339,21 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message .undo").exists()).toBe(false);
         });
 
+        it("dismisses the message, and its Undo with it", async () => {
+            const { wrapper } = await mountTab(makeLabelledImages());
+            vi.mocked(replaceSections).mockResolvedValue([]);
+            fetchSectionsMock.mockResolvedValue([VOL_1_RUN, VOL_2_RUN]);
+            await wrapper.find(".empty button").trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".done-message .undo").exists()).toBe(true);
+
+            const dismiss = wrapper.find(".done-message .dismiss");
+            expect(dismiss.attributes("aria-label")).toBe("Dismiss");
+            await dismiss.trigger("click");
+
+            expect(wrapper.find(".done-message").exists()).toBe(false);
+        });
+
         it("replaces the sections there are from the title line", async () => {
             const { wrapper } = await mountTab(makeLabelledImages(), [
                 VOL_1_RUN,
@@ -345,55 +366,8 @@ describe("SectionsTab", () => {
             await flushPromises();
 
             expect(replaceSections).toHaveBeenCalledTimes(1);
-            expect(wrapper.find(".section-row.is-open").exists()).toBe(false);
-        });
-
-        it("creates sections from fields picked in a dialog", async () => {
-            vi.mocked(fetchFields).mockResolvedValue([
-                makeImageField("box", "Box"),
-            ]);
-            vi.mocked(fetchFieldValues).mockResolvedValue(
-                // Image 20 has no box.
-                pageOf(
-                    makeImages(19).map((image) =>
-                        makeImageValue(
-                            "box",
-                            image.position,
-                            image.position <= 12 ? "Box 1" : "Box 2",
-                        ),
-                    ),
-                ),
-            );
-            const { wrapper } = await mountTab(makeImages(20));
-            vi.mocked(replaceSections).mockResolvedValue([]);
-
-            await titleButton(wrapper, "Create from fields…").trigger("click");
-            await flushPromises();
-
-            const dialog = document.body.querySelector(".p-dialog")!;
-            expect(dialog.textContent).toContain("Create sections from fields");
-            expect(dialog.textContent).toContain("Box 1Images 1–12");
-            dialogButton("Create sections").click();
-            await flushPromises();
-
-            expect(replaceSections).toHaveBeenCalledWith("service-1", [
-                {
-                    key: "0",
-                    parent: null,
-                    label: { en: ["Box 1"] },
-                    first_image: "image-1",
-                    last_image: "image-12",
-                },
-                {
-                    key: "1",
-                    parent: null,
-                    label: { en: ["Box 2"] },
-                    first_image: "image-13",
-                    last_image: "image-19",
-                },
-            ]);
-            expect(wrapper.find(".done-message span").text()).toBe(
-                "Created 2 sections from fields.",
+            expect(wrapper.findAll(".section-row")[0].classes()).toContain(
+                "is-selected",
             );
         });
 
@@ -410,7 +384,9 @@ describe("SectionsTab", () => {
             expect(document.body.textContent).toContain(
                 "The sections weren't changed",
             );
-            expect(wrapper.find(".section-row.is-open").exists()).toBe(true);
+            expect(wrapper.find(".section-row.is-selected").exists()).toBe(
+                true,
+            );
             expect(wrapper.find(".done-message").exists()).toBe(false);
         });
     });
@@ -422,7 +398,7 @@ describe("SectionsTab", () => {
             vi.mocked(deleteSection).mockResolvedValue();
             fetchSectionsMock.mockResolvedValue([VOL_1]);
             await open(wrapper, "Vol. 2");
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             dialogButton("Delete").click();
             await flushPromises();
@@ -532,7 +508,7 @@ describe("SectionsTab", () => {
     });
 
     describe("the outline", () => {
-        it("lists the sections as a tree with counts and thumbnails", async () => {
+        it("lists the sections as a tree with counts", async () => {
             const { wrapper } = await mountTab(makeImages(80), [
                 INDEX,
                 VOL_2,
@@ -544,7 +520,7 @@ describe("SectionsTab", () => {
             );
             expect(rowTexts(wrapper)).toEqual([
                 "Vol. 1 Images 1–40 · 40 images",
-                "Vol. 2 Images 41–80 · 40 images 1 smaller section inside",
+                "Vol. 2 Images 41–80 · 40 images",
                 "Index Images 71–80 · 10 images",
             ]);
             const indents = wrapper
@@ -555,11 +531,14 @@ describe("SectionsTab", () => {
                 "padding-inline-start: 0rem;",
                 "padding-inline-start: 2.6rem;",
             ]);
-            expect(
-                wrapper.findAll(".section-row")[2].findAll(".thumbnails img")
-                    .length,
-            ).toBe(3);
-            expect(wrapper.find(".outside").exists()).toBe(false);
+            expect(wrapper.find(".section-row img").exists()).toBe(false);
+            // The first section is selected until one is picked.
+            expect(wrapper.findAll(".section-row")[0].classes()).toContain(
+                "is-selected",
+            );
+            expect(wrapper.find(".section-panel h3 .name").text()).toBe(
+                "Vol. 1",
+            );
             expect(wrapper.find(".deep-note").exists()).toBe(false);
         });
 
@@ -572,7 +551,7 @@ describe("SectionsTab", () => {
                 "Untitled section Image 2 only",
             ]);
             expect(spaced(wrapper.find(".title-line h2"))).toBe(
-                "Sections 1 section",
+                "Sections 1 section · 4 images not in a section",
             );
         });
 
@@ -591,7 +570,7 @@ describe("SectionsTab", () => {
 
             expect(rowTexts(wrapper)).toEqual([
                 "Vol. 1 Images 1–40 · 40 images",
-                "Vol. 2 Images 41–80 · 40 images 1 smaller section inside 1 hidden",
+                "Vol. 2 Images 41–80 · 40 images 1 hidden",
             ]);
             expect(twisty().attributes("aria-expanded")).toBe("false");
             await twisty().trigger("click");
@@ -599,13 +578,84 @@ describe("SectionsTab", () => {
             expect(rowTexts(wrapper)).toHaveLength(3);
         });
 
-        it("counts the images outside every section", async () => {
+        it("counts the images outside every section in the heading", async () => {
             const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
 
-            expect(wrapper.find(".outside strong").text()).toBe(
-                "40 images are not in any section",
+            expect(spaced(wrapper.find(".title-line h2"))).toBe(
+                "Sections 1 section · 40 images not in a section",
             );
-            expect(wrapper.find(".outside button").text()).toBe("Show them");
+        });
+
+        it("points out the sections moving images changed, until reviewed", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "most",
+                    before: { first: 2, last: 70 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "inner",
+                    before: { first: 3, last: 3 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "deleted",
+                    before: { first: 1, last: 1 },
+                    beforeIds: [],
+                },
+            ];
+            const { wrapper } = await mountTab(makeImages(80), [
+                makeSection("most", 1, 79),
+                makeSection("inner", 1, 10, { parent: "most" }),
+            ]);
+
+            expect(wrapper.find(".moved-summary span").text()).toBe(
+                "Moving images changed 2 sections. Check that they hold the right images.",
+            );
+            const moved = wrapper.findAll(".section-row.is-moved");
+            expect(moved).toHaveLength(2);
+            expect(moved[0].find(".reviewed").text()).toBe("Reviewed");
+            expect(moved[0].find(".moved-note").text()).toBe(
+                "Moving images changed this section. It was images 2–70.",
+            );
+            expect(moved[1].find(".moved-note").text()).toBe(
+                "Moving images changed this section. It was image 3 only.",
+            );
+
+            const approveAll = wrapper.find(".moved-summary .reviewed");
+            expect(approveAll.text()).toBe("Mark all sections as approved");
+            await approveAll.trigger("click");
+
+            expect(hostMovedSections.value).toEqual([]);
+            expect(wrapper.find(".moved-summary").exists()).toBe(false);
+            expect(wrapper.find(".section-row.is-moved").exists()).toBe(false);
+        });
+
+        it("leaves out the note when moving images changed one section", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "vol-1",
+                    before: { first: 1, last: 30 },
+                    beforeIds: [],
+                },
+            ];
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+
+            expect(wrapper.find(".moved-summary").exists()).toBe(false);
+            expect(
+                wrapper.find(".section-row.is-moved .reviewed").exists(),
+            ).toBe(true);
+        });
+
+        it("counts a single image outside the sections", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [
+                makeSection("most", 1, 79),
+                makeSection("inner", 1, 10, { parent: "most" }),
+            ]);
+
+            expect(spaced(wrapper.find(".title-line h2"))).toBe(
+                "Sections 1 section, 1 inside it · 1 image not in a section",
+            );
         });
 
         it("notes an outline four levels deep", async () => {
@@ -642,9 +692,14 @@ describe("SectionsTab", () => {
                 INDEX,
             ]);
 
+            // The links show on the selected row only.
+            expect(wrapper.findAll(".row-actions")).toHaveLength(1);
             expect(
-                spaced(wrapper.find(".outline-toolbar .selected-path")),
-            ).toBe("Selected: Vol. 1");
+                wrapper
+                    .findAll(".section-row")[0]
+                    .find(".row-actions")
+                    .exists(),
+            ).toBe(true);
             expect(toolbarButton(wrapper, "Indent").element.disabled).toBe(
                 true,
             );
@@ -657,9 +712,6 @@ describe("SectionsTab", () => {
 
             await open(wrapper, "Index");
 
-            expect(
-                spaced(wrapper.find(".outline-toolbar .selected-path")),
-            ).toBe("Selected: Vol. 2 › Index");
             expect(toolbarButton(wrapper, "Outdent").element.disabled).toBe(
                 false,
             );
@@ -669,7 +721,10 @@ describe("SectionsTab", () => {
 
             await open(wrapper, "Index");
 
-            expect(wrapper.find(".section-row.is-open").exists()).toBe(false);
+            // Picking it again keeps it selected.
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
+                "Index",
+            );
         });
 
         it("indents a section into the one above, which can grow", async () => {
@@ -695,9 +750,7 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "“Vol. 2” is now inside “Vol. 1”, which now runs to image 80 to hold it.",
             );
-            expect(rowTexts(wrapper)[0]).toBe(
-                "Vol. 1 Images 1–80 · 80 images 1 smaller section inside",
-            );
+            expect(rowTexts(wrapper)[0]).toBe("Vol. 1 Images 1–80 · 80 images");
         });
 
         it("indents without growing the section above", async () => {
@@ -784,9 +837,7 @@ describe("SectionsTab", () => {
             // Hidden sections inside show again to show the new one.
             await wrapper.find(".section-row .twisty").trigger("click");
             await open(wrapper, "Vol. 2");
-            await toolbarButton(wrapper, "Smaller section inside").trigger(
-                "click",
-            );
+            await toolbarButton(wrapper, "Inner section").trigger("click");
             await flushPromises();
 
             expect(createSection).toHaveBeenLastCalledWith("service-1", {
@@ -798,7 +849,7 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a smaller section inside “Vol. 2”.",
             );
-            expect(wrapper.find(".section-row.is-open .name").text()).toBe(
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
                 "New section",
             );
         });
@@ -826,7 +877,7 @@ describe("SectionsTab", () => {
             await flushPromises();
 
             expect(document.body.textContent).toContain("Offline");
-            expect(wrapper.find(".section-row.is-open .name").text()).toBe(
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
                 "Vol. 2",
             );
         });
@@ -846,7 +897,7 @@ describe("SectionsTab", () => {
             ]);
 
             await open(wrapper, "Vol. 2");
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
 
             const dialog = document.body.querySelector(".p-dialog")!;
@@ -865,7 +916,9 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "Deleted “Vol. 2”. 1 smaller section moved up a level. Its images are still in the service.",
             );
-            expect(wrapper.find(".section-row.is-open").exists()).toBe(false);
+            expect(wrapper.findAll(".section-row")[0].classes()).toContain(
+                "is-selected",
+            );
         });
 
         it("can delete the sections inside too", async () => {
@@ -882,7 +935,7 @@ describe("SectionsTab", () => {
             fetchSectionsMock.mockResolvedValue([]);
 
             await open(wrapper, "Index");
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             expect(
                 document.body.querySelector(".p-dialog")!.textContent,
@@ -913,7 +966,7 @@ describe("SectionsTab", () => {
                 INDEX,
             ]);
             await open(wrapper, "Vol. 2");
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
 
             document.body
@@ -944,7 +997,8 @@ describe("SectionsTab", () => {
             vi.mocked(deleteSection).mockResolvedValue();
             fetchSectionsMock.mockResolvedValue([]);
 
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await open(wrapper, "Untitled section");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             dialogButton("Delete section").click();
             await flushPromises();
@@ -959,7 +1013,8 @@ describe("SectionsTab", () => {
             vi.mocked(deleteSection).mockResolvedValue();
             fetchSectionsMock.mockResolvedValue([]);
 
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await open(wrapper, "Vol. 1");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             expect(
                 document.body.querySelector(".p-dialog fieldset"),
@@ -969,7 +1024,7 @@ describe("SectionsTab", () => {
 
             expect(deleteSection).not.toHaveBeenCalled();
 
-            await toolbarButton(wrapper, "Delete").trigger("click");
+            await deleteButton(wrapper).trigger("click");
             await flushPromises();
             dialogButton("Delete section").click();
             await flushPromises();
@@ -981,7 +1036,7 @@ describe("SectionsTab", () => {
         });
     });
 
-    describe("an open section", () => {
+    describe("the selected section's panel", () => {
         it("saves a new label in the language shown", async () => {
             const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
             vi.mocked(updateSection).mockResolvedValue(VOL_1);
@@ -999,6 +1054,170 @@ describe("SectionsTab", () => {
                 label: { en: ["Volume 1"] },
             });
             expect(reloadService).toHaveBeenCalled();
+        });
+
+        it("shows the selected section beside the outline, with Save and Delete", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [
+                VOL_1,
+                VOL_2,
+                INDEX,
+            ]);
+            const panel = (): DOMWrapper<Element> =>
+                wrapper.find(".section-panel");
+
+            expect(panel().find("h3 .name").text()).toBe("Vol. 1");
+            expect(panel().find(".path").exists()).toBe(false);
+            expect(panel().find(".section-editor").exists()).toBe(true);
+            await open(wrapper, "Index");
+
+            expect(panel().find(".path").text()).toBe("Vol. 2");
+            expect(panel().find("h3").text()).toBe(
+                "Index" + "Images 71–80 · 10 images",
+            );
+            expect(panel().find(".save").text()).toBe("Save");
+            expect(deleteButton(wrapper).attributes("aria-label")).toBe(
+                "Delete Index",
+            );
+            expect(
+                wrapper.find<HTMLInputElement>("#section-label-index").element
+                    .value,
+            ).toBe("Index");
+        });
+
+        it("folds and unfolds the whole outline", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [
+                VOL_1,
+                VOL_2,
+                INDEX,
+            ]);
+
+            await wrapper.find(".tree-tools .collapse-all").trigger("click");
+            expect(rowTexts(wrapper)).toHaveLength(2);
+            await wrapper.find(".tree-tools .expand-all").trigger("click");
+            expect(rowTexts(wrapper)).toHaveLength(3);
+        });
+
+        it("explains the order, and offers no folding when no section is inside another", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+
+            expect(wrapper.find(".tree-tools .expand-all").exists()).toBe(
+                false,
+            );
+            expect(wrapper.find(".tree-tools .order-note").text()).toBe(
+                "Listed in image order: by first image, and of two that start together, the longer first. To move a section, change its From and To images.",
+            );
+        });
+
+        it("saves the label and edges still being typed in one change with Save, then says so", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "vol-2",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "index",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+            ];
+            const { wrapper } = await mountTab(makeImages(80), [VOL_2, INDEX]);
+            vi.mocked(updateSection).mockResolvedValue(INDEX);
+            await open(wrapper, "Index");
+
+            await typeInto(wrapper.find(".section-editor input"), "Indexes");
+            const edges = wrapper.findAllComponents(InputNumber);
+            edges[0].vm.$emit("update:modelValue", 70);
+            await edges[0].vm.$nextTick();
+            const save = wrapper.find(".section-panel .save");
+            const press = new MouseEvent("mousedown", { cancelable: true });
+            save.element.dispatchEvent(press);
+            expect(press.defaultPrevented).toBe(true);
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+            try {
+                await save.trigger("click");
+                await flushPromises();
+
+                expect(updateSection).toHaveBeenCalledTimes(1);
+                expect(updateSection).toHaveBeenCalledWith(
+                    "service-1",
+                    "index",
+                    {
+                        label: { en: ["Indexes"] },
+                        first_image: "image-70",
+                        last_image: "image-80",
+                    },
+                );
+                expect(wrapper.find(".section-panel .saved").text()).toBe(
+                    "Saved",
+                );
+                expect(hostMovedSections.value.map((m) => m.sectionId)).toEqual(
+                    ["vol-2"],
+                );
+
+                vi.advanceTimersByTime(3000);
+                await flushPromises();
+                expect(wrapper.find(".section-panel .saved").exists()).toBe(
+                    false,
+                );
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("doesn't save again when Save disables the field being typed in", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+            let finishSaving = (): void => {};
+            vi.mocked(updateSection).mockReturnValue(
+                new Promise((resolve) => {
+                    finishSaving = () => resolve(VOL_1);
+                }),
+            );
+            await open(wrapper, "Vol. 1");
+            const label = wrapper.find(".section-editor input");
+
+            await typeInto(label, "Volume 1");
+            await wrapper.find(".section-panel .save").trigger("click");
+            // Disabling it fires change; trigger() skips a disabled field.
+            label.element.dispatchEvent(new Event("change"));
+            wrapper
+                .findAllComponents(InputNumber)[0]
+                .vm.$emit("blur", new FocusEvent("blur"));
+            await flushPromises();
+            finishSaving();
+            await flushPromises();
+
+            expect(updateSection).toHaveBeenCalledTimes(1);
+        });
+
+        it("says Saved with nothing to save, until another section opens", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1, VOL_2]);
+            await open(wrapper, "Vol. 1");
+
+            await wrapper.find(".section-panel .save").trigger("click");
+            await flushPromises();
+
+            expect(updateSection).not.toHaveBeenCalled();
+            expect(wrapper.find(".section-panel .saved").exists()).toBe(true);
+
+            await open(wrapper, "Vol. 2");
+            await open(wrapper, "Vol. 1");
+            expect(wrapper.find(".section-panel .saved").exists()).toBe(false);
+        });
+
+        it("doesn't say Saved when Save fails", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+            vi.mocked(updateSection).mockRejectedValue(new Error("Offline"));
+            await open(wrapper, "Vol. 1");
+
+            await typeInto(wrapper.find(".section-editor input"), "Volume 1");
+            await wrapper.find(".section-panel .save").trigger("click");
+            await flushPromises();
+
+            expect(wrapper.find(".section-editor .save-error").text()).toBe(
+                "Offline",
+            );
+            expect(wrapper.find(".section-panel .saved").exists()).toBe(false);
         });
 
         it("edits the label in the page's editing language", async () => {
@@ -1043,6 +1262,53 @@ describe("SectionsTab", () => {
             );
         });
 
+        it("stops pointing out a moved section once reviewed or its images are set", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "vol-2",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "index",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+            ];
+            const { wrapper } = await mountTab(makeImages(80), [VOL_2, INDEX]);
+            const reviewed = wrapper.find(".section-row.is-moved .reviewed");
+            expect(reviewed.text()).toBe("Reviewed");
+            expect(reviewed.attributes("aria-label")).toBe(
+                "Mark Vol. 2 as reviewed",
+            );
+
+            await reviewed.trigger("click");
+            expect(hostMovedSections.value.map((m) => m.sectionId)).toEqual([
+                "index",
+            ]);
+
+            // A label alone, or an edge that isn't saved, leaves it marked.
+            await open(wrapper, "Index");
+            vi.mocked(updateSection).mockResolvedValue(INDEX);
+            await typeInto(wrapper.find(".section-editor input"), "Indexes");
+            await wrapper.find(".section-panel .save").trigger("click");
+            await flushPromises();
+            vi.mocked(updateSection).mockRejectedValueOnce(new Error("No"));
+            const edges = wrapper.findAllComponents(InputNumber);
+            edges[0].vm.$emit("update:modelValue", 72);
+            await edges[0].vm.$nextTick();
+            edges[0].vm.$emit("blur", new FocusEvent("blur"));
+            await flushPromises();
+            expect(hostMovedSections.value).toHaveLength(1);
+
+            edges[0].vm.$emit("update:modelValue", 73);
+            await edges[0].vm.$nextTick();
+            edges[0].vm.$emit("blur", new FocusEvent("blur"));
+            await flushPromises();
+            expect(hostMovedSections.value).toEqual([]);
+            expect(wrapper.find(".section-row.is-moved").exists()).toBe(false);
+        });
+
         it("moves its edges, and says why a move wasn't saved", async () => {
             const { wrapper } = await mountTab(makeImages(80), [VOL_2, INDEX]);
             await open(wrapper, "Index");
@@ -1051,13 +1317,13 @@ describe("SectionsTab", () => {
                 new Error("A section has to sit inside its parent's images."),
             );
 
-            edges[0].vm.$emit("update:modelValue", 30);
+            edges[0].vm.$emit("update:modelValue", 72);
             await edges[0].vm.$nextTick();
             edges[0].vm.$emit("blur", new FocusEvent("blur"));
             await flushPromises();
 
             expect(updateSection).toHaveBeenCalledWith("service-1", "index", {
-                first_image: "image-30",
+                first_image: "image-72",
                 last_image: "image-80",
             });
             expect(wrapper.find(".section-editor .save-error").text()).toBe(
@@ -1066,6 +1332,149 @@ describe("SectionsTab", () => {
             expect(
                 wrapper.findAllComponents(InputNumber)[0].props("modelValue"),
             ).toBe(71);
+        });
+
+        describe("an inner section's edges", () => {
+            const CHAPTER = makeSection("chapter", 11, 20, {
+                parent: "vol-1",
+                label: { en: ["Chapter"] },
+            });
+
+            async function openChapter() {
+                const mounted = await mountTab(makeImages(80), [
+                    VOL_1,
+                    CHAPTER,
+                ]);
+                await open(mounted.wrapper, "Chapter");
+                return mounted;
+            }
+
+            async function typeEdge(
+                wrapper: VueWrapper,
+                index: number,
+                value: number | null,
+            ): Promise<void> {
+                wrapper
+                    .findAllComponents(InputNumber)
+                    [index].vm.$emit("input", { value });
+                await flushPromises();
+            }
+
+            it("says which of its parent's images it can use", async () => {
+                const { wrapper } = await openChapter();
+
+                expect(wrapper.find(".range-hint").text()).toBe(
+                    "Inside “Vol. 1”, so it can only use images 1–40.",
+                );
+                await open(wrapper, "Vol. 1");
+                expect(wrapper.find(".range-hint").exists()).toBe(false);
+            });
+
+            it("warns of an end after its parent's, and doesn't save it", async () => {
+                const { wrapper } = await openChapter();
+
+                await typeEdge(wrapper, 1, 45);
+
+                expect(wrapper.find(".range-warning").text()).toBe(
+                    "An inner section can't end after its parent section: “Vol. 1” ends at image 40.",
+                );
+                expect(wrapper.find(".range-hint").exists()).toBe(false);
+                wrapper
+                    .findAllComponents(InputNumber)[1]
+                    .vm.$emit("blur", new FocusEvent("blur"));
+                await wrapper.find(".section-panel .save").trigger("click");
+                await flushPromises();
+
+                expect(updateSection).not.toHaveBeenCalled();
+                expect(wrapper.find(".section-panel .saved").exists()).toBe(
+                    false,
+                );
+
+                await typeEdge(wrapper, 1, 40);
+                expect(wrapper.find(".range-warning").exists()).toBe(false);
+            });
+
+            async function pickTile(
+                wrapper: VueWrapper,
+                position: number,
+            ): Promise<void> {
+                await wrapper
+                    .findAll(".section-images .image-tile")
+                    .find(
+                        (tile) => tile.find(".number").text() === `${position}`,
+                    )!
+                    .trigger("click");
+            }
+
+            function edgeButtons(wrapper: VueWrapper): [string, boolean][] {
+                return wrapper
+                    .findAll<HTMLButtonElement>(".edge-moves button")
+                    .map((button) => [button.text(), button.element.disabled]);
+            }
+
+            it("can't move its start to an image before its parent's", async () => {
+                const { wrapper } = await mountTab(makeImages(80), [
+                    VOL_2,
+                    makeSection("early", 41, 45, {
+                        parent: "vol-2",
+                        label: { en: ["Early"] },
+                    }),
+                ]);
+                await open(wrapper, "Early");
+
+                await pickTile(wrapper, 38);
+
+                expect(edgeButtons(wrapper)).toEqual([
+                    ["Start “Early” here", true],
+                    ["End it here", true],
+                    ["Start a smaller section here", true],
+                ]);
+                expect(wrapper.find(".parent-warning").text()).toBe(
+                    "An inner section can't start before its parent section: “Vol. 2” starts at image 41.",
+                );
+
+                await pickTile(wrapper, 43);
+                expect(wrapper.find(".parent-warning").exists()).toBe(false);
+                expect(edgeButtons(wrapper)[0]).toEqual([
+                    "Start “Early” here",
+                    false,
+                ]);
+            });
+
+            it("can't move its end to an image after its parent's", async () => {
+                const { wrapper } = await mountTab(makeImages(80), [
+                    VOL_1,
+                    makeSection("late", 36, 40, {
+                        parent: "vol-1",
+                        label: { en: ["Late"] },
+                    }),
+                ]);
+                await open(wrapper, "Late");
+
+                await pickTile(wrapper, 42);
+
+                expect(edgeButtons(wrapper)[1]).toEqual(["End it here", true]);
+                expect(wrapper.find(".parent-warning").text()).toBe(
+                    "An inner section can't end after its parent section: “Vol. 1” ends at image 40.",
+                );
+            });
+
+            it("warns of a start before its parent's, but not of a cleared one", async () => {
+                const { wrapper } = await mountTab(makeImages(80), [
+                    VOL_2,
+                    INDEX,
+                ]);
+                await open(wrapper, "Index");
+
+                await typeEdge(wrapper, 0, 30);
+
+                expect(wrapper.find(".range-warning").text()).toBe(
+                    "An inner section can't start before its parent section: “Vol. 2” starts at image 41.",
+                );
+
+                await typeEdge(wrapper, 0, null);
+                expect(wrapper.find(".range-warning").exists()).toBe(false);
+            });
         });
 
         it("leaves unchanged fields and blank edges alone", async () => {
@@ -1299,7 +1708,7 @@ describe("SectionsTab", () => {
             expect(wrapper.find(".done-message span").text()).toBe(
                 "Added a smaller section inside “Part”, from image 11.",
             );
-            expect(wrapper.find(".section-row.is-open .name").text()).toBe(
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
                 "New section",
             );
         });
@@ -1350,6 +1759,10 @@ describe("SectionsTab", () => {
             ]);
             vi.mocked(setFieldValue).mockResolvedValue(undefined);
             const input = wrapper.find(".section-fields .field-row input");
+            expect(input.classes()).not.toContain("read-only");
+            expect(
+                wrapper.find(".section-editor .own-fields").classes(),
+            ).not.toContain("read-only");
 
             await input.setValue("1921–1931");
             await input.trigger("change");
@@ -1473,16 +1886,265 @@ describe("SectionsTab", () => {
         });
     });
 
-    it("shows the images outside every section on the Images tab", async () => {
-        const { wrapper, router } = await mountTab(makeImages(80), [VOL_1]);
-        hostFilters.sectionId = "vol-1";
+    describe("images not in a section", () => {
+        // Images 11–20, 41–60 and 80 are in no section.
+        const FRONT = makeSection("front", 1, 10, {
+            label: { en: ["Front"] },
+        });
+        const MIDDLE = makeSection("middle", 21, 40, {
+            label: { en: ["Middle"] },
+        });
+        const PART = makeSection("part", 21, 30, {
+            parent: "middle",
+            label: { en: ["Part"] },
+        });
+        const BACK = makeSection("back", 61, 79, { label: { en: ["Back"] } });
+        const SECTIONS = [BACK, PART, MIDDLE, FRONT];
 
-        await wrapper.find(".outside button").trigger("click");
-        await flushPromises();
+        function entryTexts(wrapper: VueWrapper): string[] {
+            return wrapper
+                .findAll(".section-list li")
+                .map((item) =>
+                    item.find(".gap-row").exists()
+                        ? spaced(item.find(".gap-row"))
+                        : spaced(item.find(".summary")),
+                );
+        }
 
-        expect(router.currentRoute.value.name).toBe("service-images");
-        expect(hostFilters.outsideSections).toBe(true);
-        expect(hostFilters.sectionId).toBeNull();
+        async function pickGap(wrapper: VueWrapper, index: number) {
+            await wrapper.findAll(".gap-row")[index].trigger("click");
+        }
+
+        it("lists each run in its place between the sections", async () => {
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+
+            expect(entryTexts(wrapper)).toEqual([
+                "Front Images 1–10 · 10 images",
+                "Not in a section Images 11–20 · 10 images",
+                "Middle Images 21–40 · 20 images",
+                "Part Images 21–30 · 10 images",
+                "Not in a section Images 41–60 · 20 images",
+                "Back Images 61–79 · 19 images",
+                "Not in a section Image 80 only",
+            ]);
+            const indents = wrapper
+                .findAll(".section-list li")
+                .map((item) => item.attributes("style"));
+            expect(indents[1]).toBe("padding-inline-start: 0rem;");
+            expect(spaced(wrapper.find(".title-line h2"))).toBe(
+                "Sections 3 sections, 1 inside them · 31 images not in a section",
+            );
+            expect(wrapper.find(".gap-row.is-selected").exists()).toBe(false);
+        });
+
+        it("shows a picked run beside the outline, instead of a section", async () => {
+            const { wrapper, router } = await mountTab(
+                makeImages(80),
+                SECTIONS,
+            );
+
+            await pickGap(wrapper, 0);
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-sections");
+            const gapRow = wrapper.findAll(".gap-row")[0];
+            expect(gapRow.classes()).toContain("is-selected");
+            expect(gapRow.attributes("aria-current")).toBe("true");
+            expect(wrapper.find(".section-row.is-selected").exists()).toBe(
+                false,
+            );
+            expect(wrapper.find(".section-panel").exists()).toBe(false);
+            const panel = wrapper.find(".gap-panel");
+            expect(panel.find("h3").text()).toBe("Images 11–20 · 10 images");
+            expect(panel.find(".note").text()).toBe(
+                "Viewers still show these images, in order; they just aren't in the table of contents. To list them there, add them to a section beside them or make a section of their own.",
+            );
+            const tiles = panel.findAll(".image-tile");
+            expect(tiles.map((tile) => tile.find(".number").text())).toEqual([
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20",
+            ]);
+            expect(tiles[0].attributes("title")).toBe(
+                "Open image 11 in the Viewer",
+            );
+            expect(
+                panel.findAll(".gap-actions button").map((b) => b.text()),
+            ).toEqual([
+                "Add to “Front”",
+                "Add to “Middle”",
+                "Make a section of these",
+            ]);
+
+            await wrapper.findAll(".section-row .summary")[0].trigger("click");
+
+            expect(wrapper.find(".gap-panel").exists()).toBe(false);
+            expect(wrapper.find(".gap-row.is-selected").exists()).toBe(false);
+            expect(wrapper.find(".section-panel h3 .name").text()).toBe(
+                "Front",
+            );
+        });
+
+        it("offers only the sections a run touches", async () => {
+            const { wrapper } = await mountTab(makeImages(80), [MIDDLE]);
+
+            await pickGap(wrapper, 0);
+            expect(
+                wrapper.findAll(".gap-actions button").map((b) => b.text()),
+            ).toEqual(["Add to “Middle”", "Make a section of these"]);
+            expect(wrapper.find(".gap-actions .add-to-after").exists()).toBe(
+                true,
+            );
+
+            await pickGap(wrapper, 1);
+            expect(
+                wrapper.findAll(".gap-actions button").map((b) => b.text()),
+            ).toEqual(["Add to “Middle”", "Make a section of these"]);
+            expect(wrapper.find(".gap-actions .add-to-before").exists()).toBe(
+                true,
+            );
+        });
+
+        it("adds a run to the section before it, which can be undone", async () => {
+            hostMovedSections.value = [
+                {
+                    sectionId: "front",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+                {
+                    sectionId: "middle",
+                    before: { first: 1, last: 2 },
+                    beforeIds: [],
+                },
+            ];
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+            vi.mocked(updateSection).mockResolvedValue(FRONT);
+            const grown = {
+                ...FRONT,
+                last_image: "image-20",
+                last_position: 20,
+            };
+            fetchSectionsMock.mockResolvedValue([BACK, PART, MIDDLE, grown]);
+
+            await pickGap(wrapper, 0);
+            await wrapper.find(".gap-actions .add-to-before").trigger("click");
+            await flushPromises();
+
+            expect(updateSection).toHaveBeenCalledWith("service-1", "front", {
+                first_image: "image-1",
+                last_image: "image-20",
+            });
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Added images 11–20 to “Front”.",
+            );
+            expect(wrapper.find(".done-message .undo").exists()).toBe(true);
+            expect(wrapper.find(".gap-panel").exists()).toBe(false);
+            expect(wrapper.find(".section-panel h3 .name").text()).toBe(
+                "Front",
+            );
+            expect(wrapper.findAll(".gap-row")).toHaveLength(2);
+            // Its images were just set, so moving images no longer marks it.
+            expect(hostMovedSections.value.map((m) => m.sectionId)).toEqual([
+                "middle",
+            ]);
+        });
+
+        it("adds a single image to the section after it", async () => {
+            const lone = makeSection("lone", 2, 5, { label: { en: ["Lone"] } });
+            const { wrapper } = await mountTab(makeImages(5), [lone]);
+            vi.mocked(updateSection).mockResolvedValue(lone);
+
+            await pickGap(wrapper, 0);
+            expect(wrapper.find(".gap-panel h3").text()).toBe("Image 1 only");
+            await wrapper.find(".gap-actions .add-to-after").trigger("click");
+            await flushPromises();
+
+            expect(updateSection).toHaveBeenCalledWith("service-1", "lone", {
+                first_image: "image-1",
+                last_image: "image-5",
+            });
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Added image 1 to “Lone”.",
+            );
+        });
+
+        it("makes a section of a run, and selects it", async () => {
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+            const made = makeSection("made", 41, 60);
+            vi.mocked(createSection).mockResolvedValue(made);
+            fetchSectionsMock.mockResolvedValue([...SECTIONS, made]);
+
+            await pickGap(wrapper, 1);
+            await wrapper.find(".gap-actions .make-section").trigger("click");
+            await flushPromises();
+
+            expect(createSection).toHaveBeenCalledWith("service-1", {
+                first_image: "image-41",
+                last_image: "image-60",
+                parent: null,
+                label: { en: ["New section"] },
+            });
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Made a section of images 41–60.",
+            );
+            expect(wrapper.find(".gap-panel").exists()).toBe(false);
+            expect(wrapper.find(".section-row.is-selected .name").text()).toBe(
+                "made",
+            );
+        });
+
+        it("says a single image made a section", async () => {
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+            vi.mocked(createSection).mockResolvedValue(
+                makeSection("made", 80, 80),
+            );
+
+            await pickGap(wrapper, 2);
+            await wrapper.find(".gap-actions .make-section").trigger("click");
+            await flushPromises();
+
+            expect(wrapper.find(".done-message span").text()).toBe(
+                "Made a section of image 80.",
+            );
+        });
+
+        it("keeps the run picked when adding it fails", async () => {
+            const { wrapper } = await mountTab(makeImages(80), SECTIONS);
+            vi.mocked(updateSection).mockRejectedValue(new Error("Offline"));
+
+            await pickGap(wrapper, 0);
+            await wrapper.find(".gap-actions .add-to-after").trigger("click");
+            await flushPromises();
+
+            expect(document.body.textContent).toContain(
+                "The sections weren't changed",
+            );
+            expect(wrapper.find(".gap-panel h3").text()).toBe(
+                "Images 11–20 · 10 images",
+            );
+        });
+
+        it("opens a run's image in the Viewer", async () => {
+            const { wrapper, router } = await mountTab(
+                makeImages(80),
+                SECTIONS,
+            );
+
+            await pickGap(wrapper, 1);
+            await wrapper.findAll(".gap-panel .image-tile")[2].trigger("click");
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-viewer");
+            expect(router.currentRoute.value.query).toEqual({ image: "43" });
+        });
     });
 });
 
@@ -1507,7 +2169,10 @@ describe("SectionsTab for a partner's service", () => {
         const { wrapper, router } = await mountOpen();
 
         expect(wrapper.find(".title-line button").exists()).toBe(false);
-        expect(wrapper.find(".outline-toolbar").exists()).toBe(false);
+        expect(wrapper.find(".row-actions").exists()).toBe(false);
+        expect(wrapper.find(".tree-tools .order-note").text()).toBe(
+            "Listed in image order: by first image, and of two that start together, the longer first.",
+        );
         const note = wrapper.find(".read-only-note");
         expect(note.attributes("role")).toBe("note");
         expect(note.find("span").text()).toBe(
@@ -1531,8 +2196,25 @@ describe("SectionsTab for a partner's service", () => {
         ).toBeDefined();
         const fields = wrapper.find(".section-fields");
         expect(fields.find(".field-row input").attributes("readonly")).toBe("");
+        expect(fields.find(".field-row input").classes()).toContain(
+            "read-only",
+        );
+        expect(wrapper.find(".section-editor .own-fields").classes()).toContain(
+            "read-only",
+        );
         expect(fields.find(".remove-field").exists()).toBe(false);
         expect(fields.find(".add-field").exists()).toBe(false);
+        expect(wrapper.find(".section-panel .panel-actions").exists()).toBe(
+            false,
+        );
+    });
+
+    it("doesn't say which images an inner section can use", async () => {
+        const { wrapper } = await mountTab(makeImages(80), [VOL_2, INDEX]);
+        await open(wrapper, "Index");
+
+        expect(wrapper.find(".section-editor").exists()).toBe(true);
+        expect(wrapper.find(".range-hint").exists()).toBe(false);
     });
 
     it("opens a picked image in the Viewer, instead of moving an edge", async () => {
@@ -1549,6 +2231,17 @@ describe("SectionsTab for a partner's service", () => {
 
         expect(router.currentRoute.value.name).toBe("service-viewer");
         expect(router.currentRoute.value.query).toEqual({ image: "3" });
+    });
+
+    it("shows a run outside the sections, without ways to change it", async () => {
+        const { wrapper } = await mountTab(makeImages(80), [VOL_1]);
+
+        await wrapper.find(".gap-row").trigger("click");
+
+        expect(wrapper.find(".gap-panel .note").text()).toBe(
+            "Viewers still show these images, in order; they just aren't in the table of contents.",
+        );
+        expect(wrapper.find(".gap-actions").exists()).toBe(false);
     });
 
     it("says when the partner's manifest has no sections", async () => {

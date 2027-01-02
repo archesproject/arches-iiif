@@ -10,7 +10,7 @@ There are two kinds:
 ## Addresses
 
 - `base_url` is the address viewers and manifests use. It becomes part of each image's service ID, which core's annotations refer to, so changing it doesn't change existing images.
-- `internal_url` is where Arches reaches the server, when that differs: a Cantaloupe at `http://localhost:8182/iiif/3/` that browsers reach through core's proxy at `https://arches.example.org/iiifserver/iiif/3/`. Tests use it; nothing else does.
+- `internal_url` is where Arches reaches the server, when that differs: a Cantaloupe at `http://localhost:8182/iiif/3/` that browsers reach through core's proxy at `https://arches.example.org/iiifserver/iiif/3/`. Arches uses it when testing the server, and when reading an image's size while adding images by address. Manifests and viewers always use the base URL.
 
 ## Who can manage them
 
@@ -55,7 +55,7 @@ The app bar's **Image servers** tab (`/plugins/arches-iiif/servers`, or `…/ser
 - **Connection**: the checks from its last test. Opening the page tests every server, so the statuses are current; **Test connection** tests the one shown again.
 - Its name and addresses, Image API version and, for a local server, its upload folder and whether it is the default; for a partner, its owner and contact. **Save** sends only what changed.
 - **What Arches can do here**: serve its images, upload to it (local servers with an upload folder) and, never, delete files: removing an image or a server leaves the files in place.
-- **Used by**: the services that use it, linked to each. **Remove** is offered only when none does.
+- **Used by**: the services that use it, linked to each, 25 at a time with **Show more** (`GET image-servers/<id>/services`). The filter (by title, once typing pauses) and the order (A to Z, Z to A, newest, oldest) are the API's, so they cover every service, not just those loaded. **Remove** is offered only when none does.
 - **Add image server** asks which kind, checks the address (an image's address is fine) and shows the results; a server that doesn't answer can't be added. For a local server the public URL can differ from the address checked, which is then kept as `internal_url`.
 
 Those without the permissions above see the same page read only, with a note saying so. The app bar's badge says how many servers are online, or "Not set up" when there are none.

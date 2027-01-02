@@ -27,7 +27,7 @@ One PR, no features.
 |---|---|---|
 | 2 | Library page; service header (tabs, previous/next service); Images tab with size bands (1, 2–12, 13–60, 61+ images); upload | Main, Svc*Images |
 | 3 | Viewer tab: OpenSeadragon for the main image, our own thumbnail strip and overview bar, edit-as-you-go panel; services of 1–12 images then open on it | Svc*Viewer |
-| 4 | Sections tab (outline tree: indent, outdent, delete with options, create from fields); Details tab with Other fields | Svc*Sections, Svc*Details |
+| 4 | Sections tab (outline tree: indent, outdent, delete with options, create from labels); Details tab with Other fields | Svc*Sections, Svc*Details |
 | 5 | Publish tab: checks, versions, manifest URLs, copy to core's table for annotations (and store its hash, so a re-import doesn't see it as changed) | Svc*Publish |
 | 6 | Image servers page, first-run setup, partner services (link or copy) | Srv*, First*, Remote* |
 
@@ -53,7 +53,7 @@ Phase 4 is five PRs:
 
 - 4a: the Sections tab, on every service. The outline tree of sections (IIIF ranges) in image order, nested, with the sections inside one hidden or shown. The selected section can be indented into the one above, outdented, deleted (the sections inside it kept, moving up a level, unless chosen otherwise), or have a section added after it or inside it; each change saves at once and says what it did. An open section edits its label and first and last image, and opens its images in the Viewer or on the Images tab. The tab counts the images outside every section and notes an outline four or more levels deep. A one-image service explains that sections need two or more images and offers Add images.
 - 4b: the rest of an open section: its images with a few either side, where picking one moves the section's start or end to it or starts a smaller section there, and its Other fields (IIIF metadata on the range). The fields are shared by every section, as image fields are shared by every image, so a section names a field (picking one the service has, or setting up a new one) and sets its own value; renaming a field waits for the Details tab. The Images tab gains a "Not in a section" filter, opened from the Sections tab's count of images outside every section.
-- 4c: an endpoint that replaces a service's sections in one transaction, used by Create from labels (one section per run of images whose labels start the same way, for services of 13 images or more), Create from fields (up to three levels, each from runs of the same value of the label or an image field, previewed first) and Undo (the last change to the outline, putting back the sections as they were, with their ids and Other fields).
+- 4c: an endpoint that replaces a service's sections in one transaction, used by Create from labels (one section per run of images whose labels start the same way, for services of 13 images or more) and Undo (the last change to the outline, putting back the sections as they were, with their ids and Other fields).
 - 4d: the Details tab's Service card: title, summary, rights, required statement, how viewers show it (separate images, pages of a book or one strip), reading direction, image server and the image it opens at, with the cover shown (set from the Viewer) and the provider shown (setting it comes later). Edits are a draft that the header's Save saves; leaving with unsaved changes asks first (Leave without saving, Stay, Save and go), and so does the browser. A panel shows the service's part of the manifest as it is edited. The tab also lists the Other fields and links to the Sections tab.
 - 4e: editing Other fields on the Details tab: the service's own label and value rows, and adding, renaming and deleting the fields every image and every section share, with each field's filled count and a link to the images missing a value. The changes join the Save draft; × marks a field "Deleted on Save" (with Undo), and deleting a field that has values asks first.
 
@@ -94,11 +94,18 @@ Each screen is split into small components per the style guide. Screens match th
 - Text search in images (IIIF Content Search 2.0), from imported transcriptions or typed text; no OCR.
 - IIIF Authorization Flow 2.0.
 - Change Discovery feed.
-- Content State links ("Open in a IIIF viewer").
 - Manifests in Arches packages ([arches#7860](https://github.com/archesproject/arches/issues/7860)).
 - Retiring core's Image Service Manager.
 - Partner servers and linked services: daily reachability and change checks, updating automatically or asking first, routing images through Arches when a partner's server doesn't allow CORS, and partner logins (an API token or IIIF Authorization).
 - Asking an administrator to set up an image server, from the app.
+
+## Not planned
+
+- Opening selected images in another IIIF viewer ("Open in a IIIF viewer" on the Images tab), opening the manifest in Mirador or Universal Viewer from the Publish tab, and copying a link to the Viewer's current view (IIIF Content State links). Their disabled placeholders were removed.
+- The library's "Not linked to any resource" filter. Its disabled placeholder was removed.
+- Reordering sections by hand (moving them up or down, or dragging them). Sections are listed by their first image; to move one, change its images.
+- Creating sections from fields (*Create from fields…* on the Sections tab, from 4c) was removed; Create from labels stays.
+- Bold and italic in summaries (the **B** and **I** tools from 7c were removed). The link tool stays, and the server still keeps `b` and `i` in a partner's summary.
 
 ## Known risks
 

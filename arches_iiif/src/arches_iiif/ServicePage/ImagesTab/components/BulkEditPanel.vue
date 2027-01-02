@@ -6,10 +6,8 @@ import Button from "openvue/button";
 import { useConfirm } from "openvue/useconfirm";
 import { useToast } from "openvue/usetoast";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import ImageFieldsForm from "@/arches_iiif/ServicePage/components/ImageFieldsForm.vue";
 
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import {
     EMPTY_DRAFT,
     draftFromImage,
@@ -17,6 +15,8 @@ import {
     isValidDate,
 } from "@/arches_iiif/ServicePage/image-drafts.ts";
 import { applyBulkEdit } from "@/arches_iiif/ServicePage/image-edits.ts";
+import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
+import { textIn } from "@/arches_iiif/utils/language-map.ts";
 import {
     useHoldsLanguage,
     useService,
@@ -31,10 +31,26 @@ import type { LanguageMap, ServiceImage } from "@/arches_iiif/types.ts";
 const IMAGE_SAVED_EVENT = "image-saved" as const;
 const FIELD_VALUE_SAVED_EVENT = "field-value-saved" as const;
 const TOAST_LIFE_MS = 6000;
+const BACK_REQUESTED_EVENT = "back-requested" as const;
+const IMAGE_UNSELECTED_EVENT = "image-unselected" as const;
 const FORM_ID = "bulk-edit";
+// The strip shows this many of the images; a count stands for the rest.
+const MAX_THUMBNAILS = 8;
+const THUMBNAIL_SIZE = 160;
 
 interface ImageSavedEvent {
     image: ServiceImage;
+}
+
+interface ImageUnselectedEvent {
+    imageId: string;
+}
+
+interface Thumbnail {
+    id: string;
+    position: number;
+    url: string;
+    removeLabel: string;
 }
 
 interface FieldValueSavedEvent {
@@ -44,12 +60,18 @@ interface FieldValueSavedEvent {
 }
 
 // Gives the selected images the same values for the fields filled in here.
-const props = defineProps<{
-    serviceId: string;
-    images: ServiceImage[];
-    otherFields: OtherField[];
-    fieldValues: Map<string, Map<string, LanguageMap>>;
-}>();
+const props = withDefaults(
+    defineProps<{
+        serviceId: string;
+        images: ServiceImage[];
+        otherFields: OtherField[];
+        fieldValues: Map<string, Map<string, LanguageMap>>;
+        // The image open before bulk edit ("#5 Harbour wall"), to go back
+        // to; empty when none was.
+        backLabel?: string;
+    }>(),
+    { backLabel: "" },
+);
 
 const emit = defineEmits<{
     (event: typeof IMAGE_SAVED_EVENT, payload: ImageSavedEvent): void;
@@ -57,18 +79,41 @@ const emit = defineEmits<{
         event: typeof FIELD_VALUE_SAVED_EVENT,
         payload: FieldValueSavedEvent,
     ): void;
+    (event: typeof BACK_REQUESTED_EVENT): void;
+    (event: typeof IMAGE_UNSELECTED_EVENT, payload: ImageUnselectedEvent): void;
 }>();
 
-const { $gettext, $ngettext, interpolate } = useGettext();
+const { $gettext, $ngettext, interpolate, current } = useGettext();
 const { editingLanguage } = useService();
 const confirm = useConfirm();
 const toast = useToast();
-const laterFeatures = useLaterFeatures();
 
 const bulk = ref<ImageDraft>(EMPTY_DRAFT);
 const doneCount = ref<number | null>(null);
 
 const count = computed((): number => props.images.length);
+
+// The images this panel changes, so it shows why it opened; ✕ takes one
+// out of the selection.
+const thumbnails = computed((): Thumbnail[] =>
+    props.images.slice(0, MAX_THUMBNAILS).map((image) => ({
+        id: image.id,
+        position: image.position,
+        url: thumbnailUrl(
+            image.image_service_url,
+            THUMBNAIL_SIZE,
+            Math.max(image.width, image.height),
+        ),
+        removeLabel: interpolate($gettext("Leave out #%{position} %{name}"), {
+            position: image.position,
+            name: textIn(image.label, current) || image.file_name,
+        }),
+    })),
+);
+
+const moreCount = computed((): number =>
+    Math.max(0, count.value - MAX_THUMBNAILS),
+);
 
 // For each field, the one value every image shares, or how many differ.
 const placeholders = computed((): ImageDraft => {
@@ -210,6 +255,24 @@ async function apply(): Promise<void> {
         class="bulk-edit-panel"
         :aria-label="$gettext('Edit images together')"
     >
+        <button
+            v-if="props.backLabel"
+            class="back"
+            type="button"
+            @click="emit(BACK_REQUESTED_EVENT)"
+        >
+            <i
+                class="pi pi-chevron-left"
+                aria-hidden="true"
+            />
+            <span>
+                {{
+                    interpolate($gettext("Back to %{image}"), {
+                        image: props.backLabel,
+                    })
+                }}
+            </span>
+        </button>
         <h2>
             {{
                 interpolate(
@@ -225,6 +288,46 @@ async function apply(): Promise<void> {
         <p class="intro">
             {{ $gettext("Blank fields keep each image's own value.") }}
         </p>
+        <ul
+            class="thumbnails"
+            :aria-label="$gettext('The images this changes')"
+        >
+            <li
+                v-for="thumbnail in thumbnails"
+                :key="thumbnail.id"
+                class="thumbnail"
+            >
+                <img
+                    :src="thumbnail.url"
+                    alt=""
+                />
+                <span class="position">{{ thumbnail.position }}</span>
+                <button
+                    class="leave-out"
+                    type="button"
+                    :title="thumbnail.removeLabel"
+                    :aria-label="thumbnail.removeLabel"
+                    @click="
+                        emit(IMAGE_UNSELECTED_EVENT, { imageId: thumbnail.id })
+                    "
+                >
+                    <i
+                        class="pi pi-times"
+                        aria-hidden="true"
+                    />
+                </button>
+            </li>
+            <li
+                v-if="moreCount > 0"
+                class="more"
+            >
+                {{
+                    interpolate($gettext("+%{count} more"), {
+                        count: moreCount,
+                    })
+                }}
+            </li>
+        </ul>
         <ImageFieldsForm
             v-model:draft="bulk"
             :id-prefix="FORM_ID"
@@ -238,13 +341,6 @@ async function apply(): Promise<void> {
                 :loading="isApplying"
                 @click="requestApply"
             />
-            <LaterFeature :message="laterFeatures.contentState">
-                <Button
-                    variant="outlined"
-                    :label="$gettext('Open in a IIIF viewer')"
-                    :disabled="true"
-                />
-            </LaterFeature>
         </div>
     </section>
 </template>
@@ -258,6 +354,87 @@ async function apply(): Promise<void> {
 
 .bulk-edit-panel h2 {
     font-size: 1.5rem;
+}
+
+.bulk-edit-panel .back {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.4rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-size: 1.3rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.bulk-edit-panel .back .pi {
+    font-size: 1.1rem;
+}
+
+.bulk-edit-panel .thumbnails {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.bulk-edit-panel .thumbnail {
+    position: relative;
+    inline-size: 6.4rem;
+    block-size: 4.8rem;
+    border-radius: 0.3rem;
+    background: var(--iiif-viewer-thumbnail-background);
+    overflow: hidden;
+}
+
+.bulk-edit-panel .thumbnail img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+}
+
+.bulk-edit-panel .thumbnail .position {
+    position: absolute;
+    inset-block-start: 0.2rem;
+    inset-inline-end: 0.2rem;
+    padding: 0 0.4rem;
+    border-radius: 0.2rem;
+    background: var(--iiif-overlay-badge-background);
+    color: var(--iiif-overlay-badge-color);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.bulk-edit-panel .thumbnail .leave-out {
+    position: absolute;
+    inset-block-start: 0.2rem;
+    inset-inline-start: 0.2rem;
+    display: grid;
+    place-items: center;
+    inline-size: 1.8rem;
+    block-size: 1.8rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--iiif-overlay-light-background);
+    color: var(--p-text-color);
+    cursor: pointer;
+}
+
+.bulk-edit-panel .thumbnail .leave-out .pi {
+    font-size: 0.9rem;
+}
+
+.bulk-edit-panel .more {
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
 }
 
 .bulk-edit-panel .intro {

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, toRef, toRefs, watch } from "vue";
+import {
+    computed,
+    nextTick,
+    ref,
+    toRef,
+    toRefs,
+    useTemplateRef,
+    watch,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
@@ -13,7 +21,6 @@ import BulkEditPanel from "@/arches_iiif/ServicePage/ImagesTab/components/BulkEd
 import FieldCoverage from "@/arches_iiif/ServicePage/ImagesTab/components/FieldCoverage.vue";
 import ImageEditPanel from "@/arches_iiif/ServicePage/components/ImageEditPanel.vue";
 import ImageGrid from "@/arches_iiif/ServicePage/ImagesTab/components/ImageGrid.vue";
-import ImagePager from "@/arches_iiif/ServicePage/ImagesTab/components/ImagePager.vue";
 import ImagesToolbar from "@/arches_iiif/ServicePage/ImagesTab/components/ImagesToolbar.vue";
 import MoveImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/MoveImagesDialog.vue";
 import ResultsBar from "@/arches_iiif/ServicePage/ImagesTab/components/ResultsBar.vue";
@@ -22,7 +29,8 @@ import SingleImage from "@/arches_iiif/ServicePage/ImagesTab/components/SingleIm
 import SidePanel from "@/arches_iiif/ServicePage/components/SidePanel.vue";
 
 import { reorderServiceImages } from "@/arches_iiif/api.ts";
-import { routeNames } from "@/arches_iiif/route-names.ts";
+import { usePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
+import { ADD_IMAGES_QUERY, routeNames } from "@/arches_iiif/route-names.ts";
 import { useMetadataFields } from "@/arches_iiif/ServicePage/composables/use-metadata-fields.ts";
 import { useFilterLabel } from "@/arches_iiif/ServicePage/composables/use-filter-label.ts";
 import { useOtherFields } from "@/arches_iiif/ServicePage/composables/use-other-fields.ts";
@@ -40,13 +48,18 @@ import {
 } from "@/arches_iiif/ServicePage/ImagesTab/image-order.ts";
 import { removeImages } from "@/arches_iiif/ServicePage/ImagesTab/image-removal.ts";
 import {
+    orderEffect,
+    withMoves,
+} from "@/arches_iiif/ServicePage/section-moves.ts";
+import {
     BAND_LAYOUTS,
     sizeBand,
 } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { isPagedService } from "@/arches_iiif/ServicePage/page-modes.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
-import { textIn } from "@/arches_iiif/utils/language-map.ts";
+import { editableText, textIn } from "@/arches_iiif/utils/language-map.ts";
+import { summaryForEditing } from "@/arches_iiif/utils/summary-html.ts";
 
 import type {
     AddedEvent,
@@ -54,14 +67,25 @@ import type {
     MissingChip,
     SectionOption,
 } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
-import type { Section } from "@/arches_iiif/types.ts";
+import type {
+    BrokenSection,
+    OrderEffect,
+    SectionMove,
+} from "@/arches_iiif/ServicePage/section-moves.ts";
+import type { StepRequestedEvent } from "@/arches_iiif/ServicePage/types.ts";
+import type { Section, ServiceImage } from "@/arches_iiif/types.ts";
 
 const TOAST_LIFE_MS = 6000;
+// The edit panel's picture of the image, at twice its width for sharp
+// screens.
+const PREVIEW_SIZE = 600;
+// The confirmation names this many changed sections, then counts the rest.
+const NAMED_MOVES = 3;
 // An em space: ordinary spaces would collapse in the list.
 const SECTION_INDENT = "\u2003";
 // A link with this query parameter opens Add images, as the Sections tab's
 // "+ Add images" does.
-const ADD_QUERY = "add";
+const ADD_QUERY = ADD_IMAGES_QUERY;
 
 const props = defineProps<{
     serviceId: string;
@@ -72,7 +96,15 @@ const confirm = useConfirm();
 const toast = useToast();
 const route = useRoute();
 const router = useRouter();
-const { service, reload: reloadService, filters, isReadOnly } = useService();
+const {
+    service,
+    reload: reloadService,
+    filters,
+    isReadOnly,
+    movedSections,
+    editingLanguage,
+} = useService();
+const pendingUploads = usePendingUploads();
 const {
     images,
     imageFields,
@@ -98,7 +130,19 @@ const {
     onlyIds: justAddedIds,
 } = toRefs(filters);
 const selectedIds = ref(new Set<string>());
-const page = ref(0);
+// The image opened by a click on its picture (or an arrow). It stays in
+// the panel while more images are selected, until Edit N together.
+const openId = ref<string | null>(null);
+const isBulkRequested = ref(false);
+// Images saved in the edit panel while a filter is set. They stay in the
+// grid until the filter changes, so stepping through "Missing: Summary"
+// doesn't lose its place as each image gets one.
+const keptIds = ref(new Set<string>());
+// How many of the shown images the grid draws, for a large service.
+const drawnCount = ref(0);
+const imageGrid = useTemplateRef<InstanceType<typeof ImageGrid>>("imageGrid");
+const imageEditPanel =
+    useTemplateRef<InstanceType<typeof ImageEditPanel>>("imageEditPanel");
 const isMoving = ref(false);
 const moveDialogVisible = ref(false);
 const isPanelHidden = ref(false);
@@ -143,26 +187,27 @@ const addedMessage = computed((): string => {
 
 const isFiltered = computed((): boolean => isFiltering(filters));
 
-const shownImages = computed(() =>
-    filterImages(images.value, filters, fields.value, sections.value),
-);
-
-const pageCount = computed((): number => {
-    const pageSize = layout.value.pageSize;
-    return pageSize
-        ? Math.max(1, Math.ceil(shownImages.value.length / pageSize))
-        : 1;
+const shownImages = computed((): ServiceImage[] => {
+    const matching = new Set(
+        filterImages(images.value, filters, fields.value, sections.value).map(
+            (image) => image.id,
+        ),
+    );
+    return images.value.filter(
+        (image) => matching.has(image.id) || keptIds.value.has(image.id),
+    );
 });
 
-const pageImages = computed(() => {
-    const pageSize = layout.value.pageSize;
-    return pageSize
+// A large service's grid starts with one batch and draws more as it is
+// scrolled; a smaller one draws every image.
+const gridImages = computed((): ServiceImage[] =>
+    layout.value.batchSize
         ? shownImages.value.slice(
-              page.value * pageSize,
-              (page.value + 1) * pageSize,
+              0,
+              Math.max(drawnCount.value, layout.value.batchSize),
           )
-        : shownImages.value;
-});
+        : shownImages.value,
+);
 
 const missingChips = computed((): MissingChip[] =>
     fields.value
@@ -204,12 +249,121 @@ const selectedImages = computed(() =>
     images.value.filter((image) => selectedIds.value.has(image.id)),
 );
 
-// The image the side panel edits: the only image, or the one selected.
-const editedImage = computed(() => {
-    const candidates =
-        band.value === "one" ? images.value : selectedImages.value;
-    return candidates.length === 1 ? candidates[0] : null;
+// The open image while it's still selected; else a lone selected image
+// (ticking one box opens it, as clicking its picture does).
+const openImageId = computed((): string | null => {
+    if (openId.value && selectedIds.value.has(openId.value)) {
+        return openId.value;
+    }
+    return selectedIds.value.size === 1 ? [...selectedIds.value][0] : null;
 });
+
+// Bulk edit shows once asked for, or for a selection with no image open
+// (Select all, or unticking the open image).
+const isEditingTogether = computed(
+    (): boolean =>
+        band.value !== "one" &&
+        selectedImages.value.length > 1 &&
+        (isBulkRequested.value || openImageId.value === null),
+);
+
+// The image the side panel edits: the only image, or the open one.
+const editedImage = computed((): ServiceImage | null => {
+    if (band.value === "one") {
+        return images.value[0];
+    }
+    if (isEditingTogether.value) {
+        return null;
+    }
+    return images.value.find((image) => image.id === openImageId.value) ?? null;
+});
+
+// Editing, one image or several, takes the wider panel: switching between
+// them then doesn't reflow the grid.
+const isPanelWide = computed(
+    (): boolean =>
+        editedImage.value !== null ||
+        (isEditingTogether.value && !isReadOnly.value),
+);
+
+// Bulk edit goes back to the image open before it.
+const backLabel = computed((): string => {
+    const image = images.value.find(
+        (candidate) => candidate.id === openImageId.value,
+    );
+    return image
+        ? interpolate($gettext("#%{position} %{name}"), {
+              position: image.position,
+              name: textIn(image.label, current) || image.file_name,
+          })
+        : "";
+});
+
+// Where the edited image is among the images the grid shows: the panel
+// steps through them in that order.
+const stepIndex = computed((): number =>
+    shownImages.value.findIndex((image) => image.id === editedImage.value?.id),
+);
+
+const canStep = computed(
+    (): boolean =>
+        band.value !== "one" &&
+        stepIndex.value >= 0 &&
+        shownImages.value.length > 1,
+);
+
+const previousImage = computed(
+    (): ServiceImage | null =>
+        (canStep.value && shownImages.value[stepIndex.value - 1]) || null,
+);
+
+const nextImage = computed(
+    (): ServiceImage | null =>
+        (canStep.value && shownImages.value[stepIndex.value + 1]) || null,
+);
+
+// The Missing filter's field, for the panel's count of images done.
+const missingField = computed(
+    () => fields.value.find((field) => field.key === missingKey.value) ?? null,
+);
+
+const missingLeftCount = computed((): number | null =>
+    missingField.value
+        ? countMissing(shownImages.value, missingField.value)
+        : null,
+);
+
+const missingDoneCount = computed((): number | null =>
+    missingLeftCount.value === null
+        ? null
+        : shownImages.value.length - missingLeftCount.value,
+);
+
+// The filter the panel steps through, named; a search alone has no name.
+const stepFilter = computed((): string => {
+    if (!isFiltered.value) {
+        return "";
+    }
+    return filterLabel.value || $gettext("Search results");
+});
+
+const previewUrl = computed((): string | null =>
+    editedImage.value && band.value !== "one"
+        ? thumbnailUrl(
+              editedImage.value.image_service_url,
+              PREVIEW_SIZE,
+              Math.max(editedImage.value.width, editedImage.value.height),
+          )
+        : null,
+);
+
+const previousSummary = computed((): string =>
+    previousImage.value
+        ? summaryForEditing(
+              editableText(previousImage.value.summary, editingLanguage.value),
+          )
+        : "",
+);
 
 const sectionOptions = computed((): SectionOption[] =>
     sections.value.map((section) => ({
@@ -273,10 +427,23 @@ const firstImageDetails = computed((): string =>
         : "",
 );
 
+// A new filter starts the grid again from the top, with one batch.
 watch([search, missingKey, sectionId, outsideSections, justAddedIds], () => {
-    page.value = 0;
+    drawnCount.value = 0;
+    keptIds.value = new Set();
+    imageGrid.value?.scrollToTop();
     selectedIds.value = new Set();
 });
+
+// Bulk edit ends once fewer than two images are selected.
+watch(
+    () => selectedIds.value.size,
+    (size) => {
+        if (size < 2) {
+            isBulkRequested.value = false;
+        }
+    },
+);
 
 watch(
     () => route.query[ADD_QUERY],
@@ -284,7 +451,8 @@ watch(
         if (add) {
             // A partner's service can't take images.
             if (!isReadOnly.value) {
-                requestAdd([]);
+                // With any files dropped on the New image service page.
+                requestAdd(pendingUploads.take());
             }
             const { [ADD_QUERY]: _add, ...query } = route.query;
             void router.replace({ query });
@@ -300,9 +468,10 @@ watch(sectionId, (id) => {
     }
 });
 
-watch(pageCount, (count) => {
-    page.value = Math.min(page.value, count - 1);
-});
+function drawMore(): void {
+    drawnCount.value =
+        gridImages.value.length + (layout.value.batchSize as number);
+}
 
 function sectionDepth(section: Section): number {
     let depth = 0;
@@ -334,8 +503,86 @@ function toggleSelected(imageId: string): void {
     selectedIds.value = selected;
 }
 
+// Every image the filter shows, drawn in the grid yet or not.
+function selectAllShown(): void {
+    selectedIds.value = new Set(shownImages.value.map((image) => image.id));
+}
+
 function selectOnly(imageId: string): void {
     selectedIds.value = new Set([imageId]);
+    openId.value = imageId;
+    isBulkRequested.value = false;
+}
+
+// The open image's unsaved changes are saved or dropped first, as the
+// user says (ImageEditPanel asks); with none open, goes straight on.
+function leaveOpenImage(then: () => void): void {
+    if (imageEditPanel.value) {
+        imageEditPanel.value.leaveImage(then);
+        return;
+    }
+    then();
+}
+
+// A click on a picture opens that image alone. Clicking the open one again
+// keeps its draft.
+function openImage(imageId: string): void {
+    if (imageId === editedImage.value?.id) {
+        selectOnly(imageId);
+        return;
+    }
+    leaveOpenImage(() => selectOnly(imageId));
+}
+
+// Unticking the open image puts it down, so its changes come first.
+function toggleFromCard(imageId: string): void {
+    if (imageId === editedImage.value?.id && band.value !== "one") {
+        leaveOpenImage(() => toggleSelected(imageId));
+        return;
+    }
+    toggleSelected(imageId);
+}
+
+function editTogether(): void {
+    leaveOpenImage(() => {
+        isBulkRequested.value = true;
+    });
+}
+
+function backToOpenImage(): void {
+    isBulkRequested.value = false;
+}
+
+function clearSelectionFromBar(): void {
+    leaveOpenImage(clearSelection);
+}
+
+// The panel steps to the image before or after, drawing the grid that far
+// in a large service and bringing its card into view.
+async function step(direction: StepRequestedEvent["direction"]): Promise<void> {
+    const target = direction === "next" ? nextImage.value : previousImage.value;
+    if (!target) {
+        return;
+    }
+    const index = shownImages.value.indexOf(target);
+    if (index >= gridImages.value.length) {
+        drawnCount.value = index + 1;
+    }
+    selectOnly(target.id);
+    await nextTick();
+    imageGrid.value?.scrollToImage(target.id);
+}
+
+function clearSelection(): void {
+    selectedIds.value = new Set();
+}
+
+// A saved image stays in the filtered grid (see keptIds).
+function keepSaved(image: ServiceImage): void {
+    applyImage(image);
+    if (isFiltered.value) {
+        keptIds.value = new Set(keptIds.value).add(image.id);
+    }
 }
 
 function clearFilter(): void {
@@ -376,12 +623,151 @@ function orderedIds(): string[] {
     return images.value.map((image) => image.id);
 }
 
-async function saveOrder(order: string[]): Promise<void> {
+function sectionLabel(sectionId: string): string {
+    const section = sections.value.find(
+        (candidate) => candidate.id === sectionId,
+    ) as Section;
+    return textIn(section.label, current) || $gettext("Untitled section");
+}
+
+function brokenText(broken: BrokenSection): string {
+    const name = sectionLabel(broken.sectionId);
+    if (broken.reason === "ends-before-start") {
+        return interpolate(
+            $gettext(
+                "That would put the last image of “%{name}” before its first. Move the section’s edges on the Sections tab first.",
+            ),
+            { name },
+        );
+    }
+    return interpolate(
+        $gettext(
+            "That would take part of “%{name}” outside “%{parent}”, the section it is inside. Move the sections’ edges on the Sections tab first.",
+        ),
+        { name, parent: sectionLabel(broken.parentId as string) },
+    );
+}
+
+function moveText(move: SectionMove): string {
+    const name = sectionLabel(move.sectionId);
+    if (move.removedCount === 0) {
+        return interpolate(
+            $ngettext(
+                "“%{name}” gains %{count} image.",
+                "“%{name}” gains %{count} images.",
+                move.addedCount,
+            ),
+            { name, count: move.addedCount },
+        );
+    }
+    if (move.addedCount === 0) {
+        return interpolate(
+            $ngettext(
+                "“%{name}” loses %{count} image.",
+                "“%{name}” loses %{count} images.",
+                move.removedCount,
+            ),
+            { name, count: move.removedCount },
+        );
+    }
+    return interpolate(
+        $gettext(
+            "“%{name}” holds different images (%{added} in, %{removed} out).",
+        ),
+        { name, added: move.addedCount, removed: move.removedCount },
+    );
+}
+
+function movesText(moves: SectionMove[]): string {
+    const named = moves.slice(0, NAMED_MOVES).map(moveText);
+    const others = moves.length - named.length;
+    if (others > 0) {
+        named.push(
+            interpolate(
+                $ngettext(
+                    "And %{count} more section.",
+                    "And %{count} more sections.",
+                    others,
+                ),
+                { count: others },
+            ),
+        );
+    }
+    return named.join(" ");
+}
+
+// Sections run from their first image to their last, so a move can change
+// the images they hold. A move that would break one is refused; one that
+// changes any asks first.
+function saveOrder(order: string[]): void {
+    const effect = orderEffect(sections.value, orderedIds(), order);
+    if (effect.broken) {
+        toast.add({
+            severity: "error",
+            summary: $gettext("Images can’t move there"),
+            detail: brokenText(effect.broken),
+            life: TOAST_LIFE_MS,
+        });
+        return;
+    }
+    if (effect.moves.length === 0) {
+        void applyOrder(order, effect);
+        return;
+    }
+    const count = effect.moves.length;
+    confirm.require({
+        header: interpolate(
+            $ngettext(
+                "This move changes a section",
+                "This move changes %{count} sections",
+                count,
+            ),
+            { count },
+        ),
+        message: interpolate(
+            $gettext(
+                "A section runs from its first image to its last, so moving images changes the images between them. %{changes}",
+            ),
+            { changes: movesText(effect.moves) },
+        ),
+        icon: "pi pi-info-circle",
+        rejectProps: {
+            label: $gettext("Cancel"),
+            severity: "secondary",
+            variant: "outlined",
+        },
+        acceptProps: {
+            label: $gettext("Move images"),
+        },
+        accept: () => applyOrder(order, effect),
+    });
+}
+
+async function applyOrder(order: string[], effect: OrderEffect): Promise<void> {
     const previous = orderedIds();
     showOrder(order);
     isMoving.value = true;
     try {
         await reorderServiceImages(props.serviceId, order);
+        movedSections.value = withMoves(
+            movedSections.value,
+            effect,
+            sections.value,
+            previous,
+            order,
+        );
+        if (effect.moves.length > 0) {
+            toast.add({
+                severity: "info",
+                summary: $gettext("Images moved"),
+                detail: $ngettext(
+                    "The changed section is highlighted on the Sections tab.",
+                    "The changed sections are highlighted on the Sections tab.",
+                    effect.moves.length,
+                ),
+                life: TOAST_LIFE_MS,
+            });
+        }
         // Sections follow their images, so their positions have changed.
         reload();
     } catch (caught) {
@@ -398,11 +784,11 @@ async function saveOrder(order: string[]): Promise<void> {
 }
 
 function dropImage(draggedId: string, targetId: string): void {
-    void saveOrder(dropOnto(orderedIds(), draggedId, targetId));
+    saveOrder(dropOnto(orderedIds(), draggedId, targetId));
 }
 
 function moveSelected(position: number): void {
-    void saveOrder(moveToPosition(orderedIds(), selectedIds.value, position));
+    saveOrder(moveToPosition(orderedIds(), selectedIds.value, position));
 }
 
 function requestRemove(): void {
@@ -531,10 +917,14 @@ async function remove(imageIds: string[]): Promise<void> {
                         :filter-label="filterLabel"
                         :hint="hint"
                         :can-edit="!isReadOnly"
+                        :is-editing-together="isEditingTogether"
                         @add-requested="requestAdd([])"
                         @filter-cleared="clearFilter"
                         @move-requested="moveDialogVisible = true"
                         @remove-requested="requestRemove"
+                        @all-selected="selectAllShown"
+                        @selection-cleared="clearSelectionFromBar"
+                        @edit-together-requested="editTogether"
                     />
                     <p
                         v-if="shownImages.length === 0"
@@ -544,7 +934,8 @@ async function remove(imageIds: string[]): Promise<void> {
                     </p>
                     <ImageGrid
                         v-else
-                        :images="pageImages"
+                        ref="imageGrid"
+                        :images="gridImages"
                         :fields="fields"
                         :selected-ids="selectedIds"
                         :card-min-width="layout.cardMinWidth"
@@ -554,19 +945,17 @@ async function remove(imageIds: string[]): Promise<void> {
                         :show-add-tile="
                             band !== 'many' && !isFiltered && !isReadOnly
                         "
-                        @selection-toggled="toggleSelected($event.imageId)"
-                        @image-opened="selectOnly($event.imageId)"
+                        :remaining-count="
+                            shownImages.length - gridImages.length
+                        "
+                        @selection-toggled="toggleFromCard($event.imageId)"
+                        @image-opened="openImage($event.imageId)"
                         @image-viewed="view($event.imageId)"
                         @image-dropped="
                             dropImage($event.draggedId, $event.targetId)
                         "
                         @add-requested="requestAdd($event.files)"
-                    />
-                    <ImagePager
-                        v-if="pageCount > 1"
-                        v-model:page="page"
-                        :page-count="pageCount"
-                        :shown-count="shownImages.length"
+                        @more-requested="drawMore"
                     />
                     <p
                         v-if="isReadOnly"
@@ -593,6 +982,7 @@ async function remove(imageIds: string[]): Promise<void> {
                 :service-id="props.serviceId"
                 :service-title="serviceTitle"
                 :service-rights="service?.rights ?? ''"
+                :service-server-id="service?.image_server ?? null"
                 :image-count="images.length"
                 :selected-position="selectedPosition"
                 :has-sections="sections.length > 0"
@@ -603,6 +993,7 @@ async function remove(imageIds: string[]): Promise<void> {
         <SidePanel
             v-if="!error && images.length > 0"
             v-model:hidden="isPanelHidden"
+            :class="{ editing: isPanelWide }"
             :label="$gettext('Image metadata')"
             :rail-label="$gettext('Selection')"
             :rail-marked="false"
@@ -612,6 +1003,7 @@ async function remove(imageIds: string[]): Promise<void> {
         >
             <ImageEditPanel
                 v-if="editedImage"
+                ref="imageEditPanel"
                 :key="editedImage.id"
                 :service-id="props.serviceId"
                 :image="editedImage"
@@ -620,7 +1012,24 @@ async function remove(imageIds: string[]): Promise<void> {
                 :values="fieldValues.get(editedImage.id)"
                 :shows-page-mode="isPagedService(service)"
                 :read-only="isReadOnly"
-                @image-saved="applyImage($event.image)"
+                :can-step="canStep"
+                :has-previous="previousImage !== null"
+                :has-next="nextImage !== null"
+                :step-filter="stepFilter"
+                :step-index="stepIndex + 1"
+                :step-count="shownImages.length"
+                :done-count="missingDoneCount"
+                :left-count="missingLeftCount"
+                :preview-url="previewUrl"
+                :previous-position="previousImage?.position ?? null"
+                :previous-summary="previousSummary"
+                :can-close="band !== 'one'"
+                :selected-count="selectedIds.size"
+                @image-saved="keepSaved($event.image)"
+                @step-requested="step($event.direction)"
+                @image-viewed="view(editedImage.id)"
+                @panel-closed="clearSelection"
+                @edit-together-requested="editTogether"
                 @field-value-saved="
                     applyFieldValue(
                         $event.imageId,
@@ -639,7 +1048,10 @@ async function remove(imageIds: string[]): Promise<void> {
                 :images="selectedImages"
                 :other-fields="otherFields"
                 :field-values="fieldValues"
+                :back-label="backLabel"
                 @image-saved="applyImage($event.image)"
+                @back-requested="backToOpenImage"
+                @image-unselected="toggleSelected($event.imageId)"
                 @field-value-saved="
                     applyFieldValue(
                         $event.imageId,
@@ -674,6 +1086,14 @@ async function remove(imageIds: string[]): Promise<void> {
     gap: 1.4rem;
     min-inline-size: 0;
     padding: 1.8rem 2.4rem;
+}
+
+/* Wider while it edits, for the image panel's preview, summary box and
+   Save and next; bulk edit matches it so switching doesn't reflow the
+   grid. Coverage keeps the usual width. */
+.images-tab .side-panel.editing {
+    flex-basis: 50rem;
+    max-inline-size: 50rem;
 }
 
 .images-tab .added-banner {

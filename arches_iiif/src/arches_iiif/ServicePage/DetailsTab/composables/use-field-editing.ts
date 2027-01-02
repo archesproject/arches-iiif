@@ -60,6 +60,10 @@ export function useFieldEditing(
 
     const rows = ref<FieldRow[]>([]);
     let added = 0;
+    // The service the rows were made for. Another service's fields always
+    // replace them: compared with its fields, the old rows would look like
+    // edits.
+    let rowsServiceId: string | null = null;
 
     const fields = computed((): FieldDefinition[] => [
         ...fieldLists.service.value,
@@ -86,11 +90,13 @@ export function useFieldEditing(
     );
 
     // Loaded fields, or ones a save changed, show as they are unless there
-    // are edits still to save.
+    // are edits still to save. Leaving a service with edits asks first, so
+    // another service's fields always show as they are.
     watch(
         [fields, serviceValues, language],
         () => {
-            if (!hasChanges.value) {
+            if (rowsServiceId !== serviceId.value || !hasChanges.value) {
+                rowsServiceId = serviceId.value;
                 rows.value = fieldRowsOf(
                     fields.value,
                     serviceValues.value,

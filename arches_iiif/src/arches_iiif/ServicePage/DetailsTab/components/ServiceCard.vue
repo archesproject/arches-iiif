@@ -20,6 +20,10 @@ import {
 } from "@/arches_iiif/ServicePage/DetailsTab/provider.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
+import {
+    defaultUploadServer,
+    takesUploads,
+} from "@/arches_iiif/utils/upload-servers.ts";
 
 import type { ProviderText } from "@/arches_iiif/ServicePage/DetailsTab/provider.ts";
 import type {
@@ -45,6 +49,8 @@ const COVER_SIZE = 88;
 // The Open at choice for the first image: the Select treats an empty or
 // null value as none chosen.
 const FIRST_IMAGE = "first";
+// The Uploads go to choice for the default server, saved as none.
+const DEFAULT_SERVER = "default";
 
 // The service's own fields, as a draft the header's Save saves.
 const props = defineProps<{
@@ -52,8 +58,8 @@ const props = defineProps<{
     languageValues: LanguageMap[];
     // What empty text fields show: their text in another language.
     hints: DraftHints;
-    // The local image servers, and the one the service uses if it isn't
-    // one of them.
+    // Every image server: the field offers those that take uploads, and
+    // names the servers the images are on.
     imageServers: ImageServer[];
     images: ServiceImage[];
     coverImageId: string | null;
@@ -70,7 +76,7 @@ const props = defineProps<{
 
 const draft = defineModel<ServiceDraft>("draft", { required: true });
 
-const { $gettext, interpolate, current } = useGettext();
+const { $gettext, $ngettext, interpolate, current } = useGettext();
 const rightsOptions = useRightsOptions();
 const { editingLanguage } = useService();
 
@@ -89,12 +95,86 @@ const directionOptions = computed((): Option<ViewingDirection>[] => [
     { value: "bottom-to-top", label: $gettext("Bottom to top") },
 ]);
 
-const serverOptions = computed((): Option<string>[] =>
-    props.imageServers.map((server) => ({
-        value: server.id,
-        label: `${server.name} · ${hostOf(server.base_url)}`,
-    })),
+const defaultServer = computed((): ImageServer | null =>
+    defaultUploadServer(props.imageServers),
 );
+
+const serverOptions = computed((): Option<string>[] => {
+    if (props.readOnly) {
+        return props.imageServers
+            .filter((server) => server.id === props.partnerServerId)
+            .map((server) => ({
+                value: server.id,
+                label: `${server.name} · ${hostOf(server.base_url)}`,
+            }));
+    }
+    return [
+        { value: DEFAULT_SERVER, label: defaultLabel.value },
+        ...props.imageServers
+            .filter(
+                (server) =>
+                    takesUploads(server) ||
+                    server.id === draft.value.imageServer,
+            )
+            .map((server) => ({
+                value: server.id,
+                label: serverLabel(server),
+            })),
+    ];
+});
+
+const defaultLabel = computed((): string =>
+    defaultServer.value
+        ? interpolate($gettext("The default (%{server})"), {
+              server: defaultServer.value.name,
+          })
+        : $gettext("The default (no server takes uploads yet)"),
+);
+
+const serverValue = computed((): string | null => {
+    if (props.readOnly) {
+        return props.partnerServerId;
+    }
+    return draft.value.imageServer ?? DEFAULT_SERVER;
+});
+
+// Where the images are, when they are on more than one server, such as
+// "30 images on Local Cantaloupe and 2 on Archive Cantaloupe".
+const imagesByServerNote = computed((): string => {
+    const counts = new Map<string, number>();
+    for (const image of props.images) {
+        if (image.image_server) {
+            counts.set(
+                image.image_server,
+                (counts.get(image.image_server) ?? 0) + 1,
+            );
+        }
+    }
+    if (counts.size < 2) {
+        return "";
+    }
+    const parts = [...counts.entries()]
+        .sort(([, first], [, second]) => second - first)
+        .map(([serverId, count], index) => {
+            const server =
+                props.imageServers.find((each) => each.id === serverId)?.name ??
+                $gettext("an unknown server");
+            return index === 0
+                ? interpolate(
+                      $ngettext(
+                          "%{count} image on %{server}",
+                          "%{count} images on %{server}",
+                          count,
+                      ),
+                      { count, server },
+                  )
+                : interpolate($gettext("%{count} on %{server}"), {
+                      count,
+                      server,
+                  });
+        });
+    return new Intl.ListFormat(current, { type: "conjunction" }).format(parts);
+});
 
 const startOptions = computed((): Option<string>[] => [
     { value: FIRST_IMAGE, label: $gettext("The first image") },
@@ -173,6 +253,21 @@ function hostOf(url: string): string {
     }
 }
 
+function serverLabel(server: ImageServer): string {
+    if (!takesUploads(server)) {
+        return interpolate($gettext("%{server} · takes no uploads"), {
+            server: server.name,
+        });
+    }
+    return server.id === defaultServer.value?.id
+        ? interpolate($gettext("%{server} · default"), { server: server.name })
+        : server.name;
+}
+
+function chooseServer(value: string | null): void {
+    set("imageServer", value === DEFAULT_SERVER ? null : value);
+}
+
 function imageName(image: ServiceImage): string {
     return interpolate($gettext("#%{position} %{name}"), {
         position: image.position,
@@ -245,13 +340,19 @@ function applyProvider(text: ProviderText): void {
                 />
             </PanelField>
             <PanelField
-                :label="$gettext('Image server')"
+                class="uploads-field"
+                :label="
+                    props.readOnly
+                        ? $gettext('Image server')
+                        : $gettext('Uploads go to')
+                "
                 :control-id="controlId('image-server')"
                 :help="
                     props.readOnly
                         ? $gettext('Where the partner’s images are.')
-                        : $gettext('Where images uploaded to this service go.')
+                        : $gettext('Images already added stay where they are.')
                 "
+                :note="imagesByServerNote"
                 :error="props.errors.image_server"
             >
                 <Select
@@ -260,14 +361,10 @@ function applyProvider(text: ProviderText): void {
                     option-label="label"
                     option-value="value"
                     :options="serverOptions"
-                    :model-value="
-                        props.readOnly
-                            ? props.partnerServerId
-                            : draft.imageServer
-                    "
+                    :model-value="serverValue"
                     :placeholder="$gettext('Not set')"
                     :disabled="props.readOnly"
-                    @update:model-value="set('imageServer', $event)"
+                    @update:model-value="chooseServer"
                 />
             </PanelField>
             <PanelField
@@ -276,7 +373,7 @@ function applyProvider(text: ProviderText): void {
                 :control-id="controlId('summary')"
                 :help="
                     $gettext(
-                        'IIIF “summary”: a sentence or two for the viewer’s information panel. Bold, italic and links allowed. Put dates, numbers and other facts in Other fields.',
+                        'IIIF “summary”: a sentence or two for the viewer’s information panel. Links allowed. Put dates, numbers and other facts in Other fields.',
                     )
                 "
                 :error="props.errors.summary"
@@ -320,8 +417,10 @@ function applyProvider(text: ProviderText): void {
             <PanelField
                 :label="$gettext('Required statement')"
                 :control-id="controlId('statement-label')"
-                :help="
-                    $gettext('Shown by every viewer, such as a credit line.')
+                :note="
+                    $gettext(
+                        'Text every IIIF viewer must show with these images, such as a credit line or a condition of use the image owner requires.',
+                    )
                 "
                 :error="props.errors.required_statement"
             >

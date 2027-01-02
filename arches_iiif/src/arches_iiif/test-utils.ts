@@ -114,6 +114,7 @@ export function makeService(overrides: Partial<Service> = {}): Service {
         provider: null,
         site_provider: null,
         max_zoom: 4,
+        annotations: { image_count: 0, resource_count: 0 },
         viewing_direction: "left-to-right",
         image_server: null,
         thumbnail_image: null,
@@ -123,6 +124,7 @@ export function makeService(overrides: Partial<Service> = {}): Service {
         cover_image_service_url: "http://localhost:8182/iiif/3/ledger-1.jpg",
         published_version: null,
         published_at: null,
+        has_unpublished_changes: false,
         manifest_url:
             "http://localhost:8005/en/iiif/services/service-1/manifest",
         manifest_v2_url:

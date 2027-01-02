@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, toRef } from "vue";
+import { computed, ref, toRef, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
@@ -38,7 +38,7 @@ const props = defineProps<{
 
 const { $gettext, interpolate } = useGettext();
 const router = useRouter();
-const { service: loadedService, reload, filters } = useService();
+const { service: loadedService, reload, applyService, filters } = useService();
 const {
     versions,
     isLoading,
@@ -83,6 +83,18 @@ const warningCount = computed(
 const changeCount = computed(
     (): number | null => changes.value?.changes?.length ?? null,
 );
+
+// The comparison is exact; the mark edits set is an estimate (an edit put
+// back, or a restored version that matches). The server corrects it too.
+watch(changeCount, (count) => {
+    const hasChanges = count !== null && count > 0;
+    if (
+        count !== null &&
+        service.value.has_unpublished_changes !== hasChanges
+    ) {
+        applyService({ ...service.value, has_unpublished_changes: hasChanges });
+    }
+});
 
 async function publishNow(): Promise<void> {
     publishedMessage.value = "";
@@ -133,6 +145,7 @@ function openFix(fix: CheckFix): void {
     void router.push({
         name: FIX_ROUTES[fix.tab],
         params: { serviceId: props.serviceId },
+        query: fix.query ?? {},
     });
 }
 </script>

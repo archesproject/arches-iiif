@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch, watchEffect } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 import Checkbox from "openvue/checkbox";
+import IconField from "openvue/iconfield";
+import InputIcon from "openvue/inputicon";
 import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 
 import CheckList from "@/arches_iiif/components/CheckList.vue";
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 
-import { fetchImageServer } from "@/arches_iiif/api.ts";
+import { fetchServerServices } from "@/arches_iiif/api.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useServerWording } from "@/arches_iiif/ImageServersPage/composables/use-server-wording.ts";
 import {
@@ -21,7 +23,12 @@ import { routeNames } from "@/arches_iiif/route-names.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { CheckItem } from "@/arches_iiif/components/CheckList.vue";
-import type { ImageServer, ImageServerChanges } from "@/arches_iiif/types.ts";
+import type {
+    ImageServer,
+    ImageServerChanges,
+    ImageServerService,
+    ServiceOrder,
+} from "@/arches_iiif/types.ts";
 
 interface Tag {
     label: string;
@@ -39,6 +46,11 @@ interface UsedRow {
     how: string;
 }
 
+type UsedOrder = Extract<
+    ServiceOrder,
+    "title" | "title-desc" | "newest" | "oldest"
+>;
+
 interface Option {
     label: string;
     value: string;
@@ -47,6 +59,10 @@ interface Option {
 const TEST_REQUESTED_EVENT = "test-requested" as const;
 const SAVE_REQUESTED_EVENT = "save-requested" as const;
 const REMOVE_REQUESTED_EVENT = "remove-requested" as const;
+const USED_FILTER_ID = "server-used-filter";
+const USED_ORDER_ID = "server-used-order";
+const USED_PAGE_SIZE = 25;
+const FILTER_DELAY_MS = 300;
 
 // One server: its checks, addresses, what Arches can do there and the
 // services that use it. Editable by those who may change servers.
@@ -73,7 +89,17 @@ const laterFeatures = useLaterFeatures();
 const { checkText } = useServerWording();
 
 const draft = reactive(draftOf(props.server));
+// The services loaded so far; null while the first of them load.
 const used = ref<UsedRow[] | null>(null);
+// How many match the filter, loaded or not.
+const usedCount = ref(0);
+const isLoadingMore = ref(false);
+const usedFilter = ref("");
+// The filter as asked for, once typing pauses.
+const usedSearch = ref("");
+const usedOrder = ref<UsedOrder>("title");
+// Counts the list's requests, so only the latest one's answer is shown.
+let usedRequest = 0;
 // Set when a test started here finishes, until another server is shown.
 const testMessage = ref("");
 
@@ -170,6 +196,35 @@ const usedTitle = computed((): string =>
           ),
 );
 
+const orderOptions = computed((): Option[] => [
+    { label: $gettext("A to Z"), value: "title" },
+    { label: $gettext("Z to A"), value: "title-desc" },
+    { label: $gettext("Newest first"), value: "newest" },
+    { label: $gettext("Oldest first"), value: "oldest" },
+]);
+
+const isFilteredOut = computed(
+    (): boolean => usedSearch.value.trim() !== "" && used.value?.length === 0,
+);
+
+const noMatchText = computed((): string =>
+    interpolate($gettext("No services match “%{filter}”."), {
+        filter: usedSearch.value.trim(),
+    }),
+);
+
+const hasMoreUsed = computed(
+    (): boolean => used.value !== null && used.value.length < usedCount.value,
+);
+
+// Shown only with more to load, so once the first of them have loaded.
+const shownText = computed((): string =>
+    interpolate($gettext("Showing %{shown} of %{count}"), {
+        shown: (used.value as UsedRow[]).length,
+        count: usedCount.value,
+    }),
+);
+
 const apiOptions = computed((): Option[] => [
     { label: $gettext("Image API 3"), value: "3" },
     { label: $gettext("Image API 2"), value: "2" },
@@ -202,6 +257,8 @@ watch(
         }
         if (server.id !== previous.id) {
             testMessage.value = "";
+            usedFilter.value = "";
+            usedSearch.value = "";
         }
     },
 );
@@ -228,36 +285,95 @@ watch(
     },
 );
 
-watchEffect(async () => {
-    const serverId = props.server.id;
-    void props.server.service_count;
-    used.value = null;
+let filterTimer: ReturnType<typeof setTimeout> | undefined;
+watch(usedFilter, (text) => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => {
+        usedSearch.value = text;
+    }, FILTER_DELAY_MS);
+});
+
+// Another server, a save that changed its count, or another filter or
+// order: the first page again.
+watch(
+    [
+        () => props.server.id,
+        () => props.server.service_count,
+        usedSearch,
+        usedOrder,
+    ],
+    () => {
+        used.value = null;
+        void loadUsed(0);
+    },
+    { immediate: true },
+);
+
+// Empties the filter and puts the cursor back in it. The button shows only
+// beside the input, so the input is there.
+function clearUsedFilter(): void {
+    usedFilter.value = "";
+    usedSearch.value = "";
+    (document.getElementById(USED_FILTER_ID) as HTMLInputElement).focus();
+}
+
+function usedRowOf(service: ImageServerService): UsedRow {
+    return {
+        id: service.id,
+        title:
+            textIn(service.label, current) ||
+            $gettext("Untitled image service"),
+        how:
+            service.image_count === 0
+                ? $gettext("Set as its server")
+                : interpolate(
+                      $ngettext(
+                          "%{count} image here",
+                          "%{count} images here",
+                          service.image_count,
+                      ),
+                      { count: service.image_count },
+                  ),
+    };
+}
+
+// The services from offset on: the first page replaces the list, later ones
+// add to it. Only the latest request counts.
+async function loadUsed(offset: number): Promise<void> {
+    const request = ++usedRequest;
     try {
-        const detail = await fetchImageServer(serverId);
-        if (serverId === props.server.id) {
-            used.value = detail.services.map((service) => ({
-                id: service.id,
-                title:
-                    textIn(service.label, current) ||
-                    $gettext("Untitled image service"),
-                how:
-                    service.image_count === 0
-                        ? $gettext("Set as its server")
-                        : interpolate(
-                              $ngettext(
-                                  "%{count} image here",
-                                  "%{count} images here",
-                                  service.image_count,
-                              ),
-                              { count: service.image_count },
-                          ),
-            }));
+        const result = await fetchServerServices(
+            props.server.id,
+            { limit: USED_PAGE_SIZE, offset },
+            usedSearch.value.trim(),
+            usedOrder.value,
+        );
+        if (request === usedRequest) {
+            const rows = result.results.map(usedRowOf);
+            // A later page follows the first, which another request would
+            // have replaced.
+            used.value =
+                offset === 0 ? rows : [...(used.value as UsedRow[]), ...rows];
+            usedCount.value = result.count;
         }
     } catch {
         // The count above still says how many; the list is a convenience.
-        used.value = [];
+        if (request === usedRequest && offset === 0) {
+            used.value = [];
+            usedCount.value = 0;
+        }
+    } finally {
+        if (request === usedRequest) {
+            isLoadingMore.value = false;
+        }
     }
-});
+}
+
+// Its button shows only once the first of them have loaded.
+function showMoreUsed(): void {
+    isLoadingMore.value = true;
+    void loadUsed((used.value as UsedRow[]).length);
+}
 </script>
 
 <template>
@@ -265,37 +381,39 @@ watchEffect(async () => {
         class="server-details"
         :aria-label="$gettext('Server details')"
     >
-        <div class="title-row">
-            <h2>{{ props.server.name }}</h2>
-            <span
-                v-for="tag in tags"
-                :key="tag.label"
-                class="server-tag"
-                :class="tag.kind"
+        <div class="summary">
+            <div class="title-row">
+                <h2>{{ props.server.name }}</h2>
+                <span
+                    v-for="tag in tags"
+                    :key="tag.label"
+                    class="server-tag"
+                    :class="tag.kind"
+                >
+                    {{ tag.label }}
+                </span>
+            </div>
+            <div
+                v-if="isPartner"
+                class="partner-note"
+                role="note"
             >
-                {{ tag.label }}
-            </span>
-        </div>
-        <div
-            v-if="isPartner"
-            class="partner-note"
-            role="note"
-        >
-            {{ partnerNote }}
-        </div>
+                {{ partnerNote }}
+            </div>
 
-        <div class="block">
-            <h3>{{ $gettext("Connection") }}</h3>
-            <CheckList
-                v-if="checks.length"
-                :checks="checks"
-            />
-            <span
-                v-else
-                class="muted"
-            >
-                {{ $gettext("Not tested yet.") }}
-            </span>
+            <div class="block">
+                <h3>{{ $gettext("Connection") }}</h3>
+                <CheckList
+                    v-if="checks.length"
+                    :checks="checks"
+                />
+                <span
+                    v-else
+                    class="muted"
+                >
+                    {{ $gettext("Not tested yet.") }}
+                </span>
+            </div>
         </div>
 
         <div class="fields">
@@ -517,12 +635,63 @@ watchEffect(async () => {
         </div>
 
         <div class="block">
-            <h3>{{ usedTitle }}</h3>
+            <div class="used-header">
+                <h3>{{ usedTitle }}</h3>
+                <template v-if="props.server.service_count > 1">
+                    <IconField class="used-filter">
+                        <InputIcon class="pi pi-filter" />
+                        <InputText
+                            :id="USED_FILTER_ID"
+                            v-model="usedFilter"
+                            type="search"
+                            size="small"
+                            :placeholder="$gettext('Filter services')"
+                            :aria-label="$gettext('Filter the services')"
+                        />
+                        <InputIcon
+                            v-if="usedFilter !== ''"
+                            class="clear-filter"
+                        >
+                            <button
+                                type="button"
+                                :title="$gettext('Clear the filter')"
+                                :aria-label="$gettext('Clear the filter')"
+                                @click="clearUsedFilter"
+                            >
+                                <i
+                                    class="pi pi-times"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        </InputIcon>
+                    </IconField>
+                    <span class="used-order">
+                        <label :for="USED_ORDER_ID">
+                            {{ $gettext("Order") }}
+                        </label>
+                        <Select
+                            v-model="usedOrder"
+                            class="order-select"
+                            option-label="label"
+                            option-value="value"
+                            size="small"
+                            :input-id="USED_ORDER_ID"
+                            :options="orderOptions"
+                        />
+                    </span>
+                </template>
+            </div>
             <span
                 v-if="props.server.service_count === 0"
                 class="muted"
             >
                 {{ $gettext("No services use this server yet.") }}
+            </span>
+            <span
+                v-else-if="isFilteredOut"
+                class="muted no-match"
+            >
+                {{ noMatchText }}
             </span>
             <ul
                 v-else-if="used"
@@ -543,6 +712,19 @@ watchEffect(async () => {
                     <span class="muted">{{ row.how }}</span>
                 </li>
             </ul>
+            <div
+                v-if="hasMoreUsed"
+                class="used-more"
+            >
+                <span class="muted">{{ shownText }}</span>
+                <Button
+                    variant="outlined"
+                    size="small"
+                    :label="$gettext('Show more')"
+                    :loading="isLoadingMore"
+                    @click="showMoreUsed"
+                />
+            </div>
         </div>
 
         <div class="actions">
@@ -585,12 +767,19 @@ watchEffect(async () => {
     display: flex;
     flex: 999 1 52rem;
     flex-direction: column;
-    gap: 1.6rem;
+    gap: 2rem;
     min-inline-size: 0;
     padding: 1.8rem 2.2rem;
     border: 0.1rem solid var(--iiif-card-border);
     border-radius: 0.4rem;
     background: var(--p-content-background);
+}
+
+/* The title row sits right over the connection checks. */
+.server-details .summary {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
 }
 
 .server-details .title-row {
@@ -728,6 +917,61 @@ watchEffect(async () => {
     color: var(--iiif-live-color);
 }
 
+.server-details .used-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.8rem 1.2rem;
+}
+
+.server-details .used-header h3 {
+    flex: 1 1 auto;
+}
+
+.server-details .used-filter {
+    flex: 0 1 24rem;
+}
+
+.server-details .used-filter :deep(input) {
+    inline-size: 100%;
+}
+
+/* The clear button below replaces the browser's own. */
+.server-details .used-filter :deep(input::-webkit-search-cancel-button) {
+    appearance: none;
+}
+
+.server-details .used-filter .clear-filter button {
+    display: flex;
+    padding: 0.2rem;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--p-text-muted-color);
+    cursor: pointer;
+}
+
+.server-details .used-filter .clear-filter button:hover {
+    background: var(--p-content-hover-background);
+    color: var(--p-text-color);
+}
+
+.server-details .used-order .order-select {
+    padding: 0.2rem;
+}
+
+.server-details .used-order {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.server-details .used-order label {
+    color: var(--iiif-subdued-title);
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+
 .server-details .used-list {
     display: flex;
     flex-direction: column;
@@ -749,6 +993,15 @@ watchEffect(async () => {
     flex: 1;
     font-weight: 600;
     text-decoration: none;
+}
+
+.server-details .used-more {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding-block-start: 0.6rem;
+    border-block-start: 0.1rem solid var(--p-content-border-color);
+    font-size: 1.3rem;
 }
 
 .server-details .actions {

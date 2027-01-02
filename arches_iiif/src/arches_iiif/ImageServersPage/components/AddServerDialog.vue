@@ -109,7 +109,7 @@ const checks = computed((): CheckItem[] => {
 const note = computed((): string =>
     isPartner.value
         ? $gettext(
-              "This adds a source of images. To show a partner’s whole manifest instead, use Add a partner’s service on the Image services page.",
+              "This adds a source of images. To show a partner’s whole manifest instead, use Import a manifest by URL on the New image service page.",
           )
         : $gettext("Arches will upload new images to this server."),
 );

@@ -27,17 +27,20 @@ import {
     noFilters,
 } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { isPagedService } from "@/arches_iiif/ServicePage/page-modes.ts";
+import { sectionOutline } from "@/arches_iiif/ServicePage/section-outline.ts";
 import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
     BAND_LAYOUTS,
     sizeBand,
 } from "@/arches_iiif/ServicePage/size-bands.ts";
+import { useImagePreload } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-image-preload.ts";
 import { useServiceChoices } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-service-choices.ts";
 import { useViewerStrip } from "@/arches_iiif/ServicePage/ViewerTab/composables/use-viewer-strip.ts";
 import {
     pageSpreads,
     spreadWith,
 } from "@/arches_iiif/ServicePage/ViewerTab/page-spreads.ts";
+import { stripThumbnailUrl } from "@/arches_iiif/ServicePage/ViewerTab/strip-thumbnails.ts";
 import { stepPosition } from "@/arches_iiif/ServicePage/ViewerTab/viewer-navigation.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
@@ -58,6 +61,9 @@ const POSITION_JOINER = " · ";
 const PAGE_JOINER = "  |  ";
 // OpenSeadragon's own zoom limit: just past the image's full size.
 const FULL_SIZE_ZOOM = 1.1;
+// How long the strip's thumbnails wait for the first image to start
+// showing, at most.
+const STRIP_WAIT_MS = 4000;
 
 const props = defineProps<{
     serviceId: string;
@@ -81,16 +87,22 @@ const fields = useMetadataFields(imageFields, fieldValues);
 const otherFields = useOtherFields(imageFields);
 const filterLabel = useFilterLabel(filters, fields, sections);
 const serviceChoices = useServiceChoices(toRef(props, "serviceId"));
+const { preload } = useImagePreload();
 
 const viewerSection = ref<HTMLElement | null>(null);
 const deepZoom = ref<InstanceType<typeof OpenSeadragonViewer> | null>(null);
 const isFullScreen = ref(false);
 const isPanelHidden = ref(false);
 const isContentsOpen = ref(true);
+// The section last picked from the Contents panel.
+const pickedSectionId = ref<string | null>(null);
 const isTwoPages = ref(false);
 // What the fix panel last did. It outlives the panel, which is replaced
 // for each image, so "Saved #14." can still show on #15.
 const fixMessage = ref("");
+// The strip's thumbnails load once the first image has started to show.
+const canLoadStripImages = ref(false);
+let stripTimer: ReturnType<typeof setTimeout> | undefined;
 
 const band = computed(() => sizeBand(images.value.length));
 const isLarge = computed(
@@ -123,6 +135,7 @@ const viewerPages = computed((): ViewerPage[] =>
         imageServiceUrl: image.image_service_url,
         width: image.width,
         height: image.height,
+        placeholderUrl: stripThumbnailUrl(image),
     })),
 );
 
@@ -134,10 +147,9 @@ const pagesCaption = computed((): string =>
     shownPages.value.map((image) => imageName(image)).join(PAGE_JOINER),
 );
 
-// Not for a partner's service, whose sections the Sections tab lists.
+// A partner's service has them too: they only move around its images.
 const hasContents = computed(
-    (): boolean =>
-        isLarge.value && sections.value.length > 0 && !isReadOnly.value,
+    (): boolean => isLarge.value && sections.value.length > 0,
 );
 
 const filteredImages = computed(() =>
@@ -191,6 +203,41 @@ const currentSection = computed(() =>
             section.last_position >= currentImage.value.position,
     ),
 );
+
+// The section the Contents panel and the strip point out: the one picked
+// while the current image is in it, else the smallest one the image is in.
+// Only shown with an image.
+const focusedSection = computed((): Section | null => {
+    const image = currentImage.value as ServiceImage;
+    const holding = sectionOutline(sections.value)
+        .map(({ section }) => section)
+        .filter(
+            (section) =>
+                section.first_position <= image.position &&
+                section.last_position >= image.position,
+        );
+    return (
+        holding.find((section) => section.id === pickedSectionId.value) ??
+        holding.at(-1) ??
+        null
+    );
+});
+
+// Its images, marked in the strip.
+const focusedImageIds = computed((): Set<string> => {
+    const section = focusedSection.value;
+    return new Set(
+        section
+            ? images.value
+                  .filter(
+                      (image) =>
+                          image.position >= section.first_position &&
+                          image.position <= section.last_position,
+                  )
+                  .map((image) => image.id)
+            : [],
+    );
+});
 
 // "Image 2 of 3" for a few images. A larger service gives the image's
 // number, its section, and its place in the filter.
@@ -337,16 +384,41 @@ const imageWhere = computed((): string => {
 
 onMounted(() => {
     document.addEventListener("fullscreenchange", followFullScreen);
+    stripTimer = setTimeout(loadStripImages, STRIP_WAIT_MS);
 });
 
 onBeforeUnmount(() => {
     document.removeEventListener("fullscreenchange", followFullScreen);
+    clearTimeout(stripTimer);
 });
 
 // The image on screen, for what shows only with one: the toolbar, the
 // strip and the panel.
 function shownImage(): ServiceImage {
     return currentImage.value as ServiceImage;
+}
+
+function loadStripImages(): void {
+    canLoadStripImages.value = true;
+}
+
+// Once an image shows, the strip may load, and the next image after those
+// shown is fetched ahead, with the page beside it in two-page view.
+function imageShown(): void {
+    loadStripImages();
+    const lastShown = Math.max(
+        ...shownPages.value.map((page) => page.position),
+    );
+    const nextPosition = stepPosition(steppedPositions.value, lastShown, 1);
+    const next = images.value.find((image) => image.position === nextPosition);
+    if (!next || shownPages.value.includes(next)) {
+        return;
+    }
+    preload(
+        canShowTwoPages.value && isTwoPages.value
+            ? spreadWith(spreads.value, next)
+            : [next],
+    );
 }
 
 function imageName(image: ServiceImage): string {
@@ -385,6 +457,7 @@ function openSection(sectionId: string): void {
     const section = sections.value.find(
         (candidate) => candidate.id === sectionId,
     ) as Section;
+    pickedSectionId.value = section.id;
     const stop = steppedPositions.value.find(
         (position) =>
             position >= section.first_position &&
@@ -513,6 +586,7 @@ function followFullScreen(): void {
                     :images="images"
                     :fields="fields"
                     :current-position="currentImage.position"
+                    :focused-id="focusedSection?.id ?? null"
                     @section-picked="openSection($event.sectionId)"
                     @closed="isContentsOpen = false"
                 />
@@ -542,6 +616,7 @@ function followFullScreen(): void {
                         :caption="pagesCaption"
                         :max-zoom="maxZoom"
                         @page-picked="show(shownPages[$event.index].position)"
+                        @image-shown="imageShown"
                     />
                     <div
                         v-if="images.length > 1"
@@ -573,7 +648,14 @@ function followFullScreen(): void {
                             :marked-ids="strip.markedIds.value"
                             :faded-ids="strip.fadedIds.value"
                             :section-start-ids="strip.sectionStartIds.value"
+                            :section-image-ids="focusedImageIds"
+                            :section-name="
+                                focusedSection
+                                    ? sectionName(focusedSection.label)
+                                    : ''
+                            "
                             :faded-note="fadedNote"
+                            :can-load-images="canLoadStripImages"
                             @image-picked="show($event.position)"
                         />
                         <OverviewBar
@@ -701,15 +783,12 @@ function followFullScreen(): void {
     background: var(--iiif-viewer-background);
 }
 
-/* The stage takes whatever height the toolbar and strip leave, but no less
-   than the boards' 44rem, or 56rem for a single image, which has no strip. */
+/* The stage takes whatever height the toolbar and strip leave in the tab,
+   which the app keeps within Arches' plugin area. Below 30rem the tab
+   scrolls instead. */
 .viewer-tab .image-viewer .deep-zoom {
     flex: 1;
-    min-block-size: 44rem;
-}
-
-.viewer-tab .image-viewer.one-image .deep-zoom {
-    min-block-size: 56rem;
+    min-block-size: 30rem;
 }
 
 .viewer-tab .image-viewer:fullscreen {

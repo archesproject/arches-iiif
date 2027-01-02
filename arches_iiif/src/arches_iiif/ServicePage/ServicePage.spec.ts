@@ -16,6 +16,7 @@ import {
     fetchServiceImages,
     fetchServiceNeighbours,
     fetchServices,
+    onServiceEdited,
     updateService,
 } from "@/arches_iiif/api.ts";
 import {
@@ -39,6 +40,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     fetchFieldValues: vi.fn(),
     fetchSections: vi.fn(),
     updateService: vi.fn(),
+    onServiceEdited: vi.fn(() => () => true),
 }));
 
 const fetchServiceMock = vi.mocked(fetchService);
@@ -143,6 +145,53 @@ describe("ServicePage", () => {
         const status = wrapper.find(".service-header .status");
         expect(status.text()).toBe("Version 4 live");
         expect(status.classes()).toContain("live");
+    });
+
+    it("offers Publish changes once an edit to this service is saved", async () => {
+        fetchServiceMock.mockResolvedValue(
+            makeService({ published_version: 4 }),
+        );
+        const { wrapper, router } = await mountService();
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
+        );
+        const listener = vi.mocked(onServiceEdited).mock.lastCall![0];
+
+        listener("service-2");
+        await flushPromises();
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
+        );
+
+        listener("service-1");
+        await flushPromises();
+        const button = wrapper.find(".service-header .publish-changes");
+        expect(button.text()).toBe("Publish changes");
+        expect(button.attributes("href")).toBe(
+            "/plugins/arches-iiif/services/service-1/publish",
+        );
+        expect(button.attributes("title")).toBe(
+            "Edits saved since version 4 reach viewers when you publish again.",
+        );
+
+        await router.push("/plugins/arches-iiif/services/service-1/publish");
+        await flushPromises();
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
+        );
+    });
+
+    it("doesn't mark a draft's changes: all of it is unpublished", async () => {
+        fetchServiceMock.mockResolvedValue(
+            makeService({ has_unpublished_changes: true }),
+        );
+
+        const { wrapper } = await mountService();
+
+        expect(wrapper.find(".service-header .status").text()).toBe("Draft");
+        expect(wrapper.find(".service-header .publish-changes").exists()).toBe(
+            false,
+        );
     });
 
     it.each([
@@ -301,8 +350,8 @@ describe("ServicePage", () => {
                         owner: "The Museum",
                     },
                 ],
-                source_checked_at: "2026-03-04T10:00:00Z",
-                source_updated_at: "2026-03-04T10:00:00Z",
+                source_checked_at: `${new Date().getFullYear()}-03-04T10:00:00Z`,
+                source_updated_at: `${new Date().getFullYear()}-03-04T10:00:00Z`,
                 ...overrides,
             });
         }
@@ -392,7 +441,7 @@ describe("ServicePage", () => {
         await wrapper.find(".image-card .select").setValue(true);
         await wrapper
             .findAll(".results-bar button")
-            .find((button) => button.text() === "Remove")!
+            .find((button) => button.text() === "Remove image")!
             .trigger("click");
         await flushPromises();
         document.body

@@ -8,15 +8,10 @@ export interface LaterFeatures {
     partnerUpdates: string;
     corsProxy: string;
     askAdministrator: string;
-    statusFilter: string;
     access: string;
     packageExport: string;
     changeFeed: string;
-    openInViewer: string;
     resourceLinks: string;
-    upload: string;
-    contentState: string;
-    viewLinks: string;
     sectionPlacement: string;
 }
 
@@ -38,9 +33,6 @@ export function useLaterFeatures(): LaterFeatures {
         askAdministrator: $gettext(
             "Asking an administrator from here is coming in a later release.",
         ),
-        statusFilter: $gettext(
-            "Filtering by publishing status is coming in a later release.",
-        ),
         access: $gettext(
             "Limiting who can see a service is coming in a later release. Until then a published service is public.",
         ),
@@ -50,18 +42,8 @@ export function useLaterFeatures(): LaterFeatures {
         changeFeed: $gettext(
             "The IIIF Change Discovery feed is coming in a later release.",
         ),
-        openInViewer: $gettext(
-            "Opening the manifest in Mirador or Universal Viewer is coming in a later release.",
-        ),
         resourceLinks: $gettext(
             "Linking image services to resources is coming in a later release.",
-        ),
-        upload: $gettext("Uploading images is coming soon."),
-        contentState: $gettext(
-            "Opening images in another IIIF viewer is coming in a later release.",
-        ),
-        viewLinks: $gettext(
-            "Copying a link to what is on screen is coming in a later release.",
         ),
         sectionPlacement: $gettext(
             "Placing new images in a section comes with the Sections tab, in a later release.",

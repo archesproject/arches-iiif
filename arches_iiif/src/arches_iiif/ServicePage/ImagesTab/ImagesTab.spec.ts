@@ -10,6 +10,7 @@ import Toast from "openvue/toast";
 
 import ImagesTab from "@/arches_iiif/ServicePage/ImagesTab/ImagesTab.vue";
 import AddImagesDialog from "@/arches_iiif/ServicePage/ImagesTab/components/AddImagesDialog.vue";
+import LinkDialog from "@/arches_iiif/ServicePage/components/LinkDialog.vue";
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { provideService } from "@/arches_iiif/ServicePage/service-context.ts";
 import {
@@ -23,6 +24,7 @@ import {
     setFieldValue,
     updateServiceImage,
 } from "@/arches_iiif/api.ts";
+import { providePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
 import {
     makeImage,
     makeImages,
@@ -33,6 +35,8 @@ import {
 } from "@/arches_iiif/test-utils.ts";
 
 import type { VueWrapper } from "@vue/test-utils";
+
+import type { MovedSection } from "@/arches_iiif/ServicePage/section-moves.ts";
 
 import type { Service, ServiceImage } from "@/arches_iiif/types.ts";
 
@@ -47,6 +51,7 @@ vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     updateServiceImage: vi.fn(),
     setFieldValue: vi.fn(),
     uploadServiceImage: vi.fn(),
+    fetchImageServers: vi.fn().mockResolvedValue([]),
 }));
 
 const fetchImagesMock = vi.mocked(fetchServiceImages);
@@ -60,14 +65,19 @@ const setValueMock = vi.mocked(setFieldValue);
 const reloadService = vi.fn();
 const hostService = ref<Service | null>(null);
 const hostFilters = reactive(noFilters());
+const hostMovedSections = ref<MovedSection[]>([]);
 // True for a service linked to a partner's manifest.
 const hostReadOnly = ref(false);
 const hostLanguage = ref("en");
 
 // The tab as the service page shows it: with the service context, and the
 // confirm dialog and toasts the app provides.
+// Files the New image service page left for Add images.
+let hostPendingFiles: File[] = [];
+
 const Host = defineComponent({
     setup() {
+        providePendingUploads().hold(hostPendingFiles);
         provideService({
             service: hostService,
             applyService: (changed) => {
@@ -75,6 +85,7 @@ const Host = defineComponent({
             },
             reload: reloadService,
             filters: hostFilters,
+            movedSections: hostMovedSections,
             isReadOnly: hostReadOnly,
             edits: shallowRef(null),
             editingLanguage: hostLanguage,
@@ -109,6 +120,10 @@ function toastText(): string {
         .join(" | ");
 }
 
+function confirmText(): string {
+    return document.body.querySelector(".p-confirmdialog")?.textContent ?? "";
+}
+
 function acceptConfirm(): void {
     document.body
         .querySelector<HTMLButtonElement>(".p-confirmdialog-accept-button")!
@@ -124,9 +139,11 @@ function button(wrapper: VueWrapper, label: string) {
 enableAutoUnmount(afterEach);
 
 beforeEach(() => {
+    hostPendingFiles = [];
     vi.resetAllMocks();
     hostService.value = null;
     Object.assign(hostFilters, noFilters());
+    hostMovedSections.value = [];
     hostReadOnly.value = false;
     hostLanguage.value = "en";
     fetchFieldsMock.mockResolvedValue([]);
@@ -274,6 +291,171 @@ describe("ImagesTab", () => {
             expect(cardNames(wrapper)).toEqual(["Page 1", "Page 2", "Page 3"]);
             expect(toastText()).toContain("The new order wasn't saved");
             expect(toastText()).toContain("Conflict");
+        });
+
+        it("explains an order that fails without a message", async () => {
+            reorderMock.mockRejectedValueOnce("offline");
+            const { wrapper } = await mountTab(makeImages(3));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[2].trigger("dragstart");
+            await items[0].trigger("drop");
+            await flushPromises();
+
+            expect(toastText()).toContain("offline");
+        });
+
+        it("asks before a move that changes a section, then points it out", async () => {
+            fetchSectionsMock.mockResolvedValue([makeSection("part", 2, 3)]);
+            const { wrapper } = await mountTab(makeImages(4));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[3].trigger("dragstart");
+            await items[2].trigger("drop");
+            await flushPromises();
+
+            expect(reorderMock).not.toHaveBeenCalled();
+            expect(confirmText()).toContain("This move changes a section");
+            expect(confirmText()).toContain(
+                "A section runs from its first image to its last, so moving images changes the images between them. “part” gains 1 image.",
+            );
+            acceptConfirm();
+            await flushPromises();
+
+            expect(reorderMock).toHaveBeenCalledWith("service-1", [
+                "image-1",
+                "image-2",
+                "image-4",
+                "image-3",
+            ]);
+            expect(hostMovedSections.value).toEqual([
+                {
+                    sectionId: "part",
+                    before: { first: 2, last: 3 },
+                    beforeIds: ["image-2", "image-3"],
+                },
+            ]);
+            expect(toastText()).toContain(
+                "Images moved" +
+                    "The changed section is highlighted on the Sections tab.",
+            );
+        });
+
+        it("leaves the order alone when the change is cancelled", async () => {
+            fetchSectionsMock.mockResolvedValue([makeSection("part", 2, 4)]);
+            const { wrapper } = await mountTab(makeImages(6));
+            const items = wrapper.findAll(".image-grid > li");
+
+            // Image 3 leaves the section.
+            await items[2].trigger("dragstart");
+            await items[5].trigger("drop");
+            await flushPromises();
+            expect(confirmText()).toContain("“part” loses 1 image.");
+            document.body
+                .querySelector<HTMLButtonElement>(
+                    ".p-confirmdialog-reject-button",
+                )!
+                .click();
+            await flushPromises();
+
+            expect(reorderMock).not.toHaveBeenCalled();
+            expect(cardNames(wrapper).slice(0, 3)).toEqual([
+                "Page 1",
+                "Page 2",
+                "Page 3",
+            ]);
+            expect(hostMovedSections.value).toEqual([]);
+        });
+
+        it("names three changed sections and counts the rest", async () => {
+            fetchSectionsMock.mockResolvedValue([
+                makeSection("a", 1, 2),
+                makeSection("b", 1, 3),
+                makeSection("c", 1, 4),
+                makeSection("d", 1, 5),
+            ]);
+            const { wrapper } = await mountTab(makeImages(6));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[5].trigger("dragstart");
+            await items[1].trigger("drop");
+            await flushPromises();
+
+            expect(confirmText()).toContain("This move changes 4 sections");
+            expect(confirmText()).toContain(
+                "“a” gains 1 image. “b” gains 1 image. “c” gains 1 image. And 1 more section.",
+            );
+            acceptConfirm();
+            await flushPromises();
+            expect(toastText()).toContain(
+                "The changed sections are highlighted on the Sections tab.",
+            );
+        });
+
+        it("says when a section gains some images and loses others", async () => {
+            fetchSectionsMock.mockResolvedValue([makeSection("part", 5, 8)]);
+            const { wrapper } = await mountTab(makeImages(12));
+            const cards = wrapper.findAll(".image-card");
+
+            // The section's first image and image 10 go after image 7.
+            await cards[4].find(".select").setValue(true);
+            await cards[9].find(".select").setValue(true);
+            await button(wrapper, "Move to…").trigger("click");
+            await flushPromises();
+            wrapper.findComponent(InputNumber).vm.$emit("update:modelValue", 7);
+            document.body
+                .querySelector<HTMLFormElement>(".move-form")!
+                .requestSubmit();
+            await flushPromises();
+
+            expect(confirmText()).toContain(
+                "“part” holds different images (1 in, 2 out).",
+            );
+        });
+
+        it("refuses a move that would break a section", async () => {
+            fetchSectionsMock.mockResolvedValue([
+                makeSection("part", 2, 3, { label: {} }),
+            ]);
+            const { wrapper } = await mountTab(makeImages(4));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[1].trigger("dragstart");
+            await items[3].trigger("drop");
+            await flushPromises();
+
+            expect(reorderMock).not.toHaveBeenCalled();
+            expect(toastText()).toContain("Images can’t move there");
+            expect(toastText()).toContain(
+                "That would put the last image of “Untitled section” before its first.",
+            );
+        });
+
+        it("refuses a move that takes an inner section outside its parent", async () => {
+            fetchSectionsMock.mockResolvedValue([
+                makeSection("outer", 1, 4),
+                makeSection("inner", 2, 3, { parent: "outer" }),
+            ]);
+            const { wrapper } = await mountTab(makeImages(4));
+            const items = wrapper.findAll(".image-grid > li");
+
+            await items[2].trigger("dragstart");
+            await items[3].trigger("drop");
+            await flushPromises();
+
+            expect(reorderMock).not.toHaveBeenCalled();
+            expect(toastText()).toContain(
+                "That would take part of “inner” outside “outer”, the section it is inside.",
+            );
+        });
+
+        it("names an image with neither a label nor a file", async () => {
+            const { wrapper } = await mountTab([
+                makeImage(1, { label: {}, file_name: "" }),
+                makeImage(2),
+            ]);
+
+            expect(cardNames(wrapper)[0]).toBe("Untitled image");
         });
 
         it("shows an error the server gives instead of the images", async () => {
@@ -428,27 +610,94 @@ describe("ImagesTab", () => {
     describe("more than 60 images", () => {
         const IMAGES = makeImages(61);
 
-        it("pages 24 at a time, without dragging", async () => {
-            const { wrapper } = await mountTab(IMAGES);
+        describe("drawing cards as the grid scrolls", () => {
+            // Stands in for the browser's IntersectionObserver: the spec
+            // says when the end of the grid comes into view.
+            class FakeObserver {
+                static last: FakeObserver;
+                target: Element | null = null;
+                constructor(
+                    readonly report: (
+                        entries: { isIntersecting: boolean }[],
+                    ) => void,
+                    readonly options: IntersectionObserverInit,
+                ) {
+                    FakeObserver.last = this;
+                }
+                observe(target: Element): void {
+                    this.target = target;
+                }
+                disconnect(): void {
+                    this.target = null;
+                }
+            }
 
-            expect(wrapper.findAll(".image-card")).toHaveLength(24);
-            expect(wrapper.find(".image-pager").text()).toContain(
-                "Page 1 of 3 · 61 images",
-            );
-            expect(wrapper.find(".results-bar .hint").text()).toBe("");
-            expect(wrapper.find(".add-tile").exists()).toBe(false);
+            async function scrollToEnd(inView = true) {
+                FakeObserver.last.report([{ isIntersecting: inView }]);
+                await flushPromises();
+            }
 
-            const [previous, next] = wrapper.findAll(".image-pager button");
-            expect(previous.attributes("disabled")).toBeDefined();
-            await next.trigger("click");
-            await next.trigger("click");
-            expect(next.attributes("disabled")).toBeDefined();
-            expect(wrapper.findAll(".image-card")).toHaveLength(13);
-            await previous.trigger("click");
-            expect(wrapper.find(".image-card .position").text()).toBe("25");
+            beforeEach(() => {
+                vi.stubGlobal("IntersectionObserver", FakeObserver);
+            });
 
-            await wrapper.find(".images-toolbar input").setValue("page 6");
-            expect(wrapper.find(".image-pager").exists()).toBe(false);
+            afterEach(() => {
+                vi.unstubAllGlobals();
+            });
+
+            it("draws 48 cards, then more at the end, without dragging", async () => {
+                const { wrapper } = await mountTab(makeImages(120));
+
+                expect(wrapper.findAll(".image-card")).toHaveLength(48);
+                expect(FakeObserver.last.options.root).toBe(
+                    wrapper.find(".image-grid").element,
+                );
+                expect(FakeObserver.last.target).toBe(
+                    wrapper.find(".image-grid .load-more").element,
+                );
+                expect(wrapper.find(".load-more button").text()).toBe(
+                    "Show 72 more images",
+                );
+                expect(barText(wrapper)).toBe("120 of 120 images");
+                expect(wrapper.find(".results-bar .hint").text()).toBe("");
+                expect(wrapper.find(".add-tile").exists()).toBe(false);
+
+                await scrollToEnd(false);
+                expect(wrapper.findAll(".image-card")).toHaveLength(48);
+
+                await scrollToEnd();
+                expect(wrapper.findAll(".image-card")).toHaveLength(96);
+
+                await wrapper.find(".load-more button").trigger("click");
+                expect(wrapper.findAll(".image-card")).toHaveLength(120);
+                expect(wrapper.find(".load-more").exists()).toBe(false);
+                expect(FakeObserver.last.target).toBeNull();
+            });
+
+            it("starts again from one batch when the filter changes", async () => {
+                const { wrapper } = await mountTab(makeImages(120));
+                await scrollToEnd();
+                expect(wrapper.findAll(".image-card")).toHaveLength(96);
+
+                await wrapper.find(".images-toolbar input").setValue("page");
+                await flushPromises();
+
+                expect(wrapper.findAll(".image-card")).toHaveLength(48);
+                expect(wrapper.find(".image-grid").element.scrollTop).toBe(0);
+
+                await wrapper.find(".images-toolbar input").setValue("page 6");
+                await flushPromises();
+                expect(wrapper.find(".load-more").exists()).toBe(false);
+            });
+
+            it("says when one image is left", async () => {
+                const { wrapper } = await mountTab(makeImages(97));
+                await scrollToEnd();
+
+                expect(wrapper.find(".load-more button").text()).toBe(
+                    "Show 1 more image",
+                );
+            });
         });
 
         it("filters by section, indenting sections inside others", async () => {
@@ -477,7 +726,7 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".results-bar .filter").text()).toBe(
                 "Section: Index",
             );
-            expect(wrapper.find(".image-pager").exists()).toBe(false);
+            expect(wrapper.find(".load-more").exists()).toBe(false);
 
             select.vm.$emit("update:modelValue", "Orphan");
             await flushPromises();
@@ -592,10 +841,38 @@ describe("ImagesTab", () => {
         });
     });
 
+    describe("selecting", () => {
+        it("selects every image the filter shows, then none", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            const selectAll = button(wrapper, "Select all");
+            const clear = button(wrapper, "Clear selection");
+            expect(clear.attributes("disabled")).toBeDefined();
+
+            await selectAll.trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".results-bar .selection").text()).toBe(
+                "· 3 selected",
+            );
+            expect(
+                wrapper
+                    .findAll<HTMLInputElement>(".image-card .select")
+                    .every((box) => box.element.checked),
+            ).toBe(true);
+            expect(selectAll.attributes("disabled")).toBeDefined();
+
+            await clear.trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".results-bar .selection").exists()).toBe(
+                false,
+            );
+            expect(clear.attributes("disabled")).toBeDefined();
+        });
+    });
+
     describe("removing images", () => {
         it("removes the selected images after asking", async () => {
             const { wrapper } = await mountTab(makeImages(3));
-            const removeButton = button(wrapper, "Remove");
+            const removeButton = button(wrapper, "Remove image");
             expect(removeButton.attributes("disabled")).toBeDefined();
             await wrapper.findAll(".image-card .select")[1].setValue(true);
 
@@ -628,7 +905,7 @@ describe("ImagesTab", () => {
             await wrapper.findAll(".image-card .select")[0].setValue(true);
             await wrapper.findAll(".image-card .select")[2].setValue(true);
 
-            await button(wrapper, "Remove").trigger("click");
+            await button(wrapper, "Remove images").trigger("click");
             await flushPromises();
             expect(document.body.textContent).toContain(
                 "2 images will be removed",
@@ -686,6 +963,33 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".field-coverage").exists()).toBe(true);
         });
 
+        it("puts the hide button in an image's title row", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            const hideButtons = () =>
+                wrapper.findAll(".side-panel .hide-panel");
+            // Field coverage has no heading: the button sits in the corner.
+            expect(hideButtons()).toHaveLength(1);
+            expect(hideButtons()[0].classes()).toContain("corner");
+
+            await wrapper.findAll(".image-card .select")[1].setValue(true);
+            await flushPromises();
+            expect(hideButtons()).toHaveLength(1);
+            expect(
+                wrapper
+                    .find(".image-edit-panel .title-row .hide-panel")
+                    .exists(),
+            ).toBe(true);
+
+            await wrapper.findAll(".image-card .select")[1].setValue(false);
+            await flushPromises();
+            expect(hideButtons()[0].classes()).toContain("corner");
+
+            await wrapper.findAll(".image-card .select")[1].setValue(true);
+            await flushPromises();
+            await wrapper.find(".title-row .hide-panel").trigger("click");
+            expect(wrapper.find(".panel-rail").exists()).toBe(true);
+        });
+
         it("marks the language each text field edits", async () => {
             fetchFieldsMock.mockResolvedValue([SPECIMEN]);
             fetchValuesMock.mockResolvedValue(
@@ -707,7 +1011,7 @@ describe("ImagesTab", () => {
                 "Editing the English value. Switch languages with the language tags above.",
             );
             expect(codes[2].attributes("title")).toContain("has no language");
-            expect(panelText(wrapper)).toContain(
+            expect(panelText(wrapper)).not.toContain(
                 "set by the Arches language menu",
             );
         });
@@ -726,7 +1030,6 @@ describe("ImagesTab", () => {
             expect(tags()).toEqual([
                 "English",
                 "French · 1 of 2 fields",
-                "set by the Arches language menu",
                 "+ Language",
             ]);
 
@@ -736,7 +1039,6 @@ describe("ImagesTab", () => {
             await flushPromises();
 
             expect(tags()[0]).toBe("French");
-            expect(panelText(wrapper)).toContain("chosen on this page");
             expect(input(wrapper, "image-edit-label").element.value).toBe(
                 "Page un",
             );
@@ -841,7 +1143,7 @@ describe("ImagesTab", () => {
             expect(wrapper.findAll(".missing-badge")).toHaveLength(2);
         });
 
-        it("formats the image summary with the B / I / a tools", async () => {
+        it("adds a link to the image summary", async () => {
             updateMock.mockImplementation(async (_service, _image, changes) =>
                 makeImage(1, changes),
             );
@@ -850,23 +1152,33 @@ describe("ImagesTab", () => {
             ]);
             const summary = input(wrapper, "image-edit-summary")
                 .element as HTMLInputElement;
+            expect(
+                wrapper
+                    .findAll(".image-edit-panel .summary-tools button")
+                    .map((button) => button.attributes("aria-label")),
+            ).toEqual(["Link"]);
 
             summary.setSelectionRange(2, 6);
             await wrapper
-                .find(
-                    '.image-edit-panel .summary-tools button[aria-label="Bold"]',
-                )
+                .find(".image-edit-panel .summary-tools .link-format")
                 .trigger("click");
+            wrapper
+                .find(".image-edit-panel")
+                .findComponent(LinkDialog)
+                .vm.$emit("applied", {
+                    address: "https://e.org",
+                    text: "page",
+                });
             await flushPromises();
-            expect(summary.value).toBe("A <b>page</b>");
+            expect(summary.value).toBe('A <a href="https://e.org">page</a>');
 
             await panelButton(wrapper, "Save").trigger("click");
             await flushPromises();
 
             expect(updateMock).toHaveBeenCalledWith("service-1", "image-1", {
-                summary: { en: ["<p>A <b>page</b></p>"] },
+                summary: { en: ['<p>A <a href="https://e.org">page</a></p>'] },
             });
-            expect(summary.value).toBe("A <b>page</b>");
+            expect(summary.value).toBe('A <a href="https://e.org">page</a>');
         });
 
         it("names an Other field without a label, and clears a typed value", async () => {
@@ -1042,6 +1354,775 @@ describe("ImagesTab", () => {
         });
     });
 
+    describe("stepping through images in the edit panel", () => {
+        // Images 1–4 without summaries, except image 2.
+        function unsummarized(): ServiceImage[] {
+            return [1, 2, 3, 4].map((position) =>
+                makeImage(position, {
+                    summary: position === 2 ? { en: ["Has one"] } : {},
+                }),
+            );
+        }
+
+        function panel(wrapper: VueWrapper) {
+            return wrapper.find(".image-edit-panel");
+        }
+
+        function place(wrapper: VueWrapper): string {
+            return panel(wrapper).find(".image-heading .position").text();
+        }
+
+        function arrow(wrapper: VueWrapper, label: string) {
+            return panel(wrapper).find(`.step[aria-label="${label}"]`);
+        }
+
+        function progress(wrapper: VueWrapper): string[] {
+            return panel(wrapper)
+                .findAll(".step-text span")
+                .map((part) => part.text());
+        }
+
+        function summaryBox(wrapper: VueWrapper) {
+            return wrapper.find<HTMLTextAreaElement>("#image-edit-summary");
+        }
+
+        function saveAndNext(wrapper: VueWrapper) {
+            return panel(wrapper).find(".save-next");
+        }
+
+        async function open(wrapper: VueWrapper, index: number) {
+            await wrapper
+                .findAll(".image-card .open-image")
+                [index].trigger("click");
+            await flushPromises();
+        }
+
+        beforeEach(() => {
+            updateMock.mockImplementation(async (_service, imageId, changes) =>
+                makeImage(Number(imageId.replace("image-", "")), changes),
+            );
+        });
+
+        it("steps with the arrows through every image when nothing is filtered", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 1);
+
+            expect(place(wrapper)).toBe("#2 of 3");
+            expect(
+                arrow(wrapper, "Previous image").attributes("disabled"),
+            ).toBeUndefined();
+            expect(panel(wrapper).find(".step-progress").exists()).toBe(false);
+            expect(panel(wrapper).find(".preview img").attributes("src")).toBe(
+                "http://localhost:8182/iiif/3/page-2.jpg/full/!600,600/0/default.jpg",
+            );
+            expect(saveAndNext(wrapper).text()).toBe("Save and next");
+            expect(panel(wrapper).find(".shortcut").text()).toBe(
+                "Ctrl or ⌘ + Enter saves and goes to the next image.",
+            );
+
+            await arrow(wrapper, "Next image").trigger("click");
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#3 of 3");
+            expect(wrapper.find(".image-card.selected .name").text()).toBe(
+                "Page 3",
+            );
+            expect(
+                arrow(wrapper, "Next image").attributes("disabled"),
+            ).toBeDefined();
+            // The last image has nothing to go on to.
+            expect(saveAndNext(wrapper).exists()).toBe(false);
+            expect(panel(wrapper).find(".shortcut").exists()).toBe(false);
+
+            await arrow(wrapper, "Previous image").trigger("click");
+            await flushPromises();
+            expect(place(wrapper)).toBe("#2 of 3");
+        });
+
+        it("ignores a step past the last image", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 2);
+
+            wrapper
+                .findComponent({ name: "ImageEditPanel" })
+                .vm.$emit("step-requested", { direction: "next" });
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#3 of 3");
+        });
+
+        it("opens the Viewer at the image from its preview", async () => {
+            const { wrapper, router } = await mountTab(makeImages(3));
+            await open(wrapper, 2);
+
+            await panel(wrapper).find(".open-viewer").trigger("click");
+            await flushPromises();
+
+            expect(router.currentRoute.value.name).toBe("service-viewer");
+            expect(router.currentRoute.value.query).toEqual({ image: "3" });
+        });
+
+        it("saves and goes on with Ctrl + Enter, keeping saved images in the Missing filter", async () => {
+            hostFilters.missingKey = "summary";
+            const { wrapper } = await mountTab(unsummarized());
+            expect(cardNames(wrapper)).toEqual(["Page 1", "Page 3", "Page 4"]);
+            await open(wrapper, 0);
+
+            expect(progress(wrapper)).toEqual([
+                "Missing: Summary · image 1 of 3",
+                "0 filled in, 3 to go",
+            ]);
+            expect(
+                panel(wrapper).find(".step-track").attributes("aria-valuenow"),
+            ).toBe("0");
+            expect(
+                arrow(wrapper, "Previous image").attributes("disabled"),
+            ).toBeDefined();
+
+            await summaryBox(wrapper).setValue("The first page.");
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "Enter",
+                ctrlKey: true,
+            });
+            await flushPromises();
+
+            expect(updateMock).toHaveBeenCalledWith("service-1", "image-1", {
+                summary: { en: ["The first page."] },
+            });
+            expect(place(wrapper)).toBe("#3 of 4");
+            // Page 1 has a summary now, but stays where it was.
+            expect(cardNames(wrapper)).toEqual(["Page 1", "Page 3", "Page 4"]);
+            expect(progress(wrapper)).toEqual([
+                "Missing: Summary · image 2 of 3",
+                "1 filled in, 2 to go",
+            ]);
+            expect(
+                panel(wrapper).find<HTMLElement>(".step-done").element.style
+                    .inlineSize,
+            ).toBe("33%");
+
+            // A new filter lets the kept images go.
+            hostFilters.missingKey = null;
+            await flushPromises();
+            hostFilters.missingKey = "summary";
+            await flushPromises();
+            expect(cardNames(wrapper)).toEqual(["Page 3", "Page 4"]);
+        });
+
+        it("saves and goes on with ⌘ + Enter, and ignores other keys", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await summaryBox(wrapper).trigger("keydown", { key: "Enter" });
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "s",
+                metaKey: true,
+            });
+            await flushPromises();
+            expect(updateMock).not.toHaveBeenCalled();
+
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "Enter",
+                metaKey: true,
+            });
+            await flushPromises();
+            expect(updateMock).toHaveBeenCalledTimes(1);
+            expect(place(wrapper)).toBe("#2 of 3");
+        });
+
+        it("copies the summary of the image before", async () => {
+            const { wrapper } = await mountTab(unsummarized());
+            await open(wrapper, 2);
+
+            const copy = panel(wrapper).find(".copy-previous");
+            expect(copy.find("button").text()).toBe("Copy #2’s summary");
+            expect(copy.find(".copy-text").text()).toBe("Has one");
+
+            await copy.find("button").trigger("click");
+
+            expect(summaryBox(wrapper).element.value).toBe("Has one");
+            // Once copied there's nothing more to copy.
+            expect(panel(wrapper).find(".copy-previous").exists()).toBe(false);
+        });
+
+        it("offers no copy when the image before has no summary", async () => {
+            const { wrapper } = await mountTab(unsummarized());
+            await open(wrapper, 1);
+
+            expect(panel(wrapper).find(".copy-previous").exists()).toBe(false);
+        });
+
+        it("goes on without saving when nothing changed", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+
+            await saveAndNext(wrapper).trigger("click");
+            await flushPromises();
+
+            expect(updateMock).not.toHaveBeenCalled();
+            expect(place(wrapper)).toBe("#2 of 3");
+        });
+
+        it("stays on the image when its save fails", async () => {
+            updateMock.mockRejectedValue(new Error("Server down"));
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await saveAndNext(wrapper).trigger("click");
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#1 of 3");
+            expect(toastText()).toContain("Server down");
+        });
+
+        it("can't save and go on with a date it can't read", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+            await wrapper.find("#image-edit-date").setValue("sometime");
+
+            expect(saveAndNext(wrapper).attributes("disabled")).toBeDefined();
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "Enter",
+                ctrlKey: true,
+            });
+            await flushPromises();
+            expect(place(wrapper)).toBe("#1 of 3");
+        });
+
+        describe("with changes not saved", () => {
+            async function stepWithChanges(wrapper: VueWrapper) {
+                await open(wrapper, 0);
+                await summaryBox(wrapper).setValue("Cover");
+                await arrow(wrapper, "Next image").trigger("click");
+                await flushPromises();
+            }
+
+            function confirmButton(label: string): HTMLButtonElement {
+                return [
+                    ...document.body.querySelectorAll<HTMLButtonElement>(
+                        ".p-confirmdialog button",
+                    ),
+                ].find((candidate) => candidate.textContent?.trim() === label)!;
+            }
+
+            it("asks first, and saves and goes", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                await stepWithChanges(wrapper);
+
+                expect(confirmText()).toContain("Save your changes?");
+                expect(confirmText()).toContain(
+                    "“Page 1” has changes that aren’t saved. Save them before leaving this image?",
+                );
+                expect(place(wrapper)).toBe("#1 of 3");
+
+                acceptConfirm();
+                await flushPromises();
+
+                expect(updateMock).toHaveBeenCalledTimes(1);
+                expect(place(wrapper)).toBe("#2 of 3");
+            });
+
+            it("stays when saving before going fails", async () => {
+                updateMock.mockRejectedValue(new Error("Server down"));
+                const { wrapper } = await mountTab(makeImages(3));
+                await stepWithChanges(wrapper);
+
+                acceptConfirm();
+                await flushPromises();
+
+                expect(place(wrapper)).toBe("#1 of 3");
+            });
+
+            it("drops the changes and goes", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                await stepWithChanges(wrapper);
+
+                confirmButton("Discard and go").click();
+                await flushPromises();
+
+                expect(updateMock).not.toHaveBeenCalled();
+                expect(place(wrapper)).toBe("#2 of 3");
+                await arrow(wrapper, "Previous image").trigger("click");
+                await flushPromises();
+                expect(summaryBox(wrapper).element.value).toBe("A page");
+            });
+        });
+
+        describe("closing the panel", () => {
+            function closeButton(wrapper: VueWrapper) {
+                return panel(wrapper).find(".footer .close-panel");
+            }
+
+            it("is wider only while it edits an image", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                expect(wrapper.find(".side-panel").classes()).not.toContain(
+                    "editing",
+                );
+
+                await open(wrapper, 0);
+
+                expect(wrapper.find(".side-panel").classes()).toContain(
+                    "editing",
+                );
+            });
+
+            it("puts the image down and shows the metadata coverage", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                await open(wrapper, 0);
+
+                expect(closeButton(wrapper).text()).toBe("Close");
+                await closeButton(wrapper).trigger("click");
+                await flushPromises();
+
+                expect(panel(wrapper).exists()).toBe(false);
+                expect(wrapper.find(".image-card.selected").exists()).toBe(
+                    false,
+                );
+                expect(wrapper.find(".field-coverage").exists()).toBe(true);
+                expect(wrapper.find(".side-panel").classes()).not.toContain(
+                    "editing",
+                );
+            });
+
+            it("asks first when there are changes not saved", async () => {
+                const { wrapper } = await mountTab(makeImages(3));
+                await open(wrapper, 0);
+                await summaryBox(wrapper).setValue("Cover");
+
+                await closeButton(wrapper).trigger("click");
+                await flushPromises();
+                expect(confirmText()).toContain("Save your changes?");
+                expect(panel(wrapper).exists()).toBe(true);
+
+                acceptConfirm();
+                await flushPromises();
+
+                expect(updateMock).toHaveBeenCalledTimes(1);
+                expect(panel(wrapper).exists()).toBe(false);
+            });
+
+            it("is the only button in a partner's read-only footer", async () => {
+                hostReadOnly.value = true;
+                const { wrapper } = await mountTab(makeImages(3));
+                await open(wrapper, 0);
+
+                expect(
+                    panel(wrapper)
+                        .findAll(".footer button")
+                        .map((button) => button.text()),
+                ).toEqual(["Close"]);
+                expect(panel(wrapper).find(".saved").exists()).toBe(false);
+            });
+
+            it("isn't offered for a service's only image", async () => {
+                const { wrapper } = await mountTab([makeImage(1)]);
+
+                expect(closeButton(wrapper).exists()).toBe(false);
+            });
+
+            it("leaves a partner's only image with no footer", async () => {
+                hostReadOnly.value = true;
+                const { wrapper } = await mountTab([makeImage(1)]);
+
+                expect(panel(wrapper).find(".footer").exists()).toBe(false);
+            });
+        });
+
+        it("names a search when stepping through its results", async () => {
+            hostFilters.search = "page 1";
+            const { wrapper } = await mountTab(makeImages(12));
+            await open(wrapper, 0);
+
+            expect(cardNames(wrapper)).toEqual([
+                "Page 1",
+                "Page 10",
+                "Page 11",
+                "Page 12",
+            ]);
+            expect(progress(wrapper)).toEqual([
+                "Search results · image 1 of 4",
+            ]);
+            expect(panel(wrapper).find(".step-track").exists()).toBe(false);
+        });
+
+        it("has no arrows when the filter shows only that image", async () => {
+            hostFilters.search = "page 3";
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+
+            expect(panel(wrapper).find(".step").exists()).toBe(false);
+            expect(saveAndNext(wrapper).exists()).toBe(false);
+            expect(panel(wrapper).find(".step-progress").exists()).toBe(false);
+        });
+
+        it("has no arrows or preview for a service's only image", async () => {
+            const { wrapper } = await mountTab([makeImage(1)]);
+
+            expect(panel(wrapper).find(".step").exists()).toBe(false);
+            expect(panel(wrapper).find(".preview").exists()).toBe(false);
+        });
+
+        it("steps past the cards drawn so far in a large service", async () => {
+            vi.stubGlobal(
+                "IntersectionObserver",
+                class {
+                    observe(): void {}
+                    disconnect(): void {}
+                },
+            );
+            const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+            const { wrapper } = await mountTab(makeImages(61));
+            expect(wrapper.findAll(".image-card")).toHaveLength(48);
+            await open(wrapper, 47);
+
+            await arrow(wrapper, "Next image").trigger("click");
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#49 of 61");
+            expect(wrapper.findAll(".image-card")).toHaveLength(49);
+            expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
+            expect(scrolled.mock.contexts.at(-1)).toBe(
+                wrapper.find('[data-image-id="image-49"]').element,
+            );
+
+            // Going back needs no more cards.
+            await arrow(wrapper, "Previous image").trigger("click");
+            await flushPromises();
+            expect(wrapper.findAll(".image-card")).toHaveLength(49);
+            vi.unstubAllGlobals();
+        });
+
+        it("steps through a partner's images, read only", async () => {
+            hostReadOnly.value = true;
+            const { wrapper } = await mountTab(makeImages(3));
+            await open(wrapper, 0);
+
+            expect(saveAndNext(wrapper).exists()).toBe(false);
+            await summaryBox(wrapper).trigger("keydown", {
+                key: "Enter",
+                ctrlKey: true,
+            });
+            await arrow(wrapper, "Next image").trigger("click");
+            await flushPromises();
+
+            expect(place(wrapper)).toBe("#2 of 3");
+        });
+    });
+
+    describe("selecting more images while one is open", () => {
+        function sidePanel(wrapper: VueWrapper) {
+            return wrapper.find(".side-panel");
+        }
+
+        function editPanel(wrapper: VueWrapper) {
+            return wrapper.find(".image-edit-panel");
+        }
+
+        function bulkPanel(wrapper: VueWrapper) {
+            return wrapper.find(".bulk-edit-panel");
+        }
+
+        function heading(wrapper: VueWrapper): string {
+            return editPanel(wrapper).find(".image-heading h2").text();
+        }
+
+        async function openCard(wrapper: VueWrapper, index: number) {
+            await wrapper
+                .findAll(".image-card .open-image")
+                [index].trigger("click");
+            await flushPromises();
+        }
+
+        async function tick(wrapper: VueWrapper, index: number, on = true) {
+            await wrapper.findAll(".image-card .select")[index].setValue(on);
+            await flushPromises();
+        }
+
+        function summaryBox(wrapper: VueWrapper) {
+            return wrapper.find<HTMLTextAreaElement>("#image-edit-summary");
+        }
+
+        function confirmButton(label: string): HTMLButtonElement {
+            return [
+                ...document.body.querySelectorAll<HTMLButtonElement>(
+                    ".p-confirmdialog button",
+                ),
+            ].find((candidate) => candidate.textContent?.trim() === label)!;
+        }
+
+        beforeEach(() => {
+            updateMock.mockImplementation(async (_service, imageId, changes) =>
+                makeImage(Number(imageId.replace("image-", "")), changes),
+            );
+        });
+
+        it("keeps the open image in the panel and offers to edit them together", async () => {
+            const { wrapper } = await mountTab(makeImages(4));
+            await openCard(wrapper, 0);
+
+            await tick(wrapper, 2);
+            await tick(wrapper, 3);
+
+            expect(heading(wrapper)).toBe("Page 1");
+            expect(bulkPanel(wrapper).exists()).toBe(false);
+            expect(editPanel(wrapper).find(".selection-note").text()).toContain(
+                "3 images selected. This panel still edits #1 only.",
+            );
+            expect(
+                button(wrapper, "Edit 3 together").attributes("disabled"),
+            ).toBeUndefined();
+            expect(sidePanel(wrapper).classes()).toContain("editing");
+        });
+
+        it("has no note while only the open image is selected", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+
+            expect(editPanel(wrapper).find(".selection-note").exists()).toBe(
+                false,
+            );
+            expect(button(wrapper, "Edit 1 together")).toBeUndefined();
+        });
+
+        it("opens bulk edit from the bar, and goes back to the open image", async () => {
+            const { wrapper } = await mountTab(makeImages(4));
+            await openCard(wrapper, 1);
+            await tick(wrapper, 3);
+
+            await button(wrapper, "Edit 2 together").trigger("click");
+            await flushPromises();
+
+            expect(editPanel(wrapper).exists()).toBe(false);
+            expect(bulkPanel(wrapper).find("h2").text()).toBe(
+                "Edit 2 images together",
+            );
+            expect(bulkPanel(wrapper).find(".back").text()).toBe(
+                "Back to #2 Page 2",
+            );
+            expect(
+                bulkPanel(wrapper)
+                    .findAll(".thumbnail .position")
+                    .map((position) => position.text()),
+            ).toEqual(["2", "4"]);
+            expect(
+                button(wrapper, "Edit 2 together").attributes("disabled"),
+            ).toBeDefined();
+            // Bulk edit takes the same width: the grid doesn't reflow.
+            expect(sidePanel(wrapper).classes()).toContain("editing");
+
+            await bulkPanel(wrapper).find(".back").trigger("click");
+            await flushPromises();
+
+            expect(heading(wrapper)).toBe("Page 2");
+            expect(wrapper.findAll(".image-card.selected")).toHaveLength(2);
+        });
+
+        it("names an image without a label by its file", async () => {
+            const { wrapper } = await mountTab([
+                makeImage(1, { label: {} }),
+                makeImage(2, { label: {} }),
+            ]);
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+            await button(wrapper, "Edit 2 together").trigger("click");
+            await flushPromises();
+
+            expect(bulkPanel(wrapper).find(".back").text()).toBe(
+                "Back to #1 page-1.jpg",
+            );
+            expect(
+                bulkPanel(wrapper).find(".leave-out").attributes("aria-label"),
+            ).toBe("Leave out #1 page-1.jpg");
+        });
+
+        it("opens bulk edit from the panel's note", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+
+            await editPanel(wrapper)
+                .find(".selection-note .edit-together")
+                .trigger("click");
+            await flushPromises();
+
+            expect(bulkPanel(wrapper).exists()).toBe(true);
+        });
+
+        it("asks about unsaved changes before editing together", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+            await tick(wrapper, 1);
+            // Ticking kept the draft.
+            expect(summaryBox(wrapper).element.value).toBe("Cover");
+
+            await button(wrapper, "Edit 2 together").trigger("click");
+            await flushPromises();
+            expect(confirmText()).toContain("Save your changes?");
+            expect(bulkPanel(wrapper).exists()).toBe(false);
+
+            acceptConfirm();
+            await flushPromises();
+
+            expect(updateMock).toHaveBeenCalledWith("service-1", "image-1", {
+                summary: { en: ["Cover"] },
+            });
+            expect(bulkPanel(wrapper).exists()).toBe(true);
+        });
+
+        it("takes an image out from the bulk panel's strip", async () => {
+            const { wrapper } = await mountTab(makeImages(4));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+            await tick(wrapper, 2);
+            await button(wrapper, "Edit 3 together").trigger("click");
+            await flushPromises();
+
+            const leaveOut = bulkPanel(wrapper).findAll(".leave-out");
+            expect(leaveOut[1].attributes("aria-label")).toBe(
+                "Leave out #2 Page 2",
+            );
+            await leaveOut[1].trigger("click");
+            await flushPromises();
+            expect(bulkPanel(wrapper).find("h2").text()).toBe(
+                "Edit 2 images together",
+            );
+
+            // Down to one: the open image comes back.
+            await bulkPanel(wrapper).findAll(".leave-out")[1].trigger("click");
+            await flushPromises();
+            expect(heading(wrapper)).toBe("Page 1");
+        });
+
+        it("opens the one left when the open image is taken out", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 2);
+            await button(wrapper, "Edit 2 together").trigger("click");
+            await flushPromises();
+
+            await bulkPanel(wrapper).findAll(".leave-out")[0].trigger("click");
+            await flushPromises();
+
+            expect(heading(wrapper)).toBe("Page 3");
+        });
+
+        it("shows a count for images past the strip", async () => {
+            const { wrapper } = await mountTab(makeImages(12));
+            await button(wrapper, "Select all").trigger("click");
+            await flushPromises();
+
+            // Nothing was open, so bulk edit shows at once, with no way back.
+            expect(bulkPanel(wrapper).find(".back").exists()).toBe(false);
+            expect(bulkPanel(wrapper).findAll(".thumbnail")).toHaveLength(8);
+            expect(bulkPanel(wrapper).find(".more").text()).toBe("+4 more");
+        });
+
+        it("keeps the open image through Select all", async () => {
+            const { wrapper } = await mountTab(makeImages(5));
+            await openCard(wrapper, 2);
+
+            await button(wrapper, "Select all").trigger("click");
+            await flushPromises();
+
+            expect(heading(wrapper)).toBe("Page 3");
+            expect(button(wrapper, "Edit 5 together").exists()).toBe(true);
+        });
+
+        it("goes to bulk edit when the open image is unticked", async () => {
+            const { wrapper } = await mountTab(makeImages(4));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+            await tick(wrapper, 2);
+
+            await tick(wrapper, 0, false);
+
+            expect(bulkPanel(wrapper).find("h2").text()).toBe(
+                "Edit 2 images together",
+            );
+        });
+
+        it("asks before unticking the open image with changes", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await tick(wrapper, 0, false);
+            expect(confirmText()).toContain("Save your changes?");
+            expect(heading(wrapper)).toBe("Page 1");
+
+            confirmButton("Discard and go").click();
+            await flushPromises();
+
+            expect(editPanel(wrapper).exists()).toBe(false);
+            expect(wrapper.find(".field-coverage").exists()).toBe(true);
+        });
+
+        it("asks before opening another picture with changes", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await openCard(wrapper, 0);
+            // The open image again: no question, the draft stays.
+            expect(summaryBox(wrapper).element.value).toBe("Cover");
+
+            await openCard(wrapper, 2);
+            expect(confirmText()).toContain("Save your changes?");
+            confirmButton("Discard and go").click();
+            await flushPromises();
+
+            expect(heading(wrapper)).toBe("Page 3");
+        });
+
+        it("asks before clearing the selection with changes", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await summaryBox(wrapper).setValue("Cover");
+
+            await button(wrapper, "Clear selection").trigger("click");
+            await flushPromises();
+            expect(confirmText()).toContain("Save your changes?");
+
+            acceptConfirm();
+            await flushPromises();
+
+            expect(updateMock).toHaveBeenCalledTimes(1);
+            expect(wrapper.find(".field-coverage").exists()).toBe(true);
+        });
+
+        it("clears the selection at once with nothing open", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await button(wrapper, "Select all").trigger("click");
+            await flushPromises();
+
+            await button(wrapper, "Clear selection").trigger("click");
+            await flushPromises();
+
+            expect(wrapper.find(".field-coverage").exists()).toBe(true);
+        });
+
+        it("offers no bulk edit for a partner's images", async () => {
+            hostReadOnly.value = true;
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+
+            expect(heading(wrapper)).toBe("Page 1");
+            expect(editPanel(wrapper).find(".selection-note").exists()).toBe(
+                false,
+            );
+            expect(button(wrapper, "Edit 2 together")).toBeUndefined();
+
+            await tick(wrapper, 0, false);
+            await tick(wrapper, 2);
+            expect(wrapper.find(".selection-panel").exists()).toBe(true);
+            expect(sidePanel(wrapper).classes()).not.toContain("editing");
+        });
+    });
+
     describe("adding images", () => {
         function imageFile(name: string): File {
             return new File(["x"], name, { type: "image/jpeg" });
@@ -1089,6 +2170,17 @@ describe("ImagesTab", () => {
 
             expect(dialogOf(wrapper).props("visible")).toBe(true);
             expect(router.currentRoute.value.query).toEqual({ keep: "yes" });
+        });
+
+        it("opens with files dropped on the New image service page", async () => {
+            const file = new File(["x"], "a.jpg", { type: "image/jpeg" });
+            hostPendingFiles = [file];
+            const { wrapper } = await mountTab(
+                [],
+                "/plugins/arches-iiif/services/service-1/images?add=1",
+            );
+
+            expect(dialogOf(wrapper).props("initialFiles")).toEqual([file]);
         });
 
         it("goes after the last selected image", async () => {
@@ -1273,7 +2365,11 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".results-bar .hint").text()).toBe(
                 "Read only: order comes from the partner",
             );
-            expect(barLabels(wrapper)).toEqual(["Open in a IIIF viewer"]);
+            // Selecting is still there: a partner's images can be selected.
+            expect(barLabels(wrapper)).toEqual([
+                "Select all",
+                "Clear selection",
+            ]);
             expect(
                 wrapper.find(".image-grid > li").attributes("draggable"),
             ).not.toBe("true");
@@ -1297,7 +2393,7 @@ describe("ImagesTab", () => {
             expect(panel.text()).toContain(
                 "This service is read only, so there is nothing to edit together.",
             );
-            expect(panel.find("button").attributes("disabled")).toBeDefined();
+            expect(panel.find("button").exists()).toBe(false);
         });
 
         it("ignores a link that asks to add images", async () => {

@@ -74,10 +74,7 @@ export interface ImageServerService {
     label: LanguageMap;
     // Its images on this server.
     image_count: number;
-}
-
-export interface ImageServerDetail extends ImageServer {
-    services: ImageServerService[];
+    created_at: string;
 }
 
 export type ImageServerChanges = Partial<
@@ -172,6 +169,11 @@ export interface Service extends DescriptiveFields {
     // The live version, the latest published; null until the first publish.
     published_version: number | null;
     published_at: string | null;
+    // Whether edits have been saved since the live version was published.
+    has_unpublished_changes: boolean;
+    // Core annotations on its images. While there are any, the service
+    // can't be deleted.
+    annotations: ServiceAnnotations;
     // Where viewers load the live version. They work once it is published.
     manifest_url: string;
     manifest_v2_url: string;
@@ -190,9 +192,36 @@ export interface Service extends DescriptiveFields {
     updated_at: string;
 }
 
+export interface ServiceAnnotations {
+    // Its images that annotations point at.
+    image_count: number;
+    // The resources those annotations are in.
+    resource_count: number;
+}
+
 // Where a service's manifest comes from: made here, or a partner's
 // (linked or copied).
 export type ServiceSource = "hosted" | "remote";
+// The library's Status filter: a draft, published with edits waiting,
+// published and up to date, or following a partner's manifest.
+export type ServiceStatus = "draft" | "waiting" | "current" | "linked";
+
+// The orders of the library and of a server's services. "edited" (most
+// recently edited first) is the default.
+export type ServiceOrder =
+    "edited" | "title" | "title-desc" | "newest" | "oldest" | "images";
+
+// What the library's list is limited to; unset or null for any.
+export interface ServiceFilters {
+    search?: string;
+    source?: ServiceSource | null;
+    status?: ServiceStatus | null;
+    // An image server's id: the services set to it or with images on it.
+    server?: string | null;
+    // An ISO date and time: services edited since then.
+    editedSince?: string | null;
+    order?: ServiceOrder;
+}
 
 // An image server a partner's service's images are on.
 export interface SourceServer {
@@ -349,10 +378,11 @@ export interface PublishedVersionDetail
     changes_from_live: PublishChange[] | null;
 }
 
-export type CheckLevel = "problem" | "warning" | "passed";
+export type CheckLevel = "problem" | "warning" | "info" | "passed";
 
 // One of the Publish tab's checks, as a code the tab words. Problems stop
-// publishing; warnings don't. See arches_iiif/checks.py.
+// publishing; warnings don't; notes ("info") say something worth knowing
+// that isn't wrong. See arches_iiif/checks.py.
 export interface PublishCheck {
     code: string;
     level: CheckLevel;
@@ -401,6 +431,7 @@ export type ServiceChanges = Partial<
         | "cover_image_service_url"
         | "published_version"
         | "published_at"
+        | "has_unpublished_changes"
         | "manifest_url"
         | "manifest_v2_url"
         | "site_provider"

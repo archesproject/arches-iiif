@@ -36,6 +36,20 @@ class ResizeObserverStub {
 }
 globalThis.ResizeObserver ??= ResizeObserverStub;
 
+// jsdom has no scrollIntoView; stepping through images brings each card
+// into view with it. Specs spy on it.
+Element.prototype.scrollIntoView ??= function scrollIntoView(): void {};
+
+// jsdom has no IntersectionObserver; the image grid draws more cards with
+// one. Specs that scroll the grid put in their own.
+class IntersectionObserverStub {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+}
+globalThis.IntersectionObserver ??=
+    IntersectionObserverStub as unknown as typeof IntersectionObserver;
+
 // jsdom has no matchMedia; OpenVue's Select checks the screen size with it.
 window.matchMedia ??= (query: string) =>
     ({
@@ -60,6 +74,8 @@ vi.mock("openseadragon", () => ({
             return {
                 handlers,
                 open: vi.fn(),
+                addTiledImage: vi.fn(),
+                world: { removeItem: vi.fn() },
                 destroy: vi.fn(),
                 addHandler: vi.fn(
                     (name: string, handler: (event?: unknown) => void) => {
@@ -82,6 +98,8 @@ vi.mock("openseadragon", () => ({
             };
         }),
         {
+            // What the viewer's tile events carry for an image's own tiles.
+            IIIFTileSource: class {},
             Rect: class {
                 constructor(
                     public x: number,

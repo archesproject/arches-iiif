@@ -155,9 +155,10 @@ class ImageServer(TimestampedModel):
 
     def services_using(self):
         """Services set to this server, or with images on it."""
-        return Service.objects.filter(
-            Q(image_server=self) | Q(images__image_server=self)
-        ).distinct()
+        on_server = ServiceImage.objects.filter(
+            service=models.OuterRef("pk"), image_server=self
+        )
+        return Service.objects.filter(Q(image_server=self) | models.Exists(on_server))
 
 
 class Service(DescribedModel):
@@ -252,6 +253,14 @@ class Service(DescribedModel):
         null=True,
         blank=True,
         help_text=_("When the partner's manifest was last read in, new or changed."),
+    )
+    has_unpublished_changes = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Whether edits have been saved since the live version was published. "
+            "Set by every edit (signals.py), cleared by publishing, and corrected "
+            "whenever the Publish tab compares the manifests."
+        ),
     )
 
     def clean(self):

@@ -121,26 +121,63 @@ export function rangeAtEnd(
     return { first: Math.min(lastEnd + 1, imageCount), last: imageCount };
 }
 
-// How many images no top-level section holds. Zero without sections.
+// The runs of images that no top-level section holds, in order; none
+// without sections.
+export function gapsIn(
+    sections: Section[],
+    imageCount: number,
+): PositionRange[] {
+    const topLevel = sectionsIn(sections, null);
+    if (topLevel.length === 0) {
+        return [];
+    }
+    const gaps: PositionRange[] = [];
+    let next = 1;
+    for (const section of topLevel) {
+        if (section.first_position > next) {
+            gaps.push({ first: next, last: section.first_position - 1 });
+        }
+        next = Math.max(next, section.last_position + 1);
+    }
+    if (next <= imageCount) {
+        gaps.push({ first: next, last: imageCount });
+    }
+    return gaps;
+}
+
+// How many images no top-level section holds.
 export function imagesOutsideSections(
     sections: Section[],
     imageCount: number,
 ): number {
-    const topLevel = sectionsIn(sections, null);
-    if (topLevel.length === 0) {
-        return 0;
-    }
-    let outside = 0;
-    for (let position = 1; position <= imageCount; position += 1) {
-        if (
-            !topLevel.some(
-                (section) =>
-                    position >= section.first_position &&
-                    position <= section.last_position,
-            )
-        ) {
-            outside += 1;
-        }
-    }
-    return outside;
+    return gapsIn(sections, imageCount).reduce(
+        (count, gap) => count + gap.last - gap.first + 1,
+        0,
+    );
+}
+
+// The top-level section that ends at an image (the last listed, of two),
+// to grow over the gap after it.
+export function sectionEndingAt(
+    sections: Section[],
+    position: number,
+): Section | null {
+    return (
+        sectionsIn(sections, null)
+            .filter((section) => section.last_position === position)
+            .at(-1) ?? null
+    );
+}
+
+// The top-level section that starts at an image (the longer, of two), to
+// grow back over the gap before it.
+export function sectionStartingAt(
+    sections: Section[],
+    position: number,
+): Section | null {
+    return (
+        sectionsIn(sections, null).find(
+            (section) => section.first_position === position,
+        ) ?? null
+    );
 }

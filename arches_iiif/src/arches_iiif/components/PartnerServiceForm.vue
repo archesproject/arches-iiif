@@ -4,7 +4,6 @@ import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
-import Dialog from "openvue/dialog";
 import InputText from "openvue/inputtext";
 import Message from "openvue/message";
 import { useToast } from "openvue/usetoast";
@@ -33,9 +32,15 @@ const TOAST_LIFE_MS = 6000;
 // What a link dropped from a viewer or a browser comes as.
 const DROPPED_TYPES = ["text/uri-list", "text/plain"];
 
+const CANCELLED_EVENT = "cancelled" as const;
+const ADDED_EVENT = "added" as const;
+
 // Adds a partner's manifest to the library: check it, see what it gives,
 // then link to it or copy it. Opens the new service once added.
-const visible = defineModel<boolean>("visible", { required: true });
+const emit = defineEmits<{
+    (event: typeof CANCELLED_EVENT): void;
+    (event: typeof ADDED_EVENT): void;
+}>();
 
 const router = useRouter();
 const toast = useToast();
@@ -109,16 +114,6 @@ watch(address, () => {
     addError.value = null;
 });
 
-watch(visible, (isVisible) => {
-    if (isVisible) {
-        address.value = "";
-        mode.value = "link";
-        preview.value = null;
-        checkError.value = null;
-        addError.value = null;
-    }
-});
-
 function messageOf(caught: unknown): string {
     return caught instanceof Error ? caught.message : String(caught);
 }
@@ -172,7 +167,7 @@ async function add(): Promise<void> {
             life: TOAST_LIFE_MS,
         });
         servicesChanged.notify();
-        visible.value = false;
+        emit(ADDED_EVENT);
         await router.push({
             name: routeNames.service,
             params: { serviceId: service.id },
@@ -186,113 +181,104 @@ async function add(): Promise<void> {
 </script>
 
 <template>
-    <Dialog
-        v-model:visible="visible"
-        class="partner-service-dialog"
-        :modal="true"
-        :header="$gettext('Add a partner’s IIIF service')"
-    >
-        <div class="partner-service">
-            <label class="field">
-                <span>{{
-                    $gettext(
-                        "Their IIIF manifest address, or a shared IIIF link",
-                    )
-                }}</span>
-                <span class="address-row">
-                    <InputText
-                        v-model="address"
-                        type="url"
-                        placeholder="https://"
-                        @drop.prevent="dropLink"
-                        @keydown.enter="checkTyped"
-                    />
-                    <Button
-                        variant="outlined"
-                        :label="$gettext('Check')"
-                        :loading="isChecking"
-                        :disabled="address.trim() === ''"
-                        @click="check"
-                    />
-                </span>
-                <span class="hint">{{
-                    $gettext(
-                        "You can also paste or drop a link copied from another IIIF viewer (IIIF Content State, “iiif-content=…”). Arches finds the manifest in it.",
-                    )
-                }}</span>
-            </label>
-            <Message
-                v-if="checkError"
-                severity="error"
-            >
-                {{ checkError }}
-            </Message>
-            <template v-if="preview">
-                <div class="found">
-                    <div
-                        class="thumbnails"
-                        aria-hidden="true"
-                    >
-                        <img
-                            v-for="thumbnail in thumbnails"
-                            :key="thumbnail"
-                            class="preview-image"
-                            :src="thumbnail"
-                            alt=""
-                        />
-                    </div>
-                    <div class="found-text">
-                        <strong>{{ title }}</strong>
-                        <span class="hint">{{ facts }}</span>
-                    </div>
-                </div>
-                <CheckList :checks="checks" />
-                <div
-                    class="modes"
-                    role="radiogroup"
-                    :aria-label="$gettext('How to add it')"
-                >
-                    <button
-                        v-for="option in modeOptions"
-                        :key="option.mode"
-                        class="mode"
-                        type="button"
-                        role="radio"
-                        :class="{ chosen: mode === option.mode }"
-                        :aria-checked="mode === option.mode"
-                        @click="mode = option.mode"
-                    >
-                        <strong>{{ option.title }}</strong>
-                        <span class="hint">{{ option.text }}</span>
-                    </button>
-                </div>
-            </template>
-            <Message
-                v-if="addError"
-                severity="error"
-            >
-                {{ addError }}
-            </Message>
-            <div class="actions">
-                <span class="hint note">{{
-                    $gettext(
-                        "You can make an editable copy of a linked service later.",
-                    )
-                }}</span>
+    <div class="partner-service">
+        <label class="field">
+            <span>{{
+                $gettext("Their IIIF manifest address, or a shared IIIF link")
+            }}</span>
+            <span class="address-row">
+                <InputText
+                    v-model="address"
+                    type="url"
+                    placeholder="https://"
+                    @drop.prevent="dropLink"
+                    @keydown.enter="checkTyped"
+                />
                 <Button
                     variant="outlined"
-                    :label="$gettext('Cancel')"
-                    @click="visible = false"
+                    :label="$gettext('Check')"
+                    :loading="isChecking"
+                    :disabled="address.trim() === ''"
+                    @click="check"
                 />
-                <Button
-                    :label="addLabel"
-                    :loading="isAdding"
-                    :disabled="!preview"
-                    @click="add"
-                />
+            </span>
+            <span class="hint">{{
+                $gettext(
+                    "You can also paste or drop a link copied from another IIIF viewer (IIIF Content State, “iiif-content=…”). Arches finds the manifest in it.",
+                )
+            }}</span>
+        </label>
+        <Message
+            v-if="checkError"
+            severity="error"
+        >
+            {{ checkError }}
+        </Message>
+        <template v-if="preview">
+            <div class="found">
+                <div
+                    class="thumbnails"
+                    aria-hidden="true"
+                >
+                    <img
+                        v-for="thumbnail in thumbnails"
+                        :key="thumbnail"
+                        class="preview-image"
+                        :src="thumbnail"
+                        alt=""
+                    />
+                </div>
+                <div class="found-text">
+                    <strong>{{ title }}</strong>
+                    <span class="hint">{{ facts }}</span>
+                </div>
             </div>
+            <CheckList :checks="checks" />
+            <div
+                class="modes"
+                role="radiogroup"
+                :aria-label="$gettext('How to add it')"
+            >
+                <button
+                    v-for="option in modeOptions"
+                    :key="option.mode"
+                    class="mode"
+                    type="button"
+                    role="radio"
+                    :class="{ chosen: mode === option.mode }"
+                    :aria-checked="mode === option.mode"
+                    @click="mode = option.mode"
+                >
+                    <strong>{{ option.title }}</strong>
+                    <span class="hint">{{ option.text }}</span>
+                </button>
+            </div>
+        </template>
+        <Message
+            v-if="addError"
+            severity="error"
+        >
+            {{ addError }}
+        </Message>
+        <div class="actions">
+            <span class="hint note">{{
+                $gettext(
+                    "You can make an editable copy of a linked service later.",
+                )
+            }}</span>
+            <Button
+                variant="outlined"
+                :label="$gettext('Cancel')"
+                @click="emit(CANCELLED_EVENT)"
+            />
+            <Button
+                :label="addLabel"
+                :loading="isAdding"
+                :disabled="!preview"
+                @click="add"
+            />
         </div>
-    </Dialog>
+    </div>
 </template>
 
 <style scoped>
@@ -300,8 +286,6 @@ async function add(): Promise<void> {
     display: flex;
     flex-direction: column;
     gap: 1.4rem;
-    inline-size: 65.3rem;
-    max-inline-size: 100%;
     font-size: 1.3rem;
 }
 

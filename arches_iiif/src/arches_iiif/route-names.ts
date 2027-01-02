@@ -17,3 +17,12 @@ export const routeNames = {
     // In place of Publish, for a service linked to a partner's manifest.
     serviceSource: "service-source",
 } as const;
+
+// On the New image service page, opens Import a manifest by URL.
+export const IMPORT_MANIFEST_QUERY = "import";
+
+// On the Images tab, opens Add images.
+export const ADD_IMAGES_QUERY = "add";
+
+// On the Sections tab, selects the first run of images outside the sections.
+export const OUTSIDE_SECTIONS_QUERY = "outside";

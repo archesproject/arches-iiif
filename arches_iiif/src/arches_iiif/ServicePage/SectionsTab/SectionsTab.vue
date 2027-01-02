@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, onBeforeUnmount, ref, toRef, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 
-import CreateFromFieldsDialog from "@/arches_iiif/ServicePage/SectionsTab/components/CreateFromFieldsDialog.vue";
 import DeleteSectionDialog from "@/arches_iiif/ServicePage/SectionsTab/components/DeleteSectionDialog.vue";
-import OutlineToolbar from "@/arches_iiif/ServicePage/SectionsTab/components/OutlineToolbar.vue";
+import GapPanel from "@/arches_iiif/ServicePage/SectionsTab/components/GapPanel.vue";
+import GapRow from "@/arches_iiif/ServicePage/SectionsTab/components/GapRow.vue";
 import SectionEditor from "@/arches_iiif/ServicePage/SectionsTab/components/SectionEditor.vue";
 import SectionFields from "@/arches_iiif/ServicePage/SectionsTab/components/SectionFields.vue";
 import SectionImages from "@/arches_iiif/ServicePage/SectionsTab/components/SectionImages.vue";
+import SectionPanel from "@/arches_iiif/ServicePage/SectionsTab/components/SectionPanel.vue";
 import SectionRow from "@/arches_iiif/ServicePage/SectionsTab/components/SectionRow.vue";
 
-import { routeNames } from "@/arches_iiif/route-names.ts";
+import {
+    OUTSIDE_SECTIONS_QUERY,
+    routeNames,
+} from "@/arches_iiif/route-names.ts";
 import { useServiceImages } from "@/arches_iiif/ServicePage/composables/use-service-images.ts";
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 import { sectionOutline } from "@/arches_iiif/ServicePage/section-outline.ts";
@@ -23,22 +27,21 @@ import { useService } from "@/arches_iiif/ServicePage/service-context.ts";
 import { sizeBand } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { useSectionEditing } from "@/arches_iiif/ServicePage/SectionsTab/composables/use-section-editing.ts";
 import { useSectionFields } from "@/arches_iiif/ServicePage/SectionsTab/composables/use-section-fields.ts";
-import {
-    labelHead,
-    labelRuns,
-} from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
+import { labelRuns } from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
 import {
     ancestorsOf,
     descendantsOf,
+    gapsIn,
     imagesOutsideSections,
     previousSibling,
     rangeAfter,
     rangeAtEnd,
     rangeFrom,
     rangeInside,
+    sectionEndingAt,
+    sectionStartingAt,
     sectionsIn,
 } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
-import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import {
     editableText,
     editedLanguage,
@@ -50,27 +53,29 @@ import {
 
 import type { PlannedSection } from "@/arches_iiif/ServicePage/SectionsTab/section-grouping.ts";
 import type { PositionRange } from "@/arches_iiif/ServicePage/SectionsTab/section-tree.ts";
-import type {
-    GroupingColumn,
-    SectionFieldRow,
-} from "@/arches_iiif/ServicePage/SectionsTab/types.ts";
+import type { SectionFieldRow } from "@/arches_iiif/ServicePage/SectionsTab/types.ts";
 import type {
     DeleteSectionChildren,
     LanguageMap,
     Section,
+    SectionChanges,
 } from "@/arches_iiif/types.ts";
 
 interface OutlineRow {
     section: Section;
     label: string;
     rangeText: string;
-    note: string;
     hiddenCount: number;
     hasChildren: boolean;
     areChildrenHidden: boolean;
     indent: string;
-    thumbnails: string[];
 }
+
+// The outline lists the sections, and between the top-level ones, the runs
+// of images that no section holds.
+type OutlineEntry =
+    | { kind: "section"; key: string; row: OutlineRow }
+    | { kind: "gap"; key: string; gap: PositionRange };
 
 const PATH_JOINER = " › ";
 const NAME_JOINER = ", ";
@@ -78,12 +83,10 @@ const NAME_JOINER = ", ";
 const INDENT_STEP_REM = 2.6;
 // Below this depth (0 is the top level) the outline gets a note.
 const DEEP_LEVEL = 3;
-const ROW_THUMBNAILS = 3;
-const THUMBNAIL_SIZE = 48;
+// How long a section's "Saved" shows.
+const SAVED_SHOWN_MS = 3000;
 // IIIF's key for text in no particular language.
 const NO_LANGUAGE = "none";
-// The grouping column for the images' labels.
-const LABEL_COLUMN = "label";
 // Labels shown in the empty outline, as examples.
 const EXAMPLE_LABELS = 2;
 
@@ -92,12 +95,11 @@ const props = defineProps<{
 }>();
 
 const { $gettext, $ngettext, interpolate, current } = useGettext();
+const route = useRoute();
 const router = useRouter();
-const { filters, isReadOnly, editingLanguage } = useService();
+const { filters, isReadOnly, editingLanguage, movedSections } = useService();
 const {
     images,
-    imageFields,
-    fieldValues,
     sections,
     sectionFields,
     sectionFieldValues,
@@ -109,6 +111,7 @@ const {
     isSaving,
     message: doneMessage,
     add,
+    resize,
     indent,
     outdent,
     remove,
@@ -135,13 +138,20 @@ const {
     applySectionFieldValue,
 );
 
-// The open section; the first one is selected while none is open.
-const openId = ref<string | null>(null);
+// The section picked in the outline; the first one is selected until one is.
+const pickedId = ref<string | null>(null);
+// The run of images picked in the outline, by its first image; while it is
+// picked, the panel shows it instead of a section.
+const pickedGapFirst = ref<number | null>(null);
 // Sections whose smaller sections are hidden.
 const collapsedIds = ref(new Set<string>());
 const editorError = ref("");
 const deleteDialogVisible = ref(false);
-const fieldsDialogVisible = ref(false);
+// The selected section's editor, in the panel.
+const editor = ref<InstanceType<typeof SectionEditor> | null>(null);
+// The section just saved by its Save, while "Saved" shows.
+const savedId = ref<string | null>(null);
+let savedTimer: ReturnType<typeof setTimeout> | undefined;
 
 const band = computed(() => sizeBand(images.value.length));
 // A partner's sections can't be changed here.
@@ -152,7 +162,7 @@ const outline = computed(() => sectionOutline(sections.value));
 
 const selected = computed(
     (): Section | null =>
-        sections.value.find((section) => section.id === openId.value) ??
+        sections.value.find((section) => section.id === pickedId.value) ??
         outline.value[0]?.section ??
         null,
 );
@@ -174,39 +184,66 @@ const rows = computed((): OutlineRow[] =>
                 section,
                 label: nameOf(section),
                 rangeText: rangeText(section),
-                note: childCount
-                    ? interpolate(
-                          $ngettext(
-                              "%{count} smaller section inside",
-                              "%{count} smaller sections inside",
-                              childCount,
-                          ),
-                          { count: childCount },
-                      )
-                    : "",
                 hiddenCount: areChildrenHidden
                     ? descendantsOf(sections.value, section).length
                     : 0,
                 hasChildren: childCount > 0,
                 areChildrenHidden,
                 indent: `${depth * INDENT_STEP_REM}rem`,
-                thumbnails: images.value
-                    .slice(
-                        section.first_position - 1,
-                        Math.min(
-                            section.last_position,
-                            section.first_position - 1 + ROW_THUMBNAILS,
-                        ),
-                    )
-                    .map((image) =>
-                        thumbnailUrl(
-                            image.image_service_url,
-                            THUMBNAIL_SIZE,
-                            Math.max(image.width, image.height),
-                        ),
-                    ),
             };
         }),
+);
+
+const gaps = computed((): PositionRange[] =>
+    gapsIn(sections.value, images.value.length),
+);
+
+const entries = computed((): OutlineEntry[] => {
+    const waiting = [...gaps.value];
+    const listed: OutlineEntry[] = [];
+    function listGapsBefore(position: number): void {
+        while (waiting.length > 0 && waiting[0].first < position) {
+            const gap = waiting.shift() as PositionRange;
+            listed.push({ kind: "gap", key: `gap-${gap.first}`, gap });
+        }
+    }
+    for (const row of rows.value) {
+        if (row.section.parent === null) {
+            listGapsBefore(row.section.first_position);
+        }
+        listed.push({ kind: "section", key: row.section.id, row });
+    }
+    listGapsBefore(Number.POSITIVE_INFINITY);
+    return listed;
+});
+
+const selectedGap = computed(
+    (): PositionRange | null =>
+        gaps.value.find((gap) => gap.first === pickedGapFirst.value) ?? null,
+);
+
+// These three are read only while a gap is selected.
+const selectedGapImages = computed(() => {
+    const gap = selectedGap.value as PositionRange;
+    return images.value.slice(gap.first - 1, gap.last);
+});
+
+const gapBefore = computed((): Section | null =>
+    sectionEndingAt(
+        sections.value,
+        (selectedGap.value as PositionRange).first - 1,
+    ),
+);
+
+const gapAfter = computed((): Section | null =>
+    sectionStartingAt(
+        sections.value,
+        (selectedGap.value as PositionRange).last + 1,
+    ),
+);
+
+const outsideCount = computed((): number =>
+    imagesOutsideSections(sections.value, images.value.length),
 );
 
 const countLabel = computed((): string => {
@@ -218,16 +255,28 @@ const countLabel = computed((): string => {
         $ngettext("%{count} section", "%{count} sections", topCount),
         { count: topCount },
     );
-    return insideCount > 0
+    const counted =
+        insideCount > 0
+            ? interpolate(
+                  $ngettext(
+                      "%{top}, %{count} inside it",
+                      "%{top}, %{count} inside them",
+                      topCount,
+                  ),
+                  { top, count: insideCount },
+              )
+            : top;
+    // The outline shows where they are; this says how many in all.
+    return outsideCount.value > 0
         ? interpolate(
               $ngettext(
-                  "%{top}, %{count} inside it",
-                  "%{top}, %{count} inside them",
-                  topCount,
+                  "%{sections} · %{count} image not in a section",
+                  "%{sections} · %{count} images not in a section",
+                  outsideCount.value,
               ),
-              { top, count: insideCount },
+              { sections: counted, count: outsideCount.value },
           )
-        : top;
+        : counted;
 });
 
 // The images' labels, in the language shown.
@@ -264,22 +313,6 @@ const labelsTitle = computed((): string =>
     ),
 );
 
-const groupingColumns = computed((): GroupingColumn[] => [
-    {
-        id: LABEL_COLUMN,
-        label: $gettext("Label, up to the first comma"),
-        values: imageLabels.value.map((label) => labelHead(label)),
-    },
-    ...imageFields.value.map((field) => ({
-        id: field.id,
-        label: fieldName(field.label),
-        values: images.value.map((image) => {
-            const value = fieldValues.value.get(image.id)?.get(field.id);
-            return value ? textIn(value, current) : "";
-        }),
-    })),
-]);
-
 const emptyText = computed((): string => {
     if (isReadOnly.value) {
         return $gettext(
@@ -314,10 +347,6 @@ const emptyText = computed((): string => {
     );
 });
 
-const outsideCount = computed((): number =>
-    imagesOutsideSections(sections.value, images.value.length),
-);
-
 const isDeep = computed((): boolean =>
     outline.value.some(({ depth }) => depth >= DEEP_LEVEL),
 );
@@ -331,12 +360,17 @@ const sectionAbove = computed((): Section | null =>
     previousSibling(sections.value, selected.value as Section),
 );
 
-const selectedPath = computed((): string => {
-    const section = selected.value as Section;
-    return [...ancestorsOf(sections.value, section), section]
+// The sections the selected one is inside, for the panel's heading.
+const selectedParentPath = computed((): string =>
+    ancestorsOf(sections.value, selected.value as Section)
         .map((each) => nameOf(each))
-        .join(PATH_JOINER);
-});
+        .join(PATH_JOINER),
+);
+
+// Some section is inside another, so the outline can be folded.
+const hasNesting = computed((): boolean =>
+    sections.value.some((section) => section.parent !== null),
+);
 
 const indentTitle = computed((): string =>
     sectionAbove.value
@@ -356,10 +390,10 @@ const outdentTitle = computed((): string =>
         : $gettext("Already at the top level"),
 );
 
-// The sections directly inside the open one, for its image grid. This and
-// openFieldRows are read only while a section is open.
+// The sections directly inside the selected one, for its image grid. This
+// and openFieldRows are read only while a section is selected.
 const openChildren = computed((): Section[] =>
-    sectionsIn(sections.value, openId.value as string),
+    sectionsIn(sections.value, (selected.value as Section).id),
 );
 
 const openChildRanges = computed((): PositionRange[] =>
@@ -373,9 +407,9 @@ const openChildNames = computed((): string =>
     openChildren.value.map((child) => nameOf(child)).join(NAME_JOINER),
 );
 
-// The open section's Other fields that have a value.
+// The selected section's Other fields that have a value.
 const openFieldRows = computed((): SectionFieldRow[] => {
-    const values = sectionFieldValues.value.get(openId.value as string);
+    const values = sectionFieldValues.value.get((selected.value as Section).id);
     return sectionFields.value.flatMap((field) => {
         const value = values?.get(field.id);
         return value
@@ -411,9 +445,30 @@ const toDelete = computed(() => {
     };
 });
 
-watch(openId, () => {
-    editorError.value = "";
-});
+watch(
+    () => selected.value?.id,
+    () => {
+        editorError.value = "";
+        savedId.value = null;
+    },
+);
+
+// The Publish tab's note on images outside the sections opens the first run,
+// once the sections are in.
+watch(
+    [() => route.query[OUTSIDE_SECTIONS_QUERY], gaps],
+    ([outside, runs]) => {
+        if (outside && runs.length > 0) {
+            pickGap(runs[0]);
+            const { [OUTSIDE_SECTIONS_QUERY]: _outside, ...query } =
+                route.query;
+            void router.replace({ query });
+        }
+    },
+    { immediate: true },
+);
+
+onBeforeUnmount(() => clearTimeout(savedTimer));
 
 function nameOf(section: Section): string {
     return textIn(section.label, current) || $gettext("Untitled section");
@@ -424,15 +479,54 @@ function fieldName(label: LanguageMap): string {
 }
 
 function rangeText(section: Section): string {
-    const count = section.last_position - section.first_position + 1;
+    return positionsText({
+        first: section.first_position,
+        last: section.last_position,
+    });
+}
+
+// What each section changed by moving images held before, by id.
+const movedNotes = computed(
+    (): Map<string, string> =>
+        new Map(
+            movedSections.value.map((moved) => [
+                moved.sectionId,
+                moved.before.first === moved.before.last
+                    ? interpolate(
+                          $gettext(
+                              "Moving images changed this section. It was image %{first} only.",
+                          ),
+                          { first: moved.before.first },
+                      )
+                    : interpolate(
+                          $gettext(
+                              "Moving images changed this section. It was images %{first}–%{last}.",
+                          ),
+                          moved.before,
+                      ),
+            ]),
+        ),
+);
+
+// Only sections that still exist: one may have been deleted since. The
+// note above the outline shows for two or more; one section's own
+// Reviewed button is enough.
+const movedCount = computed(
+    (): number =>
+        sections.value.filter((section) => movedNotes.value.has(section.id))
+            .length,
+);
+
+function positionsText(range: PositionRange): string {
+    const count = range.last - range.first + 1;
     if (count === 1) {
         return interpolate($gettext("Image %{position} only"), {
-            position: section.first_position,
+            position: range.first,
         });
     }
     return interpolate($gettext("Images %{first}–%{last} · %{count} images"), {
-        first: section.first_position,
-        last: section.last_position,
+        first: range.first,
+        last: range.last,
         count,
     });
 }
@@ -456,8 +550,72 @@ function languageTitle(section: Section): string {
     );
 }
 
+// Its fields save when left; Save saves what is still being typed, in one
+// change, then says so.
+async function saveSelected(section: Section): Promise<void> {
+    const edits = (
+        editor.value as InstanceType<typeof SectionEditor>
+    ).unsavedEdits();
+    const changes: SectionChanges = {
+        ...(edits.label === null
+            ? {}
+            : {
+                  label: withEditedText(
+                      section.label,
+                      editingLanguage.value,
+                      edits.label,
+                  ),
+              }),
+        ...(edits.range ? rangeChanges(edits.range) : {}),
+    };
+    // The editor says why; nothing is saved until it's fixed.
+    if (edits.rangeWarning) {
+        return;
+    }
+    if (edits.label !== null || edits.range) {
+        editorError.value = await change(section, changes);
+    }
+    if (!editorError.value) {
+        showSaved(section.id);
+        if (edits.range) {
+            markReviewed(section.id);
+        }
+    }
+}
+
+function showSaved(sectionId: string): void {
+    clearTimeout(savedTimer);
+    savedId.value = sectionId;
+    savedTimer = setTimeout(() => {
+        savedId.value = null;
+    }, SAVED_SHOWN_MS);
+}
+
 function pick(section: Section): void {
-    openId.value = openId.value === section.id ? null : section.id;
+    pickedId.value = section.id;
+    pickedGapFirst.value = null;
+}
+
+function pickGap(gap: PositionRange): void {
+    pickedGapFirst.value = gap.first;
+}
+
+// Undo is offered only with the message, so it goes too.
+function dismissDone(): void {
+    doneMessage.value = "";
+    forgetUndo();
+}
+
+function expandAll(): void {
+    collapsedIds.value = new Set();
+}
+
+function collapseAll(): void {
+    collapsedIds.value = new Set(
+        sections.value
+            .filter((section) => section.parent !== null)
+            .map((section) => section.parent as string),
+    );
 }
 
 function toggleChildren(section: Section): void {
@@ -475,7 +633,7 @@ async function addAndOpen(
 ): Promise<void> {
     const added = await add(range, parentId, doneMessage);
     if (added) {
-        openId.value = added.id;
+        pick(added);
         if (parentId) {
             const collapsed = new Set(collapsedIds.value);
             collapsed.delete(parentId);
@@ -532,7 +690,7 @@ async function replaceWith(
     doneMessage: string,
 ): Promise<void> {
     if (await createFrom(planned, doneMessage)) {
-        openId.value = null;
+        pickedId.value = null;
         collapsedIds.value = new Set();
     }
 }
@@ -552,20 +710,6 @@ function createFromLabels(): void {
                 groups.length,
             ),
             { count: groups.length },
-        ),
-    );
-}
-
-function createFromFields(planned: PlannedSection[]): void {
-    void replaceWith(
-        planned,
-        interpolate(
-            $ngettext(
-                "Created %{count} section from fields.",
-                "Created %{count} sections from fields.",
-                planned.length,
-            ),
-            { count: planned.length },
         ),
     );
 }
@@ -594,7 +738,7 @@ function outdentSelected(): void {
 
 async function removeSelected(children: DeleteSectionChildren): Promise<void> {
     await remove(selected.value as Section, children);
-    openId.value = null;
+    pickedId.value = null;
 }
 
 async function changeLabel(section: Section, text: string): Promise<void> {
@@ -608,6 +752,17 @@ async function changeRange(
     range: PositionRange,
 ): Promise<void> {
     editorError.value = await change(section, rangeChanges(range));
+    if (!editorError.value) {
+        markReviewed(section.id);
+    }
+}
+
+// Stops pointing out a section moving images changed: it was accepted as
+// it is, or its images were just set by hand.
+function markReviewed(sectionId: string): void {
+    movedSections.value = movedSections.value.filter(
+        (moved) => moved.sectionId !== sectionId,
+    );
 }
 
 function openInViewer(position: number): void {
@@ -626,12 +781,59 @@ function showImages(section: Section): void {
     });
 }
 
-function showOutside(): void {
-    Object.assign(filters, noFilters(), { outsideSections: true });
-    void router.push({
-        name: routeNames.serviceImages,
-        params: { serviceId: props.serviceId },
+function gapDoneText(gap: PositionRange, section: Section): string {
+    return interpolate(
+        $ngettext(
+            "Added image %{first} to “%{section}”.",
+            "Added images %{first}–%{last} to “%{section}”.",
+            gap.last - gap.first + 1,
+        ),
+        { first: gap.first, last: gap.last, section: nameOf(section) },
+    );
+}
+
+// Grows a section over the selected gap, then selects it.
+async function growOverGap(
+    section: Section,
+    range: PositionRange,
+): Promise<void> {
+    const gap = selectedGap.value as PositionRange;
+    if (await resize(section, range, gapDoneText(gap, section))) {
+        markReviewed(section.id);
+        pick(section);
+    }
+}
+
+function addGapToBefore(): void {
+    const section = gapBefore.value as Section;
+    void growOverGap(section, {
+        first: section.first_position,
+        last: (selectedGap.value as PositionRange).last,
     });
+}
+
+function addGapToAfter(): void {
+    const section = gapAfter.value as Section;
+    void growOverGap(section, {
+        first: (selectedGap.value as PositionRange).first,
+        last: section.last_position,
+    });
+}
+
+function makeGapSection(): void {
+    const gap = selectedGap.value as PositionRange;
+    void addAndOpen(
+        gap,
+        null,
+        interpolate(
+            $ngettext(
+                "Made a section of image %{first}.",
+                "Made a section of images %{first}–%{last}.",
+                gap.last - gap.first + 1,
+            ),
+            { first: gap.first, last: gap.last },
+        ),
+    );
 }
 
 function addImages(): void {
@@ -655,282 +857,361 @@ function addImages(): void {
             v-else-if="isLoading && images.length === 0"
             height="30rem"
         />
-        <section
+        <div
             v-else
-            class="sections-card"
-            :aria-label="$gettext('Sections')"
+            class="sections-body"
         >
-            <div class="title-line">
-                <h2>
-                    <span>{{ $gettext("Sections") }}</span>
-                    <span
-                        v-if="sections.length > 0"
-                        class="count"
-                    >
-                        {{ countLabel }}
-                    </span>
-                </h2>
-                <template v-if="canAdd">
-                    <Button
-                        v-if="canCreateFromLabels"
-                        size="small"
-                        variant="outlined"
-                        :label="$gettext('Create from labels')"
-                        :title="labelsTitle"
-                        :disabled="isSaving"
-                        @click="createFromLabels"
-                    />
-                    <Button
-                        size="small"
-                        variant="outlined"
-                        :label="$gettext('Create from fields…')"
-                        :disabled="isSaving"
-                        @click="fieldsDialogVisible = true"
-                    />
-                    <Button
-                        size="small"
-                        :label="$gettext('+ Add section')"
-                        :disabled="isSaving"
-                        @click="addSection"
-                    />
-                </template>
-            </div>
-            <p class="intro">
-                {{
-                    $gettext(
-                        "Sections group images into a table of contents (IIIF ranges). Mirador and Universal Viewer show them as navigation, the Viewer shows them as Contents, and the Images tab can filter by them. A section can contain smaller sections. Open one to see its images and edit it.",
-                    )
-                }}
-            </p>
-            <div
-                v-if="isReadOnly && sections.length > 0"
-                class="read-only-note"
-                role="note"
+            <section
+                class="sections-card"
+                :aria-label="$gettext('Sections')"
             >
-                <span>
+                <div class="title-line">
+                    <h2>
+                        <span>{{ $gettext("Sections") }}</span>
+                        <span
+                            v-if="sections.length > 0"
+                            class="count"
+                        >
+                            {{ countLabel }}
+                        </span>
+                    </h2>
+                    <template v-if="canAdd">
+                        <Button
+                            v-if="canCreateFromLabels"
+                            size="small"
+                            variant="outlined"
+                            :label="$gettext('Create from labels')"
+                            :title="labelsTitle"
+                            :disabled="isSaving"
+                            @click="createFromLabels"
+                        />
+                        <Button
+                            size="small"
+                            :label="$gettext('+ Add section')"
+                            :disabled="isSaving"
+                            @click="addSection"
+                        />
+                    </template>
+                </div>
+                <p class="intro">
                     {{
                         $gettext(
-                            "These sections come from the partner’s manifest, so they are read only here. They change when the partner changes them.",
+                            "Sections group images into a table of contents (IIIF ranges). Mirador and Universal Viewer show them as navigation, the Viewer shows them as Contents, and the Images tab can filter by them. A section can contain smaller sections. Pick one to see its images and edit it beside the list.",
+                        )
+                    }}
+                </p>
+                <div
+                    v-if="isReadOnly && sections.length > 0"
+                    class="read-only-note"
+                    role="note"
+                >
+                    <span>
+                        {{
+                            $gettext(
+                                "These sections come from the partner’s manifest, so they are read only here. They change when the partner changes them.",
+                            )
+                        }}
+                    </span>
+                    <Button
+                        as="router-link"
+                        size="small"
+                        variant="outlined"
+                        :label="$gettext('Make an editable copy')"
+                        :to="{
+                            name: routeNames.serviceSource,
+                            params: { serviceId: props.serviceId },
+                        }"
+                    />
+                </div>
+                <div
+                    v-if="sections.length === 0"
+                    class="empty"
+                >
+                    <strong>{{ $gettext("No sections yet") }}</strong>
+                    <span class="muted">{{ emptyText }}</span>
+                    <div class="empty-actions">
+                        <Button
+                            v-if="canCreateFromLabels"
+                            :label="
+                                interpolate(
+                                    $ngettext(
+                                        'Create %{count} section from labels',
+                                        'Create %{count} sections from labels',
+                                        labelGroups.length,
+                                    ),
+                                    { count: labelGroups.length },
+                                )
+                            "
+                            :title="labelsTitle"
+                            :disabled="isSaving"
+                            @click="createFromLabels"
+                        />
+                        <Button
+                            v-if="canAdd"
+                            variant="outlined"
+                            :label="$gettext('Add first section')"
+                            :disabled="isSaving"
+                            @click="addSection"
+                        />
+                        <Button
+                            v-else-if="!isReadOnly"
+                            :label="$gettext('+ Add images')"
+                            @click="addImages"
+                        />
+                    </div>
+                </div>
+                <div
+                    v-if="doneMessage"
+                    class="done-message"
+                    role="status"
+                >
+                    <span>{{ doneMessage }}</span>
+                    <button
+                        v-if="canUndo"
+                        class="undo"
+                        type="button"
+                        :disabled="isSaving"
+                        @click="undo"
+                    >
+                        {{ $gettext("Undo") }}
+                    </button>
+                    <button
+                        class="dismiss"
+                        type="button"
+                        :title="$gettext('Dismiss')"
+                        :aria-label="$gettext('Dismiss')"
+                        @click="dismissDone"
+                    >
+                        <i
+                            class="pi pi-times"
+                            aria-hidden="true"
+                        />
+                    </button>
+                </div>
+                <span
+                    v-if="isDeep"
+                    class="muted deep-note"
+                >
+                    {{
+                        $gettext(
+                            "Four or more levels: viewers show them all, but people may find a shallower table of contents easier to use.",
                         )
                     }}
                 </span>
-                <Button
-                    as="router-link"
-                    size="small"
-                    variant="outlined"
-                    :label="$gettext('Make an editable copy')"
-                    :to="{
-                        name: routeNames.serviceSource,
-                        params: { serviceId: props.serviceId },
-                    }"
-                />
-            </div>
-            <div
-                v-if="sections.length === 0"
-                class="empty"
-            >
-                <strong>{{ $gettext("No sections yet") }}</strong>
-                <span class="muted">{{ emptyText }}</span>
-                <div class="empty-actions">
-                    <Button
-                        v-if="canCreateFromLabels"
-                        :label="
+                <div
+                    v-if="movedCount > 1"
+                    class="moved-summary"
+                    role="status"
+                >
+                    <span>
+                        {{
                             interpolate(
                                 $ngettext(
-                                    'Create %{count} section from labels',
-                                    'Create %{count} sections from labels',
-                                    labelGroups.length,
+                                    "Moving images changed %{count} section. Check that it holds the right images.",
+                                    "Moving images changed %{count} sections. Check that they hold the right images.",
+                                    movedCount,
                                 ),
-                                { count: labelGroups.length },
+                                { count: movedCount },
+                            )
+                        }}
+                    </span>
+                    <button
+                        class="reviewed"
+                        type="button"
+                        @click="movedSections = []"
+                    >
+                        {{ $gettext("Mark all sections as approved") }}
+                    </button>
+                </div>
+                <div
+                    v-if="rows.length > 0"
+                    class="tree-tools"
+                >
+                    <div
+                        v-if="hasNesting"
+                        class="tree-links"
+                    >
+                        <button
+                            class="expand-all"
+                            type="button"
+                            @click="expandAll"
+                        >
+                            {{ $gettext("Expand all") }}
+                        </button>
+                        <button
+                            class="collapse-all"
+                            type="button"
+                            @click="collapseAll"
+                        >
+                            {{ $gettext("Collapse all") }}
+                        </button>
+                    </div>
+                    <span class="order-note">
+                        {{
+                            isReadOnly
+                                ? $gettext(
+                                      "Listed in image order: by first image, and of two that start together, the longer first.",
+                                  )
+                                : $gettext(
+                                      "Listed in image order: by first image, and of two that start together, the longer first. To move a section, change its From and To images.",
+                                  )
+                        }}
+                    </span>
+                </div>
+                <ol
+                    v-if="rows.length > 0"
+                    class="section-list"
+                >
+                    <li
+                        v-for="entry in entries"
+                        :key="entry.key"
+                        :style="{
+                            paddingInlineStart:
+                                entry.kind === 'section'
+                                    ? entry.row.indent
+                                    : '0rem',
+                        }"
+                    >
+                        <GapRow
+                            v-if="entry.kind === 'gap'"
+                            :range-text="positionsText(entry.gap)"
+                            :is-selected="selectedGap === entry.gap"
+                            @picked="pickGap(entry.gap)"
+                        />
+                        <SectionRow
+                            v-else
+                            :label="entry.row.label"
+                            :range-text="entry.row.rangeText"
+                            :hidden-count="entry.row.hiddenCount"
+                            :has-children="entry.row.hasChildren"
+                            :are-children-hidden="entry.row.areChildrenHidden"
+                            :is-selected="
+                                selectedGap === null &&
+                                selected?.id === entry.row.section.id
+                            "
+                            :can-edit="!isReadOnly"
+                            :can-indent="sectionAbove !== null"
+                            :can-outdent="selectedParent !== null"
+                            :indent-title="indentTitle"
+                            :outdent-title="outdentTitle"
+                            :is-saving="isSaving"
+                            :moved-note="
+                                movedNotes.get(entry.row.section.id) ?? ''
+                            "
+                            @picked="pick(entry.row.section)"
+                            @reviewed="markReviewed(entry.row.section.id)"
+                            @children-toggled="
+                                toggleChildren(entry.row.section)
+                            "
+                            @indented="indentSelected"
+                            @outdented="outdentSelected"
+                            @added-after="addAfter"
+                            @added-inside="addInside"
+                        />
+                    </li>
+                </ol>
+            </section>
+            <GapPanel
+                v-if="selectedGap"
+                :range-text="positionsText(selectedGap)"
+                :images="selectedGapImages"
+                :before-label="gapBefore ? nameOf(gapBefore) : ''"
+                :after-label="gapAfter ? nameOf(gapAfter) : ''"
+                :can-edit="!isReadOnly"
+                :is-saving="isSaving"
+                @added-to-before="addGapToBefore"
+                @added-to-after="addGapToAfter"
+                @section-made="makeGapSection"
+                @viewer-requested="openInViewer($event.position)"
+            />
+            <SectionPanel
+                v-else-if="selected"
+                :path="selectedParentPath"
+                :label="nameOf(selected)"
+                :range-text="rangeText(selected)"
+                :can-edit="!isReadOnly"
+                :is-saving="isSaving"
+                :is-saved="savedId === selected.id"
+                @save-requested="saveSelected(selected)"
+                @delete-requested="deleteDialogVisible = true"
+            >
+                <SectionEditor
+                    :key="selected.id"
+                    ref="editor"
+                    :section-id="selected.id"
+                    :label="editableText(selected.label, editingLanguage)"
+                    :label-hint="
+                        otherLanguageHint(
+                            selected.label,
+                            editingLanguage,
+                            current,
+                        )
+                    "
+                    :language="languageCode(selected)"
+                    :language-title="languageTitle(selected)"
+                    :first-position="selected.first_position"
+                    :last-position="selected.last_position"
+                    :image-count="images.length"
+                    :parent-label="selectedParent ? nameOf(selectedParent) : ''"
+                    :parent-first="selectedParent?.first_position ?? 0"
+                    :parent-last="selectedParent?.last_position ?? 0"
+                    :error="editorError"
+                    :is-saving="isSaving"
+                    :read-only="isReadOnly"
+                    @label-changed="changeLabel(selected, $event.label)"
+                    @range-changed="changeRange(selected, $event)"
+                    @viewer-requested="openInViewer(selected.first_position)"
+                    @images-requested="showImages(selected)"
+                >
+                    <SectionImages
+                        :section-label="nameOf(selected)"
+                        :images="images"
+                        :first-position="selected.first_position"
+                        :last-position="selected.last_position"
+                        :child-ranges="openChildRanges"
+                        :child-names="openChildNames"
+                        :parent-label="
+                            selectedParent ? nameOf(selectedParent) : ''
+                        "
+                        :parent-first="selectedParent?.first_position ?? 0"
+                        :parent-last="selectedParent?.last_position ?? 0"
+                        :is-saving="isSaving"
+                        :read-only="isReadOnly"
+                        @start-moved="
+                            changeRange(selected, {
+                                first: $event.position,
+                                last: selected.last_position,
+                            })
+                        "
+                        @end-moved="
+                            changeRange(selected, {
+                                first: selected.first_position,
+                                last: $event.position,
+                            })
+                        "
+                        @child-started="startChild(selected, $event.position)"
+                        @viewer-requested="openInViewer($event.position)"
+                    />
+                    <SectionFields
+                        :section-id="selected.id"
+                        :rows="openFieldRows"
+                        :suggestions="fieldSuggestions"
+                        :is-saving="isSavingField"
+                        :read-only="isReadOnly"
+                        @value-changed="
+                            changeFieldValue(
+                                selected.id,
+                                $event.fieldId,
+                                $event.value,
                             )
                         "
-                        :title="labelsTitle"
-                        :disabled="isSaving"
-                        @click="createFromLabels"
+                        @field-added="
+                            addField(selected.id, $event.label, $event.value)
+                        "
                     />
-                    <Button
-                        v-if="canAdd"
-                        variant="outlined"
-                        :label="$gettext('Add one section by hand')"
-                        :disabled="isSaving"
-                        @click="addSection"
-                    />
-                    <Button
-                        v-else-if="!isReadOnly"
-                        :label="$gettext('+ Add images')"
-                        @click="addImages"
-                    />
-                </div>
-            </div>
-            <div
-                v-if="outsideCount > 0"
-                class="outside"
-                role="status"
-            >
-                <strong>
-                    {{
-                        interpolate(
-                            $ngettext(
-                                "%{count} image is not in any section",
-                                "%{count} images are not in any section",
-                                outsideCount,
-                            ),
-                            { count: outsideCount },
-                        )
-                    }}
-                </strong>
-                <button
-                    class="show-outside"
-                    type="button"
-                    @click="showOutside"
-                >
-                    {{ $gettext("Show them") }}
-                </button>
-            </div>
-            <OutlineToolbar
-                v-if="selected && !isReadOnly"
-                :path="selectedPath"
-                :can-indent="sectionAbove !== null"
-                :can-outdent="selectedParent !== null"
-                :indent-title="indentTitle"
-                :outdent-title="outdentTitle"
-                :is-saving="isSaving"
-                @indented="indentSelected"
-                @outdented="outdentSelected"
-                @added-after="addAfter"
-                @added-inside="addInside"
-                @delete-requested="deleteDialogVisible = true"
-            />
-            <div
-                v-if="doneMessage"
-                class="done-message"
-                role="status"
-            >
-                <span>{{ doneMessage }}</span>
-                <button
-                    v-if="canUndo"
-                    class="undo"
-                    type="button"
-                    :disabled="isSaving"
-                    @click="undo"
-                >
-                    {{ $gettext("Undo") }}
-                </button>
-            </div>
-            <span
-                v-if="isDeep"
-                class="muted deep-note"
-            >
-                {{
-                    $gettext(
-                        "Four or more levels: viewers show them all, but people may find a shallower table of contents easier to use.",
-                    )
-                }}
-            </span>
-            <ol
-                v-if="rows.length > 0"
-                class="section-list"
-            >
-                <li
-                    v-for="row in rows"
-                    :key="row.section.id"
-                    :style="{ paddingInlineStart: row.indent }"
-                >
-                    <SectionRow
-                        :label="row.label"
-                        :range-text="row.rangeText"
-                        :note="row.note"
-                        :hidden-count="row.hiddenCount"
-                        :has-children="row.hasChildren"
-                        :are-children-hidden="row.areChildrenHidden"
-                        :is-open="openId === row.section.id"
-                        :thumbnails="row.thumbnails"
-                        @picked="pick(row.section)"
-                        @children-toggled="toggleChildren(row.section)"
-                    >
-                        <SectionEditor
-                            :section-id="row.section.id"
-                            :label="
-                                editableText(row.section.label, editingLanguage)
-                            "
-                            :label-hint="
-                                otherLanguageHint(
-                                    row.section.label,
-                                    editingLanguage,
-                                    current,
-                                )
-                            "
-                            :language="languageCode(row.section)"
-                            :language-title="languageTitle(row.section)"
-                            :first-position="row.section.first_position"
-                            :last-position="row.section.last_position"
-                            :image-count="images.length"
-                            :error="editorError"
-                            :is-saving="isSaving"
-                            :read-only="isReadOnly"
-                            @label-changed="
-                                changeLabel(row.section, $event.label)
-                            "
-                            @range-changed="changeRange(row.section, $event)"
-                            @viewer-requested="
-                                openInViewer(row.section.first_position)
-                            "
-                            @images-requested="showImages(row.section)"
-                        >
-                            <SectionImages
-                                :section-label="row.label"
-                                :images="images"
-                                :first-position="row.section.first_position"
-                                :last-position="row.section.last_position"
-                                :child-ranges="openChildRanges"
-                                :child-names="openChildNames"
-                                :is-saving="isSaving"
-                                :read-only="isReadOnly"
-                                @start-moved="
-                                    changeRange(row.section, {
-                                        first: $event.position,
-                                        last: row.section.last_position,
-                                    })
-                                "
-                                @end-moved="
-                                    changeRange(row.section, {
-                                        first: row.section.first_position,
-                                        last: $event.position,
-                                    })
-                                "
-                                @child-started="
-                                    startChild(row.section, $event.position)
-                                "
-                                @viewer-requested="
-                                    openInViewer($event.position)
-                                "
-                            />
-                            <SectionFields
-                                :section-id="row.section.id"
-                                :rows="openFieldRows"
-                                :suggestions="fieldSuggestions"
-                                :is-saving="isSavingField"
-                                :read-only="isReadOnly"
-                                @value-changed="
-                                    changeFieldValue(
-                                        row.section.id,
-                                        $event.fieldId,
-                                        $event.value,
-                                    )
-                                "
-                                @field-added="
-                                    addField(
-                                        row.section.id,
-                                        $event.label,
-                                        $event.value,
-                                    )
-                                "
-                            />
-                        </SectionEditor>
-                    </SectionRow>
-                </li>
-            </ol>
-        </section>
+                </SectionEditor>
+            </SectionPanel>
+        </div>
         <DeleteSectionDialog
             v-model:visible="deleteDialogVisible"
             :label="toDelete.label"
@@ -938,13 +1219,6 @@ function addImages(): void {
             :inside-count="toDelete.insideCount"
             :parent-label="toDelete.parentLabel"
             @confirmed="removeSelected($event.children)"
-        />
-        <CreateFromFieldsDialog
-            v-model:visible="fieldsDialogVisible"
-            :columns="groupingColumns"
-            :image-count="images.length"
-            :section-count="sections.length"
-            @created="createFromFields($event.planned)"
         />
     </div>
 </template>
@@ -958,10 +1232,29 @@ function addImages(): void {
     padding: 1.8rem 2.4rem;
 }
 
+/* The outline and the selected section's panel each scroll, side by side,
+   or one under the other on a narrow screen. The panel takes almost all the
+   room the outline leaves on one line; alone, the outline fills its own. */
+.sections-tab .sections-body {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 1.6rem;
+    min-block-size: 0;
+}
+
+.sections-tab .sections-body > * {
+    contain: size;
+    align-self: stretch;
+    overflow-y: auto;
+}
+
 .sections-tab .sections-card {
     display: flex;
+    flex: 1 1 44rem;
     flex-direction: column;
     gap: 1.2rem;
+    min-block-size: 30rem;
     padding: 1.6rem 2rem;
     border: 0.1rem solid var(--iiif-card-border);
     border-radius: 0.4rem;
@@ -993,6 +1286,15 @@ function addImages(): void {
 .sections-tab .deep-note {
     color: var(--p-text-muted-color);
     font-size: 1.2rem;
+}
+
+/* An information panel. */
+.sections-tab .intro {
+    margin: 0;
+    padding: 1rem 1.2rem;
+    border: 0.1rem solid var(--p-content-border-color);
+    border-radius: 0.2rem;
+    background: var(--iiif-page-background);
 }
 
 .sections-tab .read-only-note {
@@ -1041,33 +1343,6 @@ function addImages(): void {
     gap: 0.8rem;
 }
 
-.sections-tab .outside {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
-    padding: 0.8rem 1.2rem;
-    border-radius: 0.4rem;
-    background: var(--iiif-tag-warn-background);
-    color: var(--iiif-tag-warn-color);
-    font-size: 1.3rem;
-}
-
-.sections-tab .outside strong {
-    flex: 1;
-}
-
-.sections-tab .show-outside {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-size: 1.2rem;
-    text-decoration: underline;
-    cursor: pointer;
-}
-
 .sections-tab .done-message {
     display: flex;
     align-items: center;
@@ -1083,6 +1358,24 @@ function addImages(): void {
     flex: 1;
 }
 
+.sections-tab .done-message .dismiss {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 2.4rem;
+    block-size: 2.4rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.sections-tab .done-message .dismiss:hover {
+    background: color-mix(in srgb, currentcolor, transparent 85%);
+}
+
 .sections-tab .undo {
     padding: 0;
     border: 0;
@@ -1094,10 +1387,75 @@ function addImages(): void {
     cursor: pointer;
 }
 
+.sections-tab .sections-body .section-panel,
+.sections-tab .sections-body .gap-panel {
+    flex: 999 1 56rem;
+    min-block-size: 40rem;
+}
+
+.sections-tab .moved-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 1.2rem;
+    padding: 0.8rem 1.2rem;
+    border-inline-start: 0.4rem solid var(--iiif-tag-warn-color);
+    border-radius: 0.2rem;
+    background: var(--iiif-tag-warn-background);
+    font-size: 1.2rem;
+}
+
+.sections-tab .moved-summary .reviewed {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sections-tab .moved-summary .reviewed:hover {
+    text-decoration: underline;
+}
+
+.sections-tab .tree-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.sections-tab .tree-tools .tree-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.2rem;
+}
+
+/* Sections can't be dragged: their images set their order. */
+.sections-tab .tree-tools .order-note {
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+}
+
+.sections-tab .tree-tools button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-size: 1.2rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sections-tab .tree-tools button:hover {
+    text-decoration: underline;
+}
+
 .sections-tab .section-list {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.4rem;
     margin: 0;
     padding: 0;
     list-style: none;

@@ -4,10 +4,10 @@ import { useGettext } from "vue3-gettext";
 
 import LinkDialog from "@/arches_iiif/ServicePage/components/LinkDialog.vue";
 
-import { insertLink, toggleTag } from "@/arches_iiif/utils/summary-html.ts";
+import { insertLink } from "@/arches_iiif/utils/summary-html.ts";
 
 import type { LinkAppliedEvent } from "@/arches_iiif/ServicePage/components/LinkDialog.vue";
-import type { FormatTag, TextEdit } from "@/arches_iiif/utils/summary-html.ts";
+import type { TextEdit } from "@/arches_iiif/utils/summary-html.ts";
 
 const EDITED_EVENT = "edited" as const;
 
@@ -20,8 +20,8 @@ interface Selection {
     end: number;
 }
 
-// The summary's B / I / a tools. They format the text selected in the
-// summary's field (found by its id) with the HTML IIIF allows.
+// The summary's link tool: it makes the text selected in the summary's
+// field (found by its id) a link, with the HTML IIIF allows.
 const props = defineProps<{
     controlId: string;
     text: string;
@@ -60,11 +60,6 @@ async function applyEdit(edit: TextEdit): Promise<void> {
     element?.setSelectionRange(edit.start, edit.end);
 }
 
-function format(tag: FormatTag): void {
-    const { start, end } = selection();
-    void applyEdit(toggleTag(props.text, start, end, tag));
-}
-
 function openLinkDialog(): void {
     linkSelection.value = selection();
     isLinkDialogOpen.value = true;
@@ -82,26 +77,6 @@ function addLink(link: LinkAppliedEvent): void {
         role="group"
         :aria-label="$gettext('Formatting')"
     >
-        <button
-            class="bold"
-            type="button"
-            :disabled="props.disabled"
-            :aria-label="$gettext('Bold')"
-            :title="$gettext('Bold')"
-            @click="format('b')"
-        >
-            <span aria-hidden="true">B</span>
-        </button>
-        <button
-            class="italic"
-            type="button"
-            :disabled="props.disabled"
-            :aria-label="$gettext('Italic')"
-            :title="$gettext('Italic')"
-            @click="format('i')"
-        >
-            <span aria-hidden="true">I</span>
-        </button>
         <button
             class="link-format"
             type="button"
@@ -147,14 +122,6 @@ function addLink(link: LinkAppliedEvent): void {
 
 .summary-tools button:disabled {
     cursor: default;
-}
-
-.summary-tools .bold {
-    font-weight: 700;
-}
-
-.summary-tools .italic {
-    font-style: italic;
 }
 
 .summary-tools .link-format {

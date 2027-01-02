@@ -34,6 +34,8 @@
     --iiif-viewer-thumbnail-background: #334155;
     --iiif-current-image: #f75d3f;
     --iiif-viewer-link: #93a2cd;
+    /* The strip's stripe under the images of the section pointed out. */
+    --iiif-viewer-section-mark: #c7d2fe;
     /* Images missing metadata: dots on the strip, ticks on the overview bar. */
     --iiif-missing-mark: #fdba74;
     --iiif-missing-dot: #f97316;
@@ -69,6 +71,11 @@
         var(--p-red-100)
     );
     --iiif-tag-danger-color: var(--p-tag-danger-color, var(--p-red-700));
+    /* Deleting: the danger card's outline and its title. */
+    --iiif-danger-color: var(--p-red-700);
+    --iiif-danger-border: var(--p-red-200);
+    /* Done: such as a section's "Saved". */
+    --iiif-success-color: var(--p-green-700);
 }
 
 .arches-dark
@@ -111,6 +118,9 @@
         color-mix(in srgb, var(--p-red-500), transparent 84%)
     );
     --iiif-tag-danger-color: var(--p-tag-danger-color, var(--p-red-300));
+    --iiif-danger-color: var(--p-red-300);
+    --iiif-danger-border: color-mix(in srgb, var(--p-red-500), transparent 60%);
+    --iiif-success-color: var(--p-green-300);
 }
 
 .iiif-app {
@@ -184,9 +194,34 @@
     font-weight: 600;
 }
 
+/* OpenVue sizes a toast's text itself, and its styles come after these. */
+.p-toast .p-toast-message :is(.p-toast-summary, .p-toast-detail) {
+    font-size: 1.2rem;
+}
+
 .p-dialog .p-dialog-title {
     font-size: 1.7rem;
     font-weight: 700;
+}
+
+/* Every dialog, ConfirmDialog's too. OpenVue's styles come after these, so
+   the radius goes through its token. */
+.p-dialog {
+    --p-dialog-border-radius: 0.4rem;
+}
+
+/* The title, content and buttons line up. */
+.p-dialog :is(.p-dialog-header, .p-dialog-content, .p-dialog-footer) {
+    padding-inline: 2.4rem;
+}
+
+/* Round: the dialog buttons' minimum height above would make it an oval. */
+.p-dialog .p-dialog-close-button {
+    inline-size: 3.2rem;
+    block-size: 3.2rem;
+    min-block-size: 3.2rem;
+    padding: 0;
+    border-radius: 50%;
 }
 
 .iiif-app :is(.p-button, .p-button-label) {

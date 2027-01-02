@@ -6,8 +6,8 @@ import Column from "openvue/column";
 import DataTable from "openvue/datatable";
 
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-import PublishStatus from "@/arches_iiif/components/PublishStatus.vue";
-import ServiceActions from "@/arches_iiif/LibraryPage/components/ServiceActions.vue";
+import DeleteServiceButton from "@/arches_iiif/LibraryPage/components/DeleteServiceButton.vue";
+import PublishStatusLine from "@/arches_iiif/LibraryPage/components/PublishStatusLine.vue";
 
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
@@ -98,7 +98,14 @@ function updatedText(isoDate: string): string {
                 :header="$gettext('Status')"
             >
                 <template #body="{ data }">
-                    <PublishStatus :published-version="data.publishedVersion" />
+                    <PublishStatusLine
+                        :service-id="data.serviceId"
+                        :published-version="data.publishedVersion"
+                        :published-at="data.publishedAt"
+                        :has-changes="data.hasUnpublishedChanges"
+                        :is-linked="data.source === 'linked'"
+                        :stacked="false"
+                    />
                 </template>
             </Column>
             <Column
@@ -136,9 +143,9 @@ function updatedText(isoDate: string): string {
                     }}</span>
                 </template>
                 <template #body="{ data }">
-                    <ServiceActions
-                        :service-id="data.serviceId"
+                    <DeleteServiceButton
                         :title="data.title"
+                        :annotated-image-count="data.annotatedImageCount"
                         @delete-requested="
                             emit(DELETE_REQUESTED_EVENT, data.serviceId)
                         "
@@ -171,14 +178,17 @@ function updatedText(isoDate: string): string {
 }
 
 .service-table :deep(.service-column) {
-    inline-size: 38%;
+    inline-size: 30%;
 }
 
 .service-table :deep(.images-column) {
     inline-size: 8%;
 }
 
-.service-table :deep(.status-column),
+.service-table :deep(.status-column) {
+    inline-size: 19%;
+}
+
 .service-table :deep(.updated-column) {
     inline-size: 11%;
 }

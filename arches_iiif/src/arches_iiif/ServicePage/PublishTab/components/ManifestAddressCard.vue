@@ -6,10 +6,6 @@ import Button from "openvue/button";
 import InputText from "openvue/inputtext";
 import SelectButton from "openvue/selectbutton";
 
-import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
-
-import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
-
 type IiifVersion = "3" | "2";
 
 interface VersionOption {
@@ -27,7 +23,6 @@ const props = defineProps<{
 }>();
 
 const { $gettext } = useGettext();
-const laterFeatures = useLaterFeatures();
 
 const version = ref<IiifVersion>("3");
 const copyState = ref<"idle" | "copied" | "failed">("idle");
@@ -151,24 +146,6 @@ function pickVersion(picked: IiifVersion): void {
                 </li>
             </ul>
         </div>
-        <div class="viewer-row">
-            <LaterFeature :message="laterFeatures.openInViewer">
-                <Button
-                    size="small"
-                    variant="outlined"
-                    :label="$gettext('Open in Mirador')"
-                    :disabled="true"
-                />
-            </LaterFeature>
-            <LaterFeature :message="laterFeatures.openInViewer">
-                <Button
-                    size="small"
-                    variant="outlined"
-                    :label="$gettext('Open in Universal Viewer')"
-                    :disabled="true"
-                />
-            </LaterFeature>
-        </div>
     </section>
 </template>
 
@@ -231,11 +208,5 @@ function pickVersion(picked: IiifVersion): void {
     gap: 0.2rem;
     padding-inline-start: 1.6rem;
     color: var(--p-text-color);
-}
-
-.manifest-address-card .viewer-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.8rem;
 }
 </style>

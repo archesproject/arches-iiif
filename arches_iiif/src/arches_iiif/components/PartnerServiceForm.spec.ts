@@ -1,10 +1,10 @@
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
-import { defineComponent, h, ref } from "vue";
+import { defineComponent, h } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Toast from "openvue/toast";
 
-import PartnerServiceDialog from "@/arches_iiif/components/PartnerServiceDialog.vue";
+import PartnerServiceForm from "@/arches_iiif/components/PartnerServiceForm.vue";
 import {
     ApiError,
     addPartnerService,
@@ -29,47 +29,37 @@ const addMock = vi.mocked(addPartnerService);
 
 const ADDRESS = "https://museum.example/iiif/ledger/manifest";
 
-// Opens and closes the dialog as the pages do, with the toasts they host.
-const DialogHost = defineComponent({
+// The form with the toasts its page hosts.
+const FormHost = defineComponent({
     setup() {
-        const visible = ref(false);
-        return () =>
-            h("div", [
-                h(
-                    "button",
-                    { class: "open", onClick: () => (visible.value = true) },
-                    "Open",
-                ),
-                h("span", { class: "is-open" }, String(visible.value)),
-                h(PartnerServiceDialog, {
-                    visible: visible.value,
-                    "onUpdate:visible": (value: boolean) =>
-                        (visible.value = value),
-                }),
-                h(Toast),
-            ]);
+        return () => h("div", [h(PartnerServiceForm), h(Toast)]);
     },
 });
 
-async function openDialog() {
-    const mounted = await mountPage(DialogHost);
-    await mounted.wrapper.find("button.open").trigger("click");
+async function mountForm() {
+    const mounted = await mountPage(FormHost);
     await flushPromises();
     return mounted;
 }
 
-function dialog(): Element {
-    return [...document.body.querySelectorAll(".p-dialog")].at(-1)!;
+function form(): Element {
+    return document.body.querySelector(".partner-service")!;
+}
+
+function emitted(wrapper: VueWrapper, event: string): number {
+    return (
+        wrapper.findComponent(PartnerServiceForm).emitted(event)?.length ?? 0
+    );
 }
 
 function button(label: string): HTMLButtonElement {
-    return [...dialog().querySelectorAll<HTMLButtonElement>("button")].find(
+    return [...form().querySelectorAll<HTMLButtonElement>("button")].find(
         (candidate) => candidate.textContent?.trim() === label,
     )!;
 }
 
 function addressInput(): HTMLInputElement {
-    return dialog().querySelector<HTMLInputElement>(".address-row input")!;
+    return form().querySelector<HTMLInputElement>(".address-row input")!;
 }
 
 async function type(value: string): Promise<void> {
@@ -90,13 +80,9 @@ async function checkAddress(): Promise<void> {
 }
 
 function checkTexts(): string[] {
-    return [...dialog().querySelectorAll(".check-text")].map(
+    return [...form().querySelectorAll(".check-text")].map(
         (check) => check.textContent?.trim() ?? "",
     );
-}
-
-function isOpen(wrapper: VueWrapper): boolean {
-    return wrapper.find(".is-open").text() === "true";
 }
 
 enableAutoUnmount(afterEach);
@@ -107,23 +93,23 @@ beforeEach(() => {
     checkMock.mockResolvedValue(makePartnerPreview());
 });
 
-describe("PartnerServiceDialog", () => {
+describe("PartnerServiceForm", () => {
     it("checks the address and shows what adding it would give", async () => {
-        await openDialog();
+        await mountForm();
         expect(button("Check").disabled).toBe(true);
         expect(button("Link service").disabled).toBe(true);
 
         await checkAddress();
 
         expect(checkMock).toHaveBeenCalledWith(ADDRESS);
-        expect(dialog().querySelector(".found strong")!.textContent).toBe(
+        expect(form().querySelector(".found strong")!.textContent).toBe(
             "Accession ledger",
         );
-        expect(dialog().querySelector(".found .hint")!.textContent).toBe(
+        expect(form().querySelector(".found .hint")!.textContent).toBe(
             "The Museum · 3 images · IIIF Presentation 3",
         );
         const thumbnails = [
-            ...dialog().querySelectorAll<HTMLImageElement>(".preview-image"),
+            ...form().querySelectorAll<HTMLImageElement>(".preview-image"),
         ].map((image) => image.getAttribute("src"));
         expect(thumbnails).toEqual([
             "https://images.museum.example/iiif/3/page-1/full/!96,96/0/default.jpg",
@@ -140,20 +126,20 @@ describe("PartnerServiceDialog", () => {
         checkMock.mockResolvedValue(
             makePartnerPreview({ label: {}, provider: "" }),
         );
-        await openDialog();
+        await mountForm();
 
         await checkAddress();
 
-        expect(dialog().querySelector(".found strong")!.textContent).toBe(
+        expect(form().querySelector(".found strong")!.textContent).toBe(
             "Untitled image service",
         );
-        expect(dialog().querySelector(".found .hint")!.textContent).toBe(
+        expect(form().querySelector(".found .hint")!.textContent).toBe(
             "3 images · IIIF Presentation 3",
         );
     });
 
     it("checks when Enter is pressed, if there is an address", async () => {
-        await openDialog();
+        await mountForm();
 
         addressInput().dispatchEvent(
             new KeyboardEvent("keydown", { key: "Enter" }),
@@ -170,7 +156,7 @@ describe("PartnerServiceDialog", () => {
     });
 
     it("checks a link dropped on the address", async () => {
-        await openDialog();
+        await mountForm();
         const drop = (types: Record<string, string>) => {
             const event = new Event("drop", { cancelable: true });
             Object.defineProperty(event, "dataTransfer", {
@@ -200,26 +186,26 @@ describe("PartnerServiceDialog", () => {
                 url: ["This isn't a IIIF manifest."],
             }),
         );
-        await openDialog();
+        await mountForm();
 
         await checkAddress();
 
-        expect(dialog().querySelector(".p-message")!.textContent).toContain(
+        expect(form().querySelector(".p-message")!.textContent).toContain(
             "This isn't a IIIF manifest.",
         );
-        expect(dialog().querySelector(".found")).toBeNull();
+        expect(form().querySelector(".found")).toBeNull();
 
         await type("https://museum.example/other");
-        expect(dialog().querySelector(".p-message")).toBeNull();
+        expect(form().querySelector(".p-message")).toBeNull();
     });
 
     it("needs checking again after the address changes", async () => {
-        await openDialog();
+        await mountForm();
         await checkAddress();
 
         await type("https://museum.example/other");
 
-        expect(dialog().querySelector(".found")).toBeNull();
+        expect(form().querySelector(".found")).toBeNull();
         expect(button("Link service").disabled).toBe(true);
     });
 
@@ -228,13 +214,13 @@ describe("PartnerServiceDialog", () => {
             ...makeService({ id: "linked-1", is_linked: true }),
             warnings: ["Canvas 4 has no IIIF image service; not imported."],
         });
-        const { wrapper, router } = await openDialog();
+        const { wrapper, router } = await mountForm();
         await checkAddress();
 
         await click("Link service");
 
         expect(addMock).toHaveBeenCalledWith(ADDRESS, "link");
-        expect(isOpen(wrapper)).toBe(false);
+        expect(emitted(wrapper, "added")).toBe(1);
         expect(router.currentRoute.value.fullPath).toBe(
             "/plugins/arches-iiif/services/linked-1",
         );
@@ -250,11 +236,9 @@ describe("PartnerServiceDialog", () => {
             ...makeService({ id: "copy-1", label: {} }),
             warnings: [],
         });
-        await openDialog();
+        await mountForm();
         await checkAddress();
-        const modes = [
-            ...dialog().querySelectorAll<HTMLButtonElement>(".mode"),
-        ];
+        const modes = [...form().querySelectorAll<HTMLButtonElement>(".mode")];
         expect(modes.map((mode) => mode.getAttribute("aria-checked"))).toEqual([
             "true",
             "false",
@@ -272,38 +256,25 @@ describe("PartnerServiceDialog", () => {
         );
     });
 
-    it("says why it wasn't added, and stays open", async () => {
+    it("says why it wasn't added, and stays put", async () => {
         addMock.mockRejectedValue("No answer from museum.example.");
-        const { wrapper } = await openDialog();
+        const { wrapper } = await mountForm();
         await checkAddress();
 
         await click("Link service");
 
-        expect(isOpen(wrapper)).toBe(true);
-        expect(dialog().querySelector(".p-message")!.textContent).toContain(
+        expect(emitted(wrapper, "added")).toBe(0);
+        expect(form().querySelector(".p-message")!.textContent).toContain(
             "No answer from museum.example.",
         );
     });
 
-    it("starts afresh each time it opens", async () => {
-        const { wrapper } = await openDialog();
-        await checkAddress();
-        dialog().querySelectorAll<HTMLButtonElement>(".mode")[1].click();
+    it("says when it is cancelled", async () => {
+        const { wrapper } = await mountForm();
+
         await click("Cancel");
-        expect(isOpen(wrapper)).toBe(false);
-        await wrapper.find("button.open").trigger("click");
-        await flushPromises();
-        dialog()
-            .querySelector<HTMLButtonElement>(".p-dialog-close-button")!
-            .click();
-        await flushPromises();
-        expect(isOpen(wrapper)).toBe(false);
 
-        await wrapper.find("button.open").trigger("click");
-        await flushPromises();
-
-        expect(addressInput().value).toBe("");
-        expect(dialog().querySelector(".found")).toBeNull();
-        expect(button("Link service")).toBeDefined();
+        expect(emitted(wrapper, "cancelled")).toBe(1);
+        expect(addMock).not.toHaveBeenCalled();
     });
 });

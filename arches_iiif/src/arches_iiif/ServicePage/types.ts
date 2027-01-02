@@ -11,8 +11,9 @@ export interface BandLayout {
     aspectRatio: string;
     // Thumbnails are requested to fit a square of this many pixels.
     thumbnailSize: number;
-    // Images per page, or null for every image on one page.
-    pageSize: number | null;
+    // Cards drawn at first, and added each time the grid is scrolled to its
+    // end; null to draw every image at once.
+    batchSize: number | null;
     canDrag: boolean;
     hasToolbar: boolean;
 }
@@ -64,4 +65,10 @@ export interface ImageFilters {
     // the ones whose image server didn't answer the Publish tab's check.
     onlyIds: Set<string> | null;
     onlyReason: "added" | "not-responding";
+}
+
+// Stepping to the image before or after the one an image panel shows, in the
+// order the Images tab's grid shows them.
+export interface StepRequestedEvent {
+    direction: "previous" | "next";
 }

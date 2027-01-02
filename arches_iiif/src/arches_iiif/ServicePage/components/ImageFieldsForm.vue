@@ -4,6 +4,7 @@ import { useGettext } from "vue3-gettext";
 
 import InputText from "openvue/inputtext";
 import Select from "openvue/select";
+import Textarea from "openvue/textarea";
 
 import PanelField from "@/arches_iiif/ServicePage/components/PanelField.vue";
 import SummaryTools from "@/arches_iiif/ServicePage/components/SummaryTools.vue";
@@ -44,6 +45,9 @@ const PROPERTIES: Record<TextField, string> = {
 // The fields of an image: for one image with help, the manifest property
 // each fills and a "missing" tag; for bulk edit with each placeholder
 // saying what the selected images hold now.
+// The summary box starts this many lines tall and grows with its text.
+const SUMMARY_ROWS = 3;
+
 const props = withDefaults(
     defineProps<{
         idPrefix: string;
@@ -217,7 +221,26 @@ function isMissing(text: string): boolean {
                     @edited="setText('summary', $event.text)"
                 />
             </template>
+            <Textarea
+                v-if="field === 'summary'"
+                :id="controlId(field)"
+                :class="{
+                    empty: isMissing(draft.summary),
+                    'read-only': props.readOnly,
+                }"
+                :model-value="draft.summary"
+                :placeholder="
+                    placeholders
+                        ? placeholders.summary
+                        : props.hints?.summary || $gettext('Not set')
+                "
+                :rows="SUMMARY_ROWS"
+                :auto-resize="true"
+                :readonly="props.readOnly"
+                @update:model-value="setText('summary', $event)"
+            />
             <InputText
+                v-else
                 :id="controlId(field)"
                 :class="{
                     empty: isMissing(draft[field]),
@@ -237,6 +260,10 @@ function isMissing(text: string): boolean {
                         : undefined
                 "
                 @update:model-value="setText(field, $event)"
+            />
+            <slot
+                v-if="field === 'summary'"
+                name="after-summary"
             />
         </PanelField>
 
@@ -322,7 +349,11 @@ function isMissing(text: string): boolean {
 .image-fields-form {
     display: flex;
     flex-direction: column;
-    gap: 1.2rem;
+    gap: 1.5rem;
+}
+
+.image-fields-form textarea {
+    resize: vertical;
 }
 
 .image-fields-form .empty {

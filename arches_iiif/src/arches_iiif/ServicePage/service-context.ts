@@ -12,6 +12,7 @@ import type { InjectionKey, Ref, ShallowRef } from "vue";
 
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
 
+import type { MovedSection } from "@/arches_iiif/ServicePage/section-moves.ts";
 import type { ImageFilters } from "@/arches_iiif/ServicePage/types.ts";
 import type { Service } from "@/arches_iiif/types.ts";
 
@@ -37,6 +38,9 @@ export interface ServiceContext {
     // The filter set on the Images tab. The Viewer steps through the same
     // images, so it lives here rather than in either tab.
     filters: ImageFilters;
+    // Sections whose images changed when images were moved on the Images
+    // tab. The Sections tab points them out until they are reviewed.
+    movedSections: Ref<MovedSection[]>;
     // Set by a tab with unsaved changes to the service (the Details tab)
     // while it is open.
     edits: ShallowRef<ServiceEdits | null>;
@@ -65,6 +69,7 @@ export function useService(): ServiceContext {
             reload: () => {},
             applyService: () => {},
             filters: reactive(noFilters()),
+            movedSections: ref([]),
             edits: shallowRef(null),
             editingLanguage: ref("en"),
             unsavedEditors: reactive(new Set<symbol>()),

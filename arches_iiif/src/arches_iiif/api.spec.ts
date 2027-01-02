@@ -29,7 +29,7 @@ import {
     deleteService,
     deleteServiceImage,
     fetchImageServers,
-    fetchImageServer,
+    fetchServerServices,
     fetchImageServerSetup,
     createImageServer,
     updateImageServer,
@@ -48,6 +48,7 @@ import {
     fetchServiceNeighbours,
     fetchServiceImages,
     fetchServices,
+    onServiceEdited,
     reorderServiceImages,
     updateService,
     updateServiceImage,
@@ -255,9 +256,9 @@ describe("arches-iiif API client", () => {
             method: "GET",
         },
         {
-            name: "fetchImageServer",
-            call: () => fetchImageServer("i1"),
-            url: "arches_iiif:api_image_server/i1",
+            name: "fetchServerServices",
+            call: () => fetchServerServices("i1"),
+            url: "arches_iiif:api_image_server_services/i1?order=title",
             method: "GET",
         },
         {
@@ -444,7 +445,7 @@ describe("arches-iiif API client", () => {
             }),
         );
 
-        await fetchServices({ limit: 24, offset: 48 }, "ledger");
+        await fetchServices({ limit: 24, offset: 48 }, { search: "ledger" });
 
         expect(fetchMock.mock.calls[0][0]).toBe(
             "arches_iiif:api_services?search=ledger&limit=24&offset=48",
@@ -452,7 +453,7 @@ describe("arches-iiif API client", () => {
         expect(fetchMock.mock.calls[0][1].method).toBe("GET");
     });
 
-    it("asks for services from one source", async () => {
+    it("asks for the library's filters and order", async () => {
         fetchMock.mockResolvedValue(
             jsonResponse(200, {
                 count: 0,
@@ -462,10 +463,41 @@ describe("arches-iiif API client", () => {
             }),
         );
 
-        await fetchServices({}, "", "remote");
+        await fetchServices(
+            {},
+            {
+                source: "remote",
+                status: "waiting",
+                server: "i1",
+                editedSince: "2027-01-01T00:00:00.000Z",
+                order: "title",
+            },
+        );
 
         expect(fetchMock.mock.calls[0][0]).toBe(
-            "arches_iiif:api_services?source=remote",
+            "arches_iiif:api_services?source=remote&status=waiting&server=i1&edited_since=2027-01-01T00%3A00%3A00.000Z&order=title",
+        );
+    });
+
+    it("asks for a page of a server's services, filtered and ordered", async () => {
+        fetchMock.mockResolvedValue(
+            jsonResponse(200, {
+                count: 0,
+                next: null,
+                previous: null,
+                results: [],
+            }),
+        );
+
+        await fetchServerServices(
+            "i1",
+            { limit: 25, offset: 25 },
+            "atlas",
+            "newest",
+        );
+
+        expect(fetchMock.mock.calls[0][0]).toBe(
+            "arches_iiif:api_image_server_services/i1?search=atlas&order=newest&limit=25&offset=25",
         );
     });
 
@@ -493,6 +525,23 @@ describe("arches-iiif API client", () => {
         expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
             image_ids: ["b", "a"],
         });
+    });
+
+    it("tells listeners of each saved edit, until they stop listening", async () => {
+        const listener = vi.fn();
+        const stop = onServiceEdited(listener);
+        fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+        await reorderServiceImages("s1", ["b", "a"]);
+        await fetchServices();
+        expect(listener.mock.calls).toEqual([["s1"]]);
+
+        fetchMock.mockResolvedValue(jsonResponse(409, { detail: "No" }));
+        await expect(deleteServiceImage("s1", "a")).rejects.toThrow("No");
+        stop();
+        fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+        await reorderServiceImages("s1", ["a", "b"]);
+        expect(listener).toHaveBeenCalledTimes(1);
     });
 
     it("sends a replacement tree of sections", async () => {
@@ -726,6 +775,21 @@ describe("uploadServiceImage", () => {
 
         xhr.answer(201, JSON.stringify({ id: "image-9" }));
         await expect(uploaded).resolves.toEqual({ id: "image-9" });
+    });
+
+    it("tells listeners of an upload once the image is added", async () => {
+        const listener = vi.fn();
+        const stop = onServiceEdited(listener);
+
+        const failed = uploadServiceImage("service-1", file);
+        FakeXhr.latest.answer(400, "{}");
+        await expect(failed).rejects.toBeInstanceOf(ApiError);
+        const uploaded = uploadServiceImage("service-1", file);
+        FakeXhr.latest.answer(201, "{}");
+        await uploaded;
+        stop();
+
+        expect(listener.mock.calls).toEqual([["service-1"]]);
     });
 
     it("works without starting fields or a progress callback", async () => {
