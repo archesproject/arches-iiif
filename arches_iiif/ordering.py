@@ -132,34 +132,43 @@ def annotated_images(images):
     return images.filter(image_service_url__in=annotated_canvases())
 
 
-def annotated_resource_count(images):
-    """How many resources have annotations on these images."""
-    return (
-        VwAnnotation.objects.filter(canvas__in=images.values("image_service_url"))
-        .values("resourceinstance")
-        .distinct()
-        .count()
-    )
+def annotation_counts(service_ids):
+    """How many of each service's images core annotations refer to, and in
+    how many resources: {service id: {"image_count", "resource_count"}},
+    for those with any.
 
-
-def annotated_resource_counts(service_ids):
-    """annotated_resource_count() for several services at once, in two
-    queries: {service id: count}, for those with any."""
-    services_of = defaultdict(set)
+    Two plain queries: the services' image addresses, then the annotations
+    on them. Core's annotation view inside a larger query makes Postgres
+    expect a huge cost and compile it first (JIT), which took 5 s a page.
+    """
+    images_at = defaultdict(list)
     for url, service_id in (
-        annotated_images(ServiceImage.objects.filter(service_id__in=service_ids))
+        ServiceImage.objects.filter(service_id__in=service_ids)
         .values_list("image_service_url", "service_id")
         .order_by()
     ):
-        services_of[url].add(service_id)
+        images_at[url].append(service_id)
+    if not images_at:
+        return {}
+    annotated = defaultdict(set)
     resources = defaultdict(set)
-    annotations = VwAnnotation.objects.filter(canvas__in=list(services_of))
-    for canvas, resource in annotations.values_list(
-        "canvas", "resourceinstance"
-    ).distinct():
-        for service_id in services_of[canvas]:
+    for canvas, resource in (
+        VwAnnotation.objects.filter(canvas__in=list(images_at))
+        .values_list("canvas", "resourceinstance")
+        .distinct()
+    ):
+        for service_id in images_at[canvas]:
+            annotated[service_id].add(canvas)
             resources[service_id].add(resource)
-    return {service_id: len(found) for service_id, found in resources.items()}
+    return {
+        service_id: {
+            "image_count": sum(
+                images_at[url].count(service_id) for url in annotated[service_id]
+            ),
+            "resource_count": len(resources[service_id]),
+        }
+        for service_id in annotated
+    }
 
 
 @transaction.atomic

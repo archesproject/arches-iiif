@@ -116,7 +116,7 @@ class ImageServerSerializer(ModelCleanMixin, serializers.ModelSerializer):
 
 # Context keys for what a page of services looks up once for all of them.
 SOURCE_SERVERS = "source_servers_by_service"
-ANNOTATED_RESOURCES = "annotated_resources_by_service"
+ANNOTATIONS = "annotations_by_service"
 
 
 def server_brief(server):
@@ -147,14 +147,9 @@ def page_lookups(services):
         servers = ImageServer.objects.in_bulk({server_id for _, server_id in pairs})
         for service_id, server_id in pairs:
             servers_of[service_id].append(servers[server_id])
-    annotated_ids = [
-        service.pk for service in services if service.annotated_image_count
-    ]
     return {
         SOURCE_SERVERS: servers_of,
-        ANNOTATED_RESOURCES: (
-            ordering.annotated_resource_counts(annotated_ids) if annotated_ids else {}
-        ),
+        ANNOTATIONS: ordering.annotation_counts([service.pk for service in services]),
     }
 
 
@@ -258,15 +253,10 @@ class ServiceSerializer(
         """How many of its images have core annotations, and in how many
         resources. While any do, the service can't be deleted. A list's
         counts come in its context (page_lookups())."""
-        image_count = service.annotated_image_count
-        counts = self.context.get(ANNOTATED_RESOURCES)
-        if not image_count:
-            resource_count = 0
-        elif counts is not None:
-            resource_count = counts.get(service.pk, 0)
-        else:
-            resource_count = ordering.annotated_resource_count(service.images.all())
-        return {"image_count": image_count, "resource_count": resource_count}
+        counts = self.context.get(ANNOTATIONS)
+        if counts is None:
+            counts = ordering.annotation_counts([service.pk])
+        return counts.get(service.pk, {"image_count": 0, "resource_count": 0})
 
     def get_source_servers(self, service):
         """For a partner's service, the image servers its images are on:

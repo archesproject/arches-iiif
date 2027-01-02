@@ -1,7 +1,6 @@
 from django.conf import settings
-from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
-from django.db.models.functions import Cast, Coalesce
-from django.db.models import TextField
+from django.db.models import Count, Max, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
@@ -186,7 +185,9 @@ class ImageServerServicesView(ImageServicesAPIView, generics.ListAPIView):
     def get_queryset(self):
         server = get_object_or_404(ImageServer, pk=self.kwargs["pk"])
         services = server.services_using().annotate(
-            image_count=Count("images", filter=Q(images__image_server=server))
+            image_count=library.count_of(
+                ServiceImage.objects.filter(service=OuterRef("pk"), image_server=server)
+            )
         )
         search = self.request.query_params.get("search", "").strip()
         if search:
@@ -312,22 +313,18 @@ def services_with_summary():
     live_version = PublishedVersion.objects.filter(service=OuterRef("pk")).order_by(
         "-number"
     )
+    images = ServiceImage.objects.filter(service=OuterRef("pk"))
+    # Subqueries, not joins: see library.count_of().
     return Service.objects.annotate(
-        image_count=Count("images", distinct=True),
-        section_count=Count(
-            "sections", filter=Q(sections__parent__isnull=True), distinct=True
+        image_count=library.count_of(images),
+        section_count=library.count_of(
+            Section.objects.filter(service=OuterRef("pk"), parent__isnull=True)
         ),
         cover_image_service_url=Coalesce(
             "thumbnail_image__image_service_url", Subquery(first_image_url)
         ),
         published_version=Subquery(live_version.values("number")[:1]),
         published_at=Subquery(live_version.values("published_at")[:1]),
-        # Core annotations on its images keep it from being deleted.
-        annotated_image_count=Count(
-            "images",
-            filter=Q(images__image_service_url__in=ordering.annotated_canvases()),
-            distinct=True,
-        ),
     )
 
 

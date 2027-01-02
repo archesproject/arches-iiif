@@ -24,22 +24,28 @@ Runs the library's list requests (plain, by title, page 20, a word search, a sta
 
 ## Queries don't grow with the library
 
-`tests/test_large_library.py` checks that a page of the library, a searched and sorted page, a page of a server's services and a server each take the same number of queries with 10 services as with 40. A service's partner servers and annotated resource counts are looked up once for the page (`page_lookups()` in `api/serializers.py`), not once a service.
+`tests/test_large_library.py` checks that a page of the library, a searched and sorted page, a page of a server's services and a server each take the same number of queries with 10 services as with 40. A service's partner servers and its annotated images and resources are looked up once for the page (`page_lookups()` in `api/serializers.py`), not once a service.
+
+## What keeps the list query quick
+
+- **Counts are subqueries** (`count_of()` in `library.py`), not `Count()` over joins. A join groups every image and section of every matched service before the page is taken; Postgres works a subquery out only for the 24 services shown.
+- **Annotations are counted for the page only** (`annotation_counts()` in `ordering.py`), in two plain queries, not in the list query. Core's `vw_annotations` view has a very high estimated cost, and with it in the list query Postgres compiled the query (JIT) on every request, which took about 4 s before the query ran.
+- **Search is a JSON path test on each service's row** (`texts_contain()` in `library.py`): `label @? '$.*[*] ? (@ like_regex "…" flag "iq")'`, with `q` taking the text literally and `i` ignoring case. Taking every text out of the language maps first took up to 1.6 s on its own, and together with the list query, several seconds.
 
 ## Where it stands
 
-With 2009 services and about 40,000 images on a laptop (January 2027), the number of queries a page stays at 5, but the list query itself is slow:
+With 2009 services and about 40,000 images on a laptop (January 2027), each page takes 7 queries, whatever the library's size:
 
-| Request | Matched | ms |
-|---|---|---|
-| library | 2009 | 1948 |
-| library, by title | 2009 | 2731 |
-| library, page 20 | 2009 | 6125 |
-| library, search a word | 165 | 13605 |
-| library, search a status | 1268 | 7601 |
-| library, edited in 30 days | 261 | 546 |
-| library, one server | 2000 | 6881 |
-| used by, first page | 2000 | 853 |
-| used by, filtered | 158 | 2205 |
+| Request | Matched | Before (ms) | Now (ms) |
+|---|---|---|---|
+| library | 2009 | 1948 | 114 |
+| library, by title | 2009 | 2731 | 127 |
+| library, page 20 | 2009 | 6125 | 160 |
+| library, search a word | 165 | 13605 | 144 |
+| library, search a status | 1268 | 7601 | 167 |
+| library, edited in 30 days | 261 | 546 | 97 |
+| library, one server | 2000 | 6881 | 223 |
+| used by, first page | 2000 | 853 | 154 |
+| used by, filtered | 158 | 2205 | 42 |
 
-Each of the list's per-service figures is quick on its own (image and section counts 40 ms, annotated images 60 ms for all 2009), but together, as joins grouped per service, they are not: adding the annotated image count to the others takes a page from about 1.2 s to 7 s. Counting with subqueries, which Postgres works out for the 24 services shown rather than all of them, and looking up annotated images for the page only, are the next steps.
+The image servers list takes 113 ms and 14 queries.

@@ -6,7 +6,19 @@ title search.
 
 import uuid
 
-from django.db.models import Case, Exists, OuterRef, Q, TextField, Value, When
+from django.db.models import (
+    BooleanField,
+    Case,
+    Count,
+    Exists,
+    IntegerField,
+    OuterRef,
+    Q,
+    Subquery,
+    TextField,
+    Value,
+    When,
+)
 from django.db.models.expressions import RawSQL
 from django.db.models.fields.json import KT
 from django.db.models.functions import Coalesce, Lower, NullIf
@@ -70,15 +82,35 @@ SOURCE_WORDS = {
 }
 
 
-def language_map_text(column):
-    """Every text in a language map, without its language keys."""
-    return RawSQL(
-        f"""(SELECT string_agg(text, ' ')
-            FROM jsonb_each("{SERVICE_TABLE}"."{column}") AS entry(language, texts),
-                jsonb_array_elements_text(entry.texts) AS text)""",
-        (),
-        output_field=TextField(),
+def count_of(rows):
+    """How many of a service's rows there are (rows filtered on
+    service=OuterRef("pk")), as a subquery.
+
+    A subquery rather than Count() over a join: the join groups every
+    image and section of every service matched, before the page is taken,
+    while Postgres works a subquery out only for the rows it returns, unless
+    they are ordered or filtered by it.
+    """
+    counted = (
+        rows.order_by().values("service").annotate(count=Count("pk")).values("count")
     )
+    return Coalesce(Subquery(counted, output_field=IntegerField()), 0)
+
+
+def texts_contain(columns, text):
+    """Whether any text in these language-map columns contains the text,
+    ignoring case: their texts, never their language keys.
+
+    A JSON path test on each service's own row ("q" takes the text
+    literally, "i" ignores case): tens of milliseconds for thousands of
+    services, where taking the texts out of every map took seconds.
+    """
+    quoted = text.replace("\\", "\\\\").replace('"', '\\"')
+    path = f'$.*[*] ? (@ like_regex "{quoted}" flag "iq")'
+    tests = " OR ".join(
+        f'"{SERVICE_TABLE}"."{column}" @? %s::jsonpath' for column in columns
+    )
+    return RawSQL(f"({tests})", (path,) * len(columns), output_field=BooleanField())
 
 
 def title_key():
@@ -140,29 +172,23 @@ def searched(services, text):
     """Services whose title or summary has the text, or whose status or
     source is named by it. Needs services_with_summary()'s annotations.
 
-    The texts are matched on the services alone: on the list's query, which
-    joins every image and section for its counts, they would be read again
-    for each of those rows.
     """
-    by_text = Service.objects.annotate(
-        label_text=language_map_text("label"),
-        summary_text=language_map_text("summary"),
-    ).filter(Q(label_text__icontains=text) | Q(summary_text__icontains=text))
-    matches = Q(pk__in=by_text.values("pk"))
+    matches = Q(text_matches=True)
     if len(text) >= MIN_WORD_SEARCH:
         for status in _words_matching(text, STATUS_WORDS):
             matches |= STATUSES[status]
         for source in _words_matching(text, SOURCE_WORDS):
             matches |= SOURCES[source]
-    return services.filter(matches)
+    return services.alias(
+        text_matches=texts_contain(("label", "summary"), text)
+    ).filter(matches)
 
 
 def titled(services, text):
     """Services whose title has the text."""
-    by_title = Service.objects.annotate(label_text=language_map_text("label")).filter(
-        label_text__icontains=text
+    return services.alias(title_matches=texts_contain(("label",), text)).filter(
+        title_matches=True
     )
-    return services.filter(pk__in=by_title.values("pk"))
 
 
 def using_server(services, server_id):

@@ -108,6 +108,20 @@ class ServiceAPITests(APITestCase):
 
         self.assertEqual(body["count"], 0)
 
+    def test_search_takes_the_text_literally(self):
+        make_service('Folio 3.b "recto" (1830) C:\\scans [50%]')
+        make_service("Folio 3xb recto 1830")
+
+        def count(search):
+            body = self.client.get(reverse("api_services"), {"search": search}).json()
+            return body["count"]
+
+        self.assertEqual(count("3.b"), 1)
+        self.assertEqual(count('"RECTO" (1830)'), 1)
+        self.assertEqual(count("C:\\scans"), 1)
+        self.assertEqual(count("[50%]"), 1)
+        self.assertEqual(count(".*"), 0)
+
     def test_search_finds_services_by_the_status_and_source_words(self):
         make_service("Ledger")
         linked = make_service("Plates")
@@ -308,38 +322,32 @@ class ServiceAPITests(APITestCase):
 
     def test_counts_annotated_images_and_their_resources(self):
         service = make_service()
-        images = add_images(service, 3)
-        # Two of its images stand in for the canvases annotations refer to.
-        canvases = ServiceImage.objects.filter(
-            pk__in=[images[0].pk, images[2].pk]
-        ).values("image_service_url")
-        with (
-            mock.patch.object(ordering, "annotated_canvases", return_value=canvases),
-            mock.patch.object(ordering, "annotated_resource_count", return_value=1),
-        ):
+        add_images(service, 3)
+        counts = {service.pk: {"image_count": 2, "resource_count": 1}}
+        with mock.patch.object(
+            ordering, "annotation_counts", return_value=counts
+        ) as counted:
             response = self.client.get(reverse("api_service", args=[service.pk]))
 
+        counted.assert_called_once_with([service.pk])
         self.assertEqual(
             response.json()["annotations"], {"image_count": 2, "resource_count": 1}
         )
 
-    def test_the_list_counts_annotated_resources_once_for_its_page(self):
+    def test_the_list_counts_annotations_once_for_its_page(self):
         annotated = make_service("Annotated")
-        images = add_images(annotated, 2)
-        make_service("Plain")
-        canvases = ServiceImage.objects.filter(pk=images[0].pk).values(
-            "image_service_url"
-        )
-        with (
-            mock.patch.object(ordering, "annotated_canvases", return_value=canvases),
-            mock.patch.object(
-                ordering, "annotated_resource_counts", return_value={}
-            ) as counts,
-        ):
-            counts.return_value = {annotated.pk: 3}
+        add_images(annotated, 2)
+        plain = make_service("Plain")
+        counts = {annotated.pk: {"image_count": 1, "resource_count": 3}}
+        with mock.patch.object(
+            ordering, "annotation_counts", return_value=counts
+        ) as counted:
             body = self.client.get(reverse("api_services")).json()
 
-        counts.assert_called_once_with([annotated.pk])
+        counted.assert_called_once()
+        self.assertEqual(
+            sorted(counted.call_args.args[0]), sorted([annotated.pk, plain.pk])
+        )
         self.assertEqual(
             {
                 service["label"]["en"][0]: service["annotations"]
