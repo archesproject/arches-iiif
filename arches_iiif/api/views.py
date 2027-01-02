@@ -53,6 +53,7 @@ from arches_iiif.api.serializers import (
     SectionTreeSerializer,
     ServiceImageSerializer,
     ServiceSerializer,
+    page_lookups,
 )
 from arches_iiif.constants import PLUGIN_SLUG
 from arches_iiif.manifests import build_v2, build_v3
@@ -336,6 +337,15 @@ class ServiceListCreateView(ImageServicesAPIView, generics.ListCreateAPIView):
 
     def get_queryset(self):
         return library.filtered(services_with_summary(), self.request.query_params)
+
+    def list(self, request, *args, **kwargs):
+        page = self.paginate_queryset(self.get_queryset())
+        # Looked up once for the page, not once a service.
+        self.page_lookups = page_lookups(page)
+        return self.get_paginated_response(self.get_serializer(page, many=True).data)
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), **getattr(self, "page_lookups", {})}
 
     def perform_create(self, serializer):
         service = serializer.save(created_by=self.request.user)

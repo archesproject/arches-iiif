@@ -5,6 +5,8 @@ service can't interleave position updates. The position constraint is
 deferred, so positions may collide inside the transaction while they shift.
 """
 
+from collections import defaultdict
+
 from django.db import transaction
 from django.db.models import F
 from django.utils.translation import gettext as _
@@ -138,6 +140,26 @@ def annotated_resource_count(images):
         .distinct()
         .count()
     )
+
+
+def annotated_resource_counts(service_ids):
+    """annotated_resource_count() for several services at once, in two
+    queries: {service id: count}, for those with any."""
+    services_of = defaultdict(set)
+    for url, service_id in (
+        annotated_images(ServiceImage.objects.filter(service_id__in=service_ids))
+        .values_list("image_service_url", "service_id")
+        .order_by()
+    ):
+        services_of[url].add(service_id)
+    resources = defaultdict(set)
+    annotations = VwAnnotation.objects.filter(canvas__in=list(services_of))
+    for canvas, resource in annotations.values_list(
+        "canvas", "resourceinstance"
+    ).distinct():
+        for service_id in services_of[canvas]:
+            resources[service_id].add(resource)
+    return {service_id: len(found) for service_id, found in resources.items()}
 
 
 @transaction.atomic

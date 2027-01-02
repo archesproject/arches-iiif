@@ -323,6 +323,61 @@ class ServiceAPITests(APITestCase):
             response.json()["annotations"], {"image_count": 2, "resource_count": 1}
         )
 
+    def test_the_list_counts_annotated_resources_once_for_its_page(self):
+        annotated = make_service("Annotated")
+        images = add_images(annotated, 2)
+        make_service("Plain")
+        canvases = ServiceImage.objects.filter(pk=images[0].pk).values(
+            "image_service_url"
+        )
+        with (
+            mock.patch.object(ordering, "annotated_canvases", return_value=canvases),
+            mock.patch.object(
+                ordering, "annotated_resource_counts", return_value={}
+            ) as counts,
+        ):
+            counts.return_value = {annotated.pk: 3}
+            body = self.client.get(reverse("api_services")).json()
+
+        counts.assert_called_once_with([annotated.pk])
+        self.assertEqual(
+            {
+                service["label"]["en"][0]: service["annotations"]
+                for service in body["results"]
+            },
+            {
+                "Annotated": {"image_count": 1, "resource_count": 3},
+                "Plain": {"image_count": 0, "resource_count": 0},
+            },
+        )
+
+    def test_a_partners_service_in_the_list_names_its_servers(self):
+        partner = ImageServer.objects.create(
+            name="Museum", kind="partner", base_url="https://museum.example/iiif/"
+        )
+        copied = make_service("Copy")
+        copied.source_url = "https://museum.example/manifest"
+        copied.save()
+        for image in add_images(copied, 2):
+            image.image_server = partner
+            image.save()
+        # Its images on no server yet: none to name.
+        empty = make_service("Empty copy")
+        empty.source_url = "https://museum.example/other"
+        empty.save()
+
+        body = self.client.get(reverse("api_services")).json()
+
+        servers = {
+            service["label"]["en"][0]: service["source_servers"]
+            for service in body["results"]
+        }
+        self.assertEqual(servers["Empty copy"], [])
+        self.assertEqual(
+            servers["Copy"],
+            [{"id": str(partner.pk), "name": "Museum", "kind": "partner", "owner": ""}],
+        )
+
     def test_deleting_a_service_with_annotations_is_a_conflict(self):
         service = make_service()
         add_images(service, 1)
