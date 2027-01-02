@@ -37,6 +37,16 @@ urlpatterns = [
         name="api_image_server_test",
     ),
     path(
+        "api/iiif/services/bulk/check",
+        api.ServiceBulkCheckView.as_view(),
+        name="api_services_bulk_check",
+    ),
+    path(
+        "api/iiif/services/bulk/<str:action>",
+        api.ServiceBulkActionView.as_view(),
+        name="api_services_bulk_action",
+    ),
+    path(
         "api/iiif/services",
         api.ServiceListCreateView.as_view(),
         name="api_services",

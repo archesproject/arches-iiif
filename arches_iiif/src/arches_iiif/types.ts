@@ -223,6 +223,49 @@ export interface ServiceFilters {
     order?: ServiceOrder;
 }
 
+// What the library can do to many services at once.
+export type BulkAction = "publish" | "delete";
+
+// Services by id, or every one the library's filters match less those
+// unticked. filters are the library list's query parameters.
+export type BulkSelection =
+    { ids: string[] } | { filters: Record<string, string>; exclude: string[] };
+
+// Why publishing would skip a service.
+export type PublishSkipReason =
+    "linked" | "up_to_date" | "no_images" | "no_title";
+
+// What each action would do to a selection. Ids are in the library's
+// default order.
+export interface BulkSummary {
+    count: number;
+    publish: {
+        ids: string[];
+        skipped: Partial<Record<PublishSkipReason, number>>;
+    };
+    delete: {
+        ids: string[];
+        drafts: number;
+        published: number;
+        linked: number;
+        // Services with annotated images, which can't be deleted.
+        skipped: { annotated: number };
+    };
+}
+
+// A service a batch couldn't act on, and why. label is empty when the
+// service was already gone.
+export interface BulkFailure {
+    id: string;
+    label: LanguageMap;
+    reason: string;
+}
+
+export interface BulkBatchResult {
+    done: string[];
+    failed: BulkFailure[];
+}
+
 // An image server a partner's service's images are on.
 export interface SourceServer {
     id: string;

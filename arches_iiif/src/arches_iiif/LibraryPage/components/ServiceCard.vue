@@ -2,15 +2,20 @@
 import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
+import Checkbox from "openvue/checkbox";
+
 import DeleteServiceButton from "@/arches_iiif/LibraryPage/components/DeleteServiceButton.vue";
 import PublishStatusLine from "@/arches_iiif/LibraryPage/components/PublishStatusLine.vue";
 
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { formatShortDate } from "@/arches_iiif/utils/dates.ts";
 
+import type { BulkItemState } from "@/arches_iiif/LibraryPage/composables/use-bulk-actions.ts";
 import type { ServiceRow } from "@/arches_iiif/LibraryPage/types.ts";
+import type { BulkAction } from "@/arches_iiif/types.ts";
 
 const DELETE_REQUESTED_EVENT = "delete-requested" as const;
+const SELECTION_TOGGLED_EVENT = "selection-toggled" as const;
 
 const props = defineProps<{
     serviceId: string;
@@ -24,10 +29,18 @@ const props = defineProps<{
     hasUnpublishedChanges: boolean;
     source: ServiceRow["source"];
     annotatedImageCount: number;
+    isSelected: boolean;
+    // Some service is selected: every card shows its checkbox.
+    isSelecting: boolean;
+    // The bulk action under way, and this service's part in it (null when
+    // it has none). No service can be selected meanwhile.
+    bulkAction: BulkAction | null;
+    bulkState: BulkItemState | null;
 }>();
 
 const emit = defineEmits<{
     (event: typeof DELETE_REQUESTED_EVENT): void;
+    (event: typeof SELECTION_TOGGLED_EVENT): void;
 }>();
 
 const { $gettext, $ngettext, interpolate, current } = useGettext();
@@ -45,6 +58,29 @@ const sourceNames = computed((): Record<ServiceRow["source"], string> => ({
     copy: $gettext("Partner copy"),
 }));
 
+// Shown only for a service in the run under way.
+const bulkStateText = computed((): string => {
+    const words: Record<BulkAction, Record<BulkItemState, string>> = {
+        publish: {
+            done: $gettext("Published"),
+            busy: $gettext("Publishing…"),
+            queued: $gettext("Waiting"),
+        },
+        delete: {
+            done: $gettext("Deleted"),
+            busy: $gettext("Deleting…"),
+            queued: $gettext("Waiting"),
+        },
+    };
+    return words[props.bulkAction as BulkAction][
+        props.bulkState as BulkItemState
+    ];
+});
+
+const selectLabel = computed((): string =>
+    interpolate($gettext("Select “%{title}”"), { title: props.title }),
+);
+
 const sourceText = computed((): string =>
     interpolate($gettext("%{source} · %{date}"), {
         source: sourceNames.value[props.source],
@@ -57,7 +93,13 @@ const sourceText = computed((): string =>
 </script>
 
 <template>
-    <article class="service-card">
+    <article
+        class="service-card"
+        :class="{
+            'is-selected': props.isSelected,
+            'is-selecting': props.isSelecting,
+        }"
+    >
         <div class="cover">
             <img
                 v-if="coverUrl"
@@ -71,6 +113,24 @@ const sourceText = computed((): string =>
                 class="pi pi-image cover-placeholder"
                 aria-hidden="true"
             />
+            <span
+                v-if="props.bulkAction === null"
+                class="select-box"
+            >
+                <Checkbox
+                    :binary="true"
+                    :model-value="props.isSelected"
+                    :aria-label="selectLabel"
+                    @update:model-value="emit(SELECTION_TOGGLED_EVENT)"
+                />
+            </span>
+            <span
+                v-else-if="props.bulkState !== null"
+                class="bulk-state"
+                :class="`is-${props.bulkState}`"
+            >
+                {{ bulkStateText }}
+            </span>
             <span class="image-count">
                 <i
                     class="pi pi-images"
@@ -129,8 +189,60 @@ const sourceText = computed((): string =>
 }
 
 .service-card:hover,
-.service-card:focus-within {
+.service-card:focus-within,
+.service-card.is-selected {
     border-color: var(--p-primary-color);
+}
+
+/* The checkbox shows on a hovered or focused card, and on every card once
+   one is selected. */
+.service-card .cover .select-box {
+    position: absolute;
+    inset-block-start: 0.8rem;
+    inset-inline-start: 0.8rem;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    inline-size: 3.2rem;
+    block-size: 3.2rem;
+    border-radius: var(--p-content-border-radius);
+    background: var(--iiif-overlay-light-background);
+    box-shadow: var(--iiif-card-shadow);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+.service-card:hover .cover .select-box,
+.service-card:focus-within .cover .select-box,
+.service-card.is-selecting .cover .select-box {
+    opacity: 1;
+}
+
+.service-card .cover .bulk-state {
+    position: absolute;
+    inset-block-start: 0.8rem;
+    inset-inline-end: 0.8rem;
+    z-index: 1;
+    padding: 0.2rem 0.8rem;
+    border-radius: 1rem;
+    background: var(--p-content-background);
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+
+.service-card .cover .bulk-state.is-busy {
+    color: var(--p-primary-color);
+}
+
+.service-card .cover .bulk-state.is-done {
+    color: var(--iiif-success-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .service-card .cover .select-box {
+        transition: none;
+    }
 }
 
 .service-card .cover {

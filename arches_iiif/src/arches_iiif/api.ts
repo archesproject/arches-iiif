@@ -4,6 +4,10 @@ import { generateArchesURL } from "@/arches_vue_components/application";
 
 import type {
     ArchesLanguage,
+    BulkAction,
+    BulkBatchResult,
+    BulkSelection,
+    BulkSummary,
     DeleteSectionChildren,
     FieldDefinition,
     FieldLevel,
@@ -63,6 +67,8 @@ const URL_NAMES = {
     sourceCheck: "arches_iiif:api_service_source_check",
     sourceCopy: "arches_iiif:api_service_source_copy",
     services: "arches_iiif:api_services",
+    servicesBulkCheck: "arches_iiif:api_services_bulk_check",
+    servicesBulkAction: "arches_iiif:api_services_bulk_action",
     service: "arches_iiif:api_service",
     serviceNeighbours: "arches_iiif:api_service_neighbours",
     serviceImages: "arches_iiif:api_service_images",
@@ -404,6 +410,23 @@ export function copyServiceSource(serviceId: string): Promise<Service> {
     );
 }
 
+// The library list's query parameters for its filters, leaving out those
+// not set. The order isn't a filter.
+export function filterParams(filters: ServiceFilters): Record<string, string> {
+    const params: Record<string, string | undefined> = {
+        search: filters.search || undefined,
+        source: filters.source ?? undefined,
+        status: filters.status ?? undefined,
+        server: filters.server ?? undefined,
+        edited_since: filters.editedSince ?? undefined,
+    };
+    return Object.fromEntries(
+        Object.entries(params).filter(
+            (entry): entry is [string, string] => entry[1] !== undefined,
+        ),
+    );
+}
+
 // A page of the library: all services, most recently edited first, unless
 // filters say otherwise.
 export function fetchServices(
@@ -411,14 +434,37 @@ export function fetchServices(
     filters: ServiceFilters = {},
 ): Promise<Page<Service>> {
     const query = pageQuery(page, {
-        search: filters.search || undefined,
-        source: filters.source ?? undefined,
-        status: filters.status ?? undefined,
-        server: filters.server ?? undefined,
-        edited_since: filters.editedSince ?? undefined,
+        ...filterParams(filters),
         order: filters.order,
     });
     return request(generateArchesURL(URL_NAMES.services, {}, query));
+}
+
+// What publishing or deleting the selected services would do. Nothing is
+// changed.
+export function checkBulkSelection(
+    selection: BulkSelection,
+): Promise<BulkSummary> {
+    return request(
+        generateArchesURL(URL_NAMES.servicesBulkCheck),
+        "POST",
+        selection,
+    );
+}
+
+// Publishes or deletes a batch of services (at most BULK_BATCH_SIZE), each
+// in turn; one that fails doesn't stop the others.
+export const BULK_BATCH_SIZE = 25;
+
+export function runBulkAction(
+    action: BulkAction,
+    ids: string[],
+): Promise<BulkBatchResult> {
+    return request(
+        generateArchesURL(URL_NAMES.servicesBulkAction, { action }),
+        "POST",
+        { ids },
+    );
 }
 
 export function fetchService(serviceId: string): Promise<Service> {

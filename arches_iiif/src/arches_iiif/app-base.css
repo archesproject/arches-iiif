@@ -76,6 +76,16 @@
     --iiif-danger-border: var(--p-red-200);
     /* Done: such as a section's "Saved". */
     --iiif-success-color: var(--p-green-700);
+    /* The library's selection bar and selected cards. */
+    --iiif-selection-background: color-mix(
+        in srgb,
+        var(--p-primary-color),
+        transparent 92%
+    );
+    /* A bulk action that didn't finish: the panel that says so. */
+    --iiif-warn-panel-background: var(--p-amber-50);
+    --iiif-warn-panel-border: var(--p-amber-400);
+    --iiif-warn-color: var(--p-amber-700);
 }
 
 .arches-dark
@@ -121,6 +131,22 @@
     --iiif-danger-color: var(--p-red-300);
     --iiif-danger-border: color-mix(in srgb, var(--p-red-500), transparent 60%);
     --iiif-success-color: var(--p-green-300);
+    --iiif-selection-background: color-mix(
+        in srgb,
+        var(--p-primary-color),
+        transparent 84%
+    );
+    --iiif-warn-panel-background: color-mix(
+        in srgb,
+        var(--p-amber-500),
+        transparent 88%
+    );
+    --iiif-warn-panel-border: color-mix(
+        in srgb,
+        var(--p-amber-500),
+        transparent 50%
+    );
+    --iiif-warn-color: var(--p-amber-300);
 }
 
 .iiif-app {
@@ -168,6 +194,7 @@
 .p-select-overlay,
 .p-popover,
 .p-popover .p-inputtext,
+.p-popover .p-select-label,
 .p-menu,
 .p-confirmdialog,
 .p-dialog,

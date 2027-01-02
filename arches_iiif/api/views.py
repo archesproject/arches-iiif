@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from arches.app.models.models import Plugin
 
 from arches_iiif import (
+    bulk,
     checks,
     image_urls,
     library,
@@ -33,6 +34,8 @@ from arches_iiif import (
     uploads,
 )
 from arches_iiif.api.serializers import (
+    BulkBatchSerializer,
+    BulkSelectionSerializer,
     FieldDefinitionSerializer,
     FieldValueSerializer,
     ImageServerSerializer,
@@ -365,6 +368,33 @@ class ServiceDetailView(ImageServicesAPIView, generics.RetrieveUpdateDestroyAPIV
             ordering.delete_service(instance)
         except ordering.OrderingError as error:
             raise Conflict(str(error))
+
+
+class ServiceBulkCheckView(ImageServicesAPIView, APIView):
+    """What publishing or deleting the selected services would do: see
+    bulk.summary(). Nothing is changed."""
+
+    def post(self, request):
+        serializer = BulkSelectionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            bulk.summary(
+                bulk.selected(services_with_summary(), serializer.validated_data)
+            )
+        )
+
+
+class ServiceBulkActionView(ImageServicesAPIView, APIView):
+    """Publish or delete a batch of services: see bulk.run()."""
+
+    def post(self, request, action):
+        if action not in bulk.ACTIONS:
+            raise Http404
+        serializer = BulkBatchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            bulk.run(action, serializer.validated_data["ids"], request.user, request)
+        )
 
 
 def service_brief(service):

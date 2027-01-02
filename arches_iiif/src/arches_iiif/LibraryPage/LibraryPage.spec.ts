@@ -77,6 +77,12 @@ async function mountLibrary(path?: string) {
     return mounted;
 }
 
+// The Status, Source, Server and Edited filters are in the Filters panel.
+async function openFilters(wrapper: VueWrapper): Promise<void> {
+    await wrapper.find(".filters-button").trigger("click");
+    await flushPromises();
+}
+
 function select(wrapper: VueWrapper, inputId: string) {
     return wrapper
         .findAllComponents(Select)
@@ -323,7 +329,7 @@ describe("LibraryPage", () => {
         await chooseLayout(wrapper, "List");
         const sources = wrapper
             .findAll(".service-table tbody tr")
-            .map((row) => row.findAll("td")[3].text());
+            .map((row) => row.findAll("td")[4].text());
         expect(sources).toEqual([
             "Hosted here",
             "Linked to a partner",
@@ -337,6 +343,7 @@ describe("LibraryPage", () => {
         await wrapper.find(".p-paginator-next").trigger("click");
         await flushPromises();
         fetchServicesMock.mockResolvedValue(page([]));
+        await openFilters(wrapper);
 
         const sourceSelect = wrapper
             .findAllComponents(Select)
@@ -370,6 +377,7 @@ describe("LibraryPage", () => {
         await wrapper.find(".p-paginator-next").trigger("click");
         await flushPromises();
         fetchServicesMock.mockResolvedValue(page([]));
+        await openFilters(wrapper);
 
         const statusSelect = wrapper
             .findAllComponents(Select)
@@ -858,6 +866,7 @@ describe("LibraryPage", () => {
             vi.setSystemTime(new Date(2027, 0, 15, 14, 30));
             fetchServicesMock.mockResolvedValue(page([makeService()]));
             const { wrapper } = await mountLibrary();
+            await openFilters(wrapper);
             expect(optionLabels(wrapper, "library-server")).toEqual([
                 "Any server",
                 "Local Cantaloupe",
@@ -908,6 +917,7 @@ describe("LibraryPage", () => {
             fetchServicesMock.mockResolvedValue(page([makeService()]));
 
             const { wrapper } = await mountLibrary();
+            await openFilters(wrapper);
 
             expect(optionLabels(wrapper, "library-server")).toEqual([
                 "Any server",
