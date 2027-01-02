@@ -108,6 +108,20 @@ class ServiceAPITests(APITestCase):
 
         self.assertEqual(body["count"], 0)
 
+    def test_search_takes_the_text_literally(self):
+        make_service('Folio 3.b "recto" (1830) C:\\scans [50%]')
+        make_service("Folio 3xb recto 1830")
+
+        def count(search):
+            body = self.client.get(reverse("api_services"), {"search": search}).json()
+            return body["count"]
+
+        self.assertEqual(count("3.b"), 1)
+        self.assertEqual(count('"RECTO" (1830)'), 1)
+        self.assertEqual(count("C:\\scans"), 1)
+        self.assertEqual(count("[50%]"), 1)
+        self.assertEqual(count(".*"), 0)
+
     def test_search_finds_services_by_the_status_and_source_words(self):
         make_service("Ledger")
         linked = make_service("Plates")
@@ -308,19 +322,68 @@ class ServiceAPITests(APITestCase):
 
     def test_counts_annotated_images_and_their_resources(self):
         service = make_service()
-        images = add_images(service, 3)
-        # Two of its images stand in for the canvases annotations refer to.
-        canvases = ServiceImage.objects.filter(
-            pk__in=[images[0].pk, images[2].pk]
-        ).values("image_service_url")
-        with (
-            mock.patch.object(ordering, "annotated_canvases", return_value=canvases),
-            mock.patch.object(ordering, "annotated_resource_count", return_value=1),
-        ):
+        add_images(service, 3)
+        counts = {service.pk: {"image_count": 2, "resource_count": 1}}
+        with mock.patch.object(
+            ordering, "annotation_counts", return_value=counts
+        ) as counted:
             response = self.client.get(reverse("api_service", args=[service.pk]))
 
+        counted.assert_called_once_with([service.pk])
         self.assertEqual(
             response.json()["annotations"], {"image_count": 2, "resource_count": 1}
+        )
+
+    def test_the_list_counts_annotations_once_for_its_page(self):
+        annotated = make_service("Annotated")
+        add_images(annotated, 2)
+        plain = make_service("Plain")
+        counts = {annotated.pk: {"image_count": 1, "resource_count": 3}}
+        with mock.patch.object(
+            ordering, "annotation_counts", return_value=counts
+        ) as counted:
+            body = self.client.get(reverse("api_services")).json()
+
+        counted.assert_called_once()
+        self.assertEqual(
+            sorted(counted.call_args.args[0]), sorted([annotated.pk, plain.pk])
+        )
+        self.assertEqual(
+            {
+                service["label"]["en"][0]: service["annotations"]
+                for service in body["results"]
+            },
+            {
+                "Annotated": {"image_count": 1, "resource_count": 3},
+                "Plain": {"image_count": 0, "resource_count": 0},
+            },
+        )
+
+    def test_a_partners_service_in_the_list_names_its_servers(self):
+        partner = ImageServer.objects.create(
+            name="Museum", kind="partner", base_url="https://museum.example/iiif/"
+        )
+        copied = make_service("Copy")
+        copied.source_url = "https://museum.example/manifest"
+        copied.save()
+        for image in add_images(copied, 2):
+            image.image_server = partner
+            image.save()
+        # Its images on no server yet: none to name.
+        empty = make_service("Empty copy")
+        empty.source_url = "https://museum.example/other"
+        empty.save()
+
+        body = self.client.get(reverse("api_services")).json()
+
+        servers = {
+            service["label"]["en"][0]: service["source_servers"]
+            for service in body["results"]
+        }
+        self.assertEqual(servers["Empty copy"], [])
+        self.assertEqual(
+            servers["Copy"],
+            [{"id": str(partner.pk), "name": "Museum", "kind": "partner", "owner": ""}],
         )
 
     def test_deleting_a_service_with_annotations_is_a_conflict(self):

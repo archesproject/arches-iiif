@@ -1,4 +1,5 @@
 import copy
+from collections import defaultdict
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -113,6 +114,45 @@ class ImageServerSerializer(ModelCleanMixin, serializers.ModelSerializer):
         return super().save(**kwargs)
 
 
+# Context keys for what a page of services looks up once for all of them.
+SOURCE_SERVERS = "source_servers_by_service"
+ANNOTATIONS = "annotations_by_service"
+
+
+def server_brief(server):
+    return {
+        "id": server.pk,
+        "name": server.name,
+        "kind": server.kind,
+        "owner": server.owner,
+    }
+
+
+def page_lookups(services):
+    """What ServiceSerializer would otherwise ask for once per service, for a
+    page of them: a few queries, however many services."""
+    partner_ids = [service.pk for service in services if service.source_url]
+    servers_of = defaultdict(list)
+    if partner_ids:
+        pairs = (
+            ServiceImage.objects.filter(
+                service_id__in=partner_ids, image_server__isnull=False
+            )
+            .values_list("service_id", "image_server_id")
+            # Without the images' own order, which would keep a row each.
+            .order_by()
+            .distinct()
+        )
+        pairs = list(pairs)
+        servers = ImageServer.objects.in_bulk({server_id for _, server_id in pairs})
+        for service_id, server_id in pairs:
+            servers_of[service_id].append(servers[server_id])
+    return {
+        SOURCE_SERVERS: servers_of,
+        ANNOTATIONS: ordering.annotation_counts([service.pk for service in services]),
+    }
+
+
 class ServerServiceSerializer(serializers.ModelSerializer):
     """A service that uses a server, for the server's page. image_count is
     annotated: how many of its images are on that server."""
@@ -211,31 +251,27 @@ class ServiceSerializer(
 
     def get_annotations(self, service):
         """How many of its images have core annotations, and in how many
-        resources. While any do, the service can't be deleted."""
-        image_count = service.annotated_image_count
-        return {
-            "image_count": image_count,
-            "resource_count": (
-                ordering.annotated_resource_count(service.images.all())
-                if image_count
-                else 0
-            ),
-        }
+        resources. While any do, the service can't be deleted. A list's
+        counts come in its context (page_lookups())."""
+        counts = self.context.get(ANNOTATIONS)
+        if counts is None:
+            counts = ordering.annotation_counts([service.pk])
+        return counts.get(service.pk, {"image_count": 0, "resource_count": 0})
 
     def get_source_servers(self, service):
         """For a partner's service, the image servers its images are on:
-        who hosts them. Empty for a service made here."""
+        who hosts them. Empty for a service made here. A list's come in its
+        context (page_lookups())."""
         if not service.source_url:
             return []
-        servers = ImageServer.objects.filter(images__service=service).distinct()
+        listed = self.context.get(SOURCE_SERVERS)
+        if listed is not None:
+            servers = listed.get(service.pk, [])
+        else:
+            servers = ImageServer.objects.filter(images__service=service).distinct()
         return [
-            {
-                "id": server.pk,
-                "name": server.name,
-                "kind": server.kind,
-                "owner": server.owner,
-            }
-            for server in servers.order_by("name")
+            server_brief(server)
+            for server in sorted(servers, key=lambda server: server.name)
         ]
 
     def get_manifest_url(self, service):

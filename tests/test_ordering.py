@@ -105,10 +105,38 @@ class OrderingTests(TestCase):
                 ordering.delete_service(self.service)
         self.assertTrue(Service.objects.filter(pk=self.service.pk).exists())
 
-    def test_counts_no_resources_without_annotations(self):
-        self.assertEqual(
-            ordering.annotated_resource_count(self.service.images.all()), 0
+    def test_counts_nothing_without_annotations_or_images(self):
+        self.assertEqual(ordering.annotation_counts([self.service.pk]), {})
+        self.assertEqual(ordering.annotation_counts([make_service("Empty").pk]), {})
+
+    def test_counts_the_annotations_of_several_services_at_once(self):
+        other = make_service("Other")
+        other_images = add_images(other, 2)
+        # The same image in two places in the other service.
+        ServiceImage.objects.filter(pk=other_images[1].pk).update(
+            image_service_url=other_images[0].image_service_url
         )
+        first, second = self.images[0], self.images[1]
+        annotations = mock.MagicMock()
+        annotations.objects.filter.return_value.values_list.return_value.distinct.return_value = [
+            (first.image_service_url, "resource-1"),
+            (second.image_service_url, "resource-1"),
+            (second.image_service_url, "resource-2"),
+            (other_images[0].image_service_url, "resource-3"),
+        ]
+        with mock.patch.object(ordering, "VwAnnotation", annotations):
+            counts = ordering.annotation_counts([self.service.pk, other.pk])
+
+        self.assertEqual(
+            counts,
+            {
+                self.service.pk: {"image_count": 2, "resource_count": 2},
+                other.pk: {"image_count": 2, "resource_count": 1},
+            },
+        )
+        # The service's four images and the other's one address.
+        asked = annotations.objects.filter.call_args.kwargs["canvas__in"]
+        self.assertEqual(len(asked), 5)
 
     def test_delete_service(self):
         ordering.delete_service(self.service)
