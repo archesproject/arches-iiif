@@ -27,6 +27,11 @@ urlpatterns = [
         name="api_image_server",
     ),
     path(
+        "api/iiif/image-servers/<uuid:pk>/services",
+        api.ImageServerServicesView.as_view(),
+        name="api_image_server_services",
+    ),
+    path(
         "api/iiif/image-servers/<uuid:pk>/test",
         api.ImageServerTestView.as_view(),
         name="api_image_server_test",

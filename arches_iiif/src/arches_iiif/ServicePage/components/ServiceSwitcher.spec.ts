@@ -110,9 +110,7 @@ describe("ServiceSwitcher", () => {
 
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 8, offset: 0 },
-            "ledger",
-            null,
-            null,
+            { search: "ledger" },
         );
     });
 

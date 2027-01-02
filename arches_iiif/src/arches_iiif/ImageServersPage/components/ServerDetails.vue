@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch, watchEffect } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -12,7 +12,7 @@ import Select from "openvue/select";
 import CheckList from "@/arches_iiif/components/CheckList.vue";
 import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 
-import { fetchImageServer } from "@/arches_iiif/api.ts";
+import { fetchServerServices } from "@/arches_iiif/api.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { useServerWording } from "@/arches_iiif/ImageServersPage/composables/use-server-wording.ts";
 import {
@@ -23,7 +23,12 @@ import { routeNames } from "@/arches_iiif/route-names.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
 
 import type { CheckItem } from "@/arches_iiif/components/CheckList.vue";
-import type { ImageServer, ImageServerChanges } from "@/arches_iiif/types.ts";
+import type {
+    ImageServer,
+    ImageServerChanges,
+    ImageServerService,
+    ServiceOrder,
+} from "@/arches_iiif/types.ts";
 
 interface Tag {
     label: string;
@@ -39,10 +44,12 @@ interface UsedRow {
     id: string;
     title: string;
     how: string;
-    createdAt: string;
 }
 
-type UsedOrder = "a-z" | "z-a" | "newest" | "oldest";
+type UsedOrder = Extract<
+    ServiceOrder,
+    "title" | "title-desc" | "newest" | "oldest"
+>;
 
 interface Option {
     label: string;
@@ -54,6 +61,8 @@ const SAVE_REQUESTED_EVENT = "save-requested" as const;
 const REMOVE_REQUESTED_EVENT = "remove-requested" as const;
 const USED_FILTER_ID = "server-used-filter";
 const USED_ORDER_ID = "server-used-order";
+const USED_PAGE_SIZE = 25;
+const FILTER_DELAY_MS = 300;
 
 // One server: its checks, addresses, what Arches can do there and the
 // services that use it. Editable by those who may change servers.
@@ -80,9 +89,17 @@ const laterFeatures = useLaterFeatures();
 const { checkText } = useServerWording();
 
 const draft = reactive(draftOf(props.server));
+// The services loaded so far; null while the first of them load.
 const used = ref<UsedRow[] | null>(null);
+// How many match the filter, loaded or not.
+const usedCount = ref(0);
+const isLoadingMore = ref(false);
 const usedFilter = ref("");
-const usedOrder = ref<UsedOrder>("a-z");
+// The filter as asked for, once typing pauses.
+const usedSearch = ref("");
+const usedOrder = ref<UsedOrder>("title");
+// Counts the list's requests, so only the latest one's answer is shown.
+let usedRequest = 0;
 // Set when a test started here finishes, until another server is shown.
 const testMessage = ref("");
 
@@ -180,39 +197,31 @@ const usedTitle = computed((): string =>
 );
 
 const orderOptions = computed((): Option[] => [
-    { label: $gettext("A to Z"), value: "a-z" },
-    { label: $gettext("Z to A"), value: "z-a" },
+    { label: $gettext("A to Z"), value: "title" },
+    { label: $gettext("Z to A"), value: "title-desc" },
     { label: $gettext("Newest first"), value: "newest" },
     { label: $gettext("Oldest first"), value: "oldest" },
 ]);
 
-// The services using the server, as the filter and order ask.
-const shownUsed = computed((): UsedRow[] => {
-    const text = usedFilter.value.trim().toLocaleLowerCase(current);
-    const rows = (used.value ?? []).filter((row) =>
-        row.title.toLocaleLowerCase(current).includes(text),
-    );
-    const byTitle = (first: UsedRow, second: UsedRow): number =>
-        first.title.localeCompare(second.title, current);
-    const byAge = (first: UsedRow, second: UsedRow): number =>
-        first.createdAt.localeCompare(second.createdAt);
-    const compare = {
-        "a-z": byTitle,
-        "z-a": (first: UsedRow, second: UsedRow) => byTitle(second, first),
-        newest: (first: UsedRow, second: UsedRow) => byAge(second, first),
-        oldest: byAge,
-    }[usedOrder.value];
-    return [...rows].sort(compare);
-});
-
 const isFilteredOut = computed(
-    (): boolean =>
-        usedFilter.value.trim() !== "" && shownUsed.value.length === 0,
+    (): boolean => usedSearch.value.trim() !== "" && used.value?.length === 0,
 );
 
 const noMatchText = computed((): string =>
     interpolate($gettext("No services match “%{filter}”."), {
-        filter: usedFilter.value.trim(),
+        filter: usedSearch.value.trim(),
+    }),
+);
+
+const hasMoreUsed = computed(
+    (): boolean => used.value !== null && used.value.length < usedCount.value,
+);
+
+// Shown only with more to load, so once the first of them have loaded.
+const shownText = computed((): string =>
+    interpolate($gettext("Showing %{shown} of %{count}"), {
+        shown: (used.value as UsedRow[]).length,
+        count: usedCount.value,
     }),
 );
 
@@ -249,6 +258,7 @@ watch(
         if (server.id !== previous.id) {
             testMessage.value = "";
             usedFilter.value = "";
+            usedSearch.value = "";
         }
     },
 );
@@ -275,43 +285,94 @@ watch(
     },
 );
 
-watchEffect(async () => {
-    const serverId = props.server.id;
-    void props.server.service_count;
-    used.value = null;
-    try {
-        const detail = await fetchImageServer(serverId);
-        if (serverId === props.server.id) {
-            used.value = detail.services.map((service) => ({
-                id: service.id,
-                createdAt: service.created_at,
-                title:
-                    textIn(service.label, current) ||
-                    $gettext("Untitled image service"),
-                how:
-                    service.image_count === 0
-                        ? $gettext("Set as its server")
-                        : interpolate(
-                              $ngettext(
-                                  "%{count} image here",
-                                  "%{count} images here",
-                                  service.image_count,
-                              ),
-                              { count: service.image_count },
-                          ),
-            }));
-        }
-    } catch {
-        // The count above still says how many; the list is a convenience.
-        used.value = [];
-    }
+let filterTimer: ReturnType<typeof setTimeout> | undefined;
+watch(usedFilter, (text) => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => {
+        usedSearch.value = text;
+    }, FILTER_DELAY_MS);
 });
+
+// Another server, a save that changed its count, or another filter or
+// order: the first page again.
+watch(
+    [
+        () => props.server.id,
+        () => props.server.service_count,
+        usedSearch,
+        usedOrder,
+    ],
+    () => {
+        used.value = null;
+        void loadUsed(0);
+    },
+    { immediate: true },
+);
 
 // Empties the filter and puts the cursor back in it. The button shows only
 // beside the input, so the input is there.
 function clearUsedFilter(): void {
     usedFilter.value = "";
+    usedSearch.value = "";
     (document.getElementById(USED_FILTER_ID) as HTMLInputElement).focus();
+}
+
+function usedRowOf(service: ImageServerService): UsedRow {
+    return {
+        id: service.id,
+        title:
+            textIn(service.label, current) ||
+            $gettext("Untitled image service"),
+        how:
+            service.image_count === 0
+                ? $gettext("Set as its server")
+                : interpolate(
+                      $ngettext(
+                          "%{count} image here",
+                          "%{count} images here",
+                          service.image_count,
+                      ),
+                      { count: service.image_count },
+                  ),
+    };
+}
+
+// The services from offset on: the first page replaces the list, later ones
+// add to it. Only the latest request counts.
+async function loadUsed(offset: number): Promise<void> {
+    const request = ++usedRequest;
+    try {
+        const result = await fetchServerServices(
+            props.server.id,
+            { limit: USED_PAGE_SIZE, offset },
+            usedSearch.value.trim(),
+            usedOrder.value,
+        );
+        if (request === usedRequest) {
+            const rows = result.results.map(usedRowOf);
+            // A later page follows the first, which another request would
+            // have replaced.
+            used.value =
+                offset === 0 ? rows : [...(used.value as UsedRow[]), ...rows];
+            usedCount.value = result.count;
+        }
+    } catch {
+        // The count above still says how many; the list is a convenience.
+        if (request === usedRequest && offset === 0) {
+            used.value = [];
+            usedCount.value = 0;
+        }
+    } finally {
+        if (request === usedRequest) {
+            isLoadingMore.value = false;
+        }
+    }
+}
+
+// Its button shows only once the first of them have loaded.
+function showMoreUsed(): void {
+    isLoadingMore.value = true;
+    void loadUsed((used.value as UsedRow[]).length);
 }
 </script>
 
@@ -637,7 +698,7 @@ function clearUsedFilter(): void {
                 class="used-list"
             >
                 <li
-                    v-for="row in shownUsed"
+                    v-for="row in used"
                     :key="row.id"
                 >
                     <router-link
@@ -651,6 +712,19 @@ function clearUsedFilter(): void {
                     <span class="muted">{{ row.how }}</span>
                 </li>
             </ul>
+            <div
+                v-if="hasMoreUsed"
+                class="used-more"
+            >
+                <span class="muted">{{ shownText }}</span>
+                <Button
+                    variant="outlined"
+                    size="small"
+                    :label="$gettext('Show more')"
+                    :loading="isLoadingMore"
+                    @click="showMoreUsed"
+                />
+            </div>
         </div>
 
         <div class="actions">
@@ -919,6 +993,15 @@ function clearUsedFilter(): void {
     flex: 1;
     font-weight: 600;
     text-decoration: none;
+}
+
+.server-details .used-more {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding-block-start: 0.6rem;
+    border-block-start: 0.1rem solid var(--p-content-border-color);
+    font-size: 1.3rem;
 }
 
 .server-details .actions {

@@ -155,9 +155,10 @@ class ImageServer(TimestampedModel):
 
     def services_using(self):
         """Services set to this server, or with images on it."""
-        return Service.objects.filter(
-            Q(image_server=self) | Q(images__image_server=self)
-        ).distinct()
+        on_server = ServiceImage.objects.filter(
+            service=models.OuterRef("pk"), image_server=self
+        )
+        return Service.objects.filter(Q(image_server=self) | models.Exists(on_server))
 
 
 class Service(DescribedModel):

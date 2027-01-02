@@ -6,6 +6,7 @@ import { useGettext } from "vue3-gettext";
 import Button from "openvue/button";
 
 import { fetchImageServers, fetchServices } from "@/arches_iiif/api.ts";
+import { useLibraryLink } from "@/arches_iiif/composables/use-library-link.ts";
 import { useServicesChanged } from "@/arches_iiif/composables/use-services-changed.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 
@@ -13,6 +14,7 @@ import type { ImageServer } from "@/arches_iiif/types.ts";
 
 const route = useRoute();
 const { $gettext, interpolate } = useGettext();
+const libraryLink = useLibraryLink();
 const { version } = useServicesChanged();
 
 const serviceCount = ref<number | null>(null);
@@ -76,7 +78,7 @@ watchEffect(async () => {
             <router-link
                 class="pill"
                 :class="{ active: onServices }"
-                :to="{ name: routeNames.library }"
+                :to="libraryLink"
                 :aria-current="onLibrary ? 'page' : undefined"
             >
                 <span>{{ $gettext("Image services") }}</span>

@@ -12,7 +12,7 @@ import type {
     FieldValueTarget,
     ImageServer,
     ImageServerChanges,
-    ImageServerDetail,
+    ImageServerService,
     ImageAddressesAdded,
     ImageAddressesPreview,
     ImageAddressesRequest,
@@ -44,8 +44,8 @@ import type {
     Section,
     SectionChanges,
     SectionTreeEntry,
-    ServiceSource,
-    ServiceStatus,
+    ServiceFilters,
+    ServiceOrder,
     SourceCheckResult,
 } from "@/arches_iiif/types.ts";
 
@@ -53,6 +53,7 @@ const URL_NAMES = {
     imageServers: "arches_iiif:api_image_servers",
     imageServer: "arches_iiif:api_image_server",
     imageServerTest: "arches_iiif:api_image_server_test",
+    imageServerServices: "arches_iiif:api_image_server_services",
     imageServerCheck: "arches_iiif:api_image_server_check",
     imageServerSetup: "arches_iiif:api_image_server_setup",
     // Arches core's list of the languages it has set up.
@@ -227,9 +228,22 @@ export function fetchImageServers(): Promise<ImageServer[]> {
     return request(generateArchesURL(URL_NAMES.imageServers));
 }
 
-// One server, with the services that use it.
-export function fetchImageServer(serverId: string): Promise<ImageServerDetail> {
-    return request(generateArchesURL(URL_NAMES.imageServer, { pk: serverId }));
+// The services that use a server, a page at a time, each with how many of
+// its images are there. search matches titles.
+export function fetchServerServices(
+    serverId: string,
+    page: PageRequest = {},
+    search: string = "",
+    order: ServiceOrder = "title",
+): Promise<Page<ImageServerService>> {
+    const query = pageQuery(page, { search: search || undefined, order });
+    return request(
+        generateArchesURL(
+            URL_NAMES.imageServerServices,
+            { pk: serverId },
+            query,
+        ),
+    );
 }
 
 // Needs the add permission. The first local server becomes the default.
@@ -242,7 +256,7 @@ export function createImageServer(
 export function updateImageServer(
     serverId: string,
     changes: ImageServerChanges,
-): Promise<ImageServerDetail> {
+): Promise<ImageServer> {
     return request(
         generateArchesURL(URL_NAMES.imageServer, { pk: serverId }),
         "PATCH",
@@ -259,7 +273,7 @@ export function deleteImageServer(serverId: string): Promise<void> {
 }
 
 // Tests a saved server's connection; the server comes back with the result.
-export function testImageServer(serverId: string): Promise<ImageServerDetail> {
+export function testImageServer(serverId: string): Promise<ImageServer> {
     return request(
         generateArchesURL(URL_NAMES.imageServerTest, { pk: serverId }),
         "POST",
@@ -390,17 +404,19 @@ export function copyServiceSource(serviceId: string): Promise<Service> {
     );
 }
 
-// source: only services made here, or only partners'; all if omitted.
+// A page of the library: all services, most recently edited first, unless
+// filters say otherwise.
 export function fetchServices(
     page: PageRequest = {},
-    search: string = "",
-    source: ServiceSource | null = null,
-    status: ServiceStatus | null = null,
+    filters: ServiceFilters = {},
 ): Promise<Page<Service>> {
     const query = pageQuery(page, {
-        search: search || undefined,
-        source: source ?? undefined,
-        status: status ?? undefined,
+        search: filters.search || undefined,
+        source: filters.source ?? undefined,
+        status: filters.status ?? undefined,
+        server: filters.server ?? undefined,
+        edited_since: filters.editedSince ?? undefined,
+        order: filters.order,
     });
     return request(generateArchesURL(URL_NAMES.services, {}, query));
 }

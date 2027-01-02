@@ -46,6 +46,7 @@ import {
 } from "@/arches_iiif/ServicePage/service-context.ts";
 import { useSourceWording } from "@/arches_iiif/ServicePage/composables/use-source-wording.ts";
 import { singleLanguageMap, textIn } from "@/arches_iiif/utils/language-map.ts";
+import { libraryLocation } from "@/arches_iiif/utils/library-query.ts";
 
 import type { RouteLocationNormalized } from "vue-router";
 
@@ -362,7 +363,7 @@ function requestDelete(): void {
 
 async function goToLibrary(): Promise<void> {
     isDeleted.value = true;
-    await router.push({ name: routeNames.library });
+    await router.push(libraryLocation());
 }
 </script>
 

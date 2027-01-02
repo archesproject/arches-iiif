@@ -1,3 +1,4 @@
+import uuid
 import socket
 import tempfile
 from unittest import mock
@@ -288,12 +289,16 @@ class ImageServerAPITests(APITestCase):
             image.image_server = server
             image.save()
 
-        response = self.client.get(reverse("api_image_server", args=[server.pk]))
+        body = self.client.get(reverse("api_image_server", args=[server.pk])).json()
+        used = self.client.get(
+            reverse("api_image_server_services", args=[server.pk])
+        ).json()
 
-        body = response.json()
         self.assertEqual((body["service_count"], body["image_count"]), (1, 2))
+        self.assertNotIn("services", body)
+        self.assertEqual(used["count"], 1)
         self.assertEqual(
-            body["services"],
+            used["results"],
             [
                 {
                     "id": str(service.pk),
@@ -303,6 +308,43 @@ class ImageServerAPITests(APITestCase):
                 }
             ],
         )
+
+    def test_the_services_using_a_server_come_a_page_at_a_time(self):
+        server = self.make_server()
+        other = self.make_server(name="Other", base_url="http://b.example/")
+        names = ["banner", "Atlas", "comet", "Dune"]
+        for name in names:
+            service = make_service(name)
+            service.image_server = server
+            service.save()
+        # On the server through an image only, and counted once.
+        by_image = make_service("Eclipse")
+        for image in add_images(by_image, 3):
+            image.image_server = server
+            image.save()
+        elsewhere = make_service("Atlas elsewhere")
+        elsewhere.image_server = other
+        elsewhere.save()
+
+        def titles(**params):
+            body = self.client.get(
+                reverse("api_image_server_services", args=[server.pk]), params
+            ).json()
+            return body["count"], [row["label"]["en"][0] for row in body["results"]]
+
+        self.assertEqual(
+            titles(order="title"), (5, ["Atlas", "banner", "comet", "Dune", "Eclipse"])
+        )
+        self.assertEqual(titles(order="title-desc", limit=2), (5, ["Eclipse", "Dune"]))
+        self.assertEqual(titles(order="oldest", limit=1), (5, ["banner"]))
+        self.assertEqual(titles(order="newest", limit=1), (5, ["Eclipse"]))
+        self.assertEqual(titles(search="AT"), (1, ["Atlas"]))
+
+    def test_the_services_of_an_unknown_server_are_not_found(self):
+        response = self.client.get(
+            reverse("api_image_server_services", args=[uuid.uuid4()])
+        )
+        self.assertEqual(response.status_code, 404)
 
     def test_a_server_in_use_cant_be_removed(self):
         server = self.make_server()

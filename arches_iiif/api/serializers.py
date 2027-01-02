@@ -113,26 +113,15 @@ class ImageServerSerializer(ModelCleanMixin, serializers.ModelSerializer):
         return super().save(**kwargs)
 
 
-class ImageServerDetailSerializer(ImageServerSerializer):
-    """A server with the services that use it, for its page."""
+class ServerServiceSerializer(serializers.ModelSerializer):
+    """A service that uses a server, for the server's page. image_count is
+    annotated: how many of its images are on that server."""
 
-    services = serializers.SerializerMethodField()
+    image_count = serializers.IntegerField(read_only=True)
 
-    class Meta(ImageServerSerializer.Meta):
-        fields = ImageServerSerializer.Meta.fields + ["services"]
-
-    def get_services(self, server):
-        return [
-            {
-                "id": service.pk,
-                "label": service.label,
-                "image_count": service.images.filter(image_server=server).count(),
-                "created_at": serializers.DateTimeField().to_representation(
-                    service.created_at
-                ),
-            }
-            for service in server.services_using().order_by("-updated_at")
-        ]
+    class Meta:
+        model = Service
+        fields = ["id", "label", "image_count", "created_at"]
 
 
 class ServerCheckSerializer(serializers.Serializer):

@@ -3,11 +3,7 @@ import { ref, watchEffect } from "vue";
 import { fetchServices } from "@/arches_iiif/api.ts";
 
 import type { Ref } from "vue";
-import type {
-    Service,
-    ServiceSource,
-    ServiceStatus,
-} from "@/arches_iiif/types.ts";
+import type { Service, ServiceFilters } from "@/arches_iiif/types.ts";
 
 export interface ServiceList {
     services: Ref<Service[]>;
@@ -17,16 +13,12 @@ export interface ServiceList {
     reload: () => void;
 }
 
-// One page of services matching a search, source and status (null for
-// any).
-// Refetches when they or the page change; a slower, older response never
-// replaces a newer one.
+// One page of services as the filters ask. Refetches when they or the page
+// change; a slower, older response never replaces a newer one.
 export function useServiceList(
-    search: Ref<string>,
+    filters: Ref<ServiceFilters>,
     page: Ref<number>,
     pageSize: number,
-    source: Ref<ServiceSource | null> = ref(null),
-    status: Ref<ServiceStatus | null> = ref(null),
 ): ServiceList {
     const services = ref<Service[]>([]);
     const count = ref(0);
@@ -40,18 +32,12 @@ export function useServiceList(
         const request = ++latestRequest;
         const limit = pageSize;
         const offset = page.value * pageSize;
-        const searchText = search.value.trim();
-        const sourceFilter = source.value;
-        const statusFilter = status.value;
+        const asked = { ...filters.value };
+        asked.search = asked.search?.trim();
         isLoading.value = true;
         error.value = null;
         try {
-            const result = await fetchServices(
-                { limit, offset },
-                searchText,
-                sourceFilter,
-                statusFilter,
-            );
+            const result = await fetchServices({ limit, offset }, asked);
             if (request === latestRequest) {
                 services.value = result.results;
                 count.value = result.count;

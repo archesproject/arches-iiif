@@ -25,6 +25,7 @@ from arches.app.models.models import Plugin
 from arches_iiif import (
     checks,
     image_urls,
+    library,
     manifest_images,
     ordering,
     partners,
@@ -35,7 +36,6 @@ from arches_iiif import (
 from arches_iiif.api.serializers import (
     FieldDefinitionSerializer,
     FieldValueSerializer,
-    ImageServerDetailSerializer,
     ImageServerSerializer,
     ImageAddressesAddSerializer,
     ImageAddressesSerializer,
@@ -49,6 +49,7 @@ from arches_iiif.api.serializers import (
     PublishSerializer,
     ReorderSerializer,
     SectionSerializer,
+    ServerServiceSerializer,
     SectionTreeSerializer,
     ServiceImageSerializer,
     ServiceSerializer,
@@ -160,13 +161,36 @@ class ImageServerDetailView(
 
     permission_classes = [CanUseImageServices, ManagesImageServers]
     queryset = ImageServer.objects.all()
-    serializer_class = ImageServerDetailSerializer
+    serializer_class = ImageServerSerializer
     http_method_names = ["get", "patch", "delete"]
 
     def perform_destroy(self, server):
         if server.services_using().exists():
             raise Conflict(_("Move its services to another server before removing it."))
         server.delete()
+
+
+class ServerServicePagination(LimitOffsetPagination):
+    default_limit = 25
+    max_limit = 100
+
+
+class ImageServerServicesView(ImageServicesAPIView, generics.ListAPIView):
+    """The services that use a server, a page at a time: those set to it or
+    with images on it, each with how many of its images are there."""
+
+    serializer_class = ServerServiceSerializer
+    pagination_class = ServerServicePagination
+
+    def get_queryset(self):
+        server = get_object_or_404(ImageServer, pk=self.kwargs["pk"])
+        services = server.services_using().annotate(
+            image_count=Count("images", filter=Q(images__image_server=server))
+        )
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            services = library.titled(services, search)
+        return library.ordered(services, self.request.query_params.get("order"))
 
 
 class ImageServerTestView(ImageServicesAPIView, APIView):
@@ -186,7 +210,7 @@ class ImageServerTestView(ImageServicesAPIView, APIView):
         server.last_check = result["checks"]
         server.last_checked_at = timezone.now()
         server.save(update_fields=["last_check", "last_checked_at", "updated_at"])
-        return Response(ImageServerDetailSerializer(server).data)
+        return Response(ImageServerSerializer(server).data)
 
 
 class CanAddImageServers(BasePermission):
@@ -277,21 +301,6 @@ CORE_DEFAULT_ENDPOINT = "http://localhost:8182/"
 # The library's order. Previous and next service follow it too.
 SERVICE_ORDER = ("-updated_at", "pk")
 
-# The library's Status filter: the states its status line shows, one each.
-# published_version is annotated by services_with_summary().
-SERVICE_STATUSES = {
-    "draft": Q(is_linked=False, published_version__isnull=True),
-    "waiting": Q(
-        is_linked=False, published_version__isnull=False, has_unpublished_changes=True
-    ),
-    "current": Q(
-        is_linked=False,
-        published_version__isnull=False,
-        has_unpublished_changes=False,
-    ),
-    "linked": Q(is_linked=True),
-}
-
 
 def services_with_summary():
     first_image_url = (
@@ -326,30 +335,7 @@ class ServiceListCreateView(ImageServicesAPIView, generics.ListCreateAPIView):
     pagination_class = ServicePagination
 
     def get_queryset(self):
-        services = services_with_summary().order_by(*SERVICE_ORDER)
-        search = self.request.query_params.get("search", "").strip()
-        if search:
-            # Titles, summaries and image file names, in any language.
-            matching_image = ServiceImage.objects.filter(
-                service=OuterRef("pk"), file_name__icontains=search
-            )
-            services = services.annotate(
-                label_text=Cast("label", TextField()),
-                summary_text=Cast("summary", TextField()),
-            ).filter(
-                Q(label_text__icontains=search)
-                | Q(summary_text__icontains=search)
-                | Exists(matching_image)
-            )
-        source = self.request.query_params.get("source", "")
-        if source == "hosted":
-            services = services.filter(source_url="")
-        elif source == "remote":
-            services = services.exclude(source_url="")
-        status = self.request.query_params.get("status", "")
-        if status in SERVICE_STATUSES:
-            services = services.filter(SERVICE_STATUSES[status])
-        return services
+        return library.filtered(services_with_summary(), self.request.query_params)
 
     def perform_create(self, serializer):
         service = serializer.save(created_by=self.request.user)

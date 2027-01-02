@@ -77,10 +77,6 @@ export interface ImageServerService {
     created_at: string;
 }
 
-export interface ImageServerDetail extends ImageServer {
-    services: ImageServerService[];
-}
-
 export type ImageServerChanges = Partial<
     Pick<
         ImageServer,
@@ -209,6 +205,23 @@ export type ServiceSource = "hosted" | "remote";
 // The library's Status filter: a draft, published with edits waiting,
 // published and up to date, or following a partner's manifest.
 export type ServiceStatus = "draft" | "waiting" | "current" | "linked";
+
+// The orders of the library and of a server's services. "edited" (most
+// recently edited first) is the default.
+export type ServiceOrder =
+    "edited" | "title" | "title-desc" | "newest" | "oldest" | "images";
+
+// What the library's list is limited to; unset or null for any.
+export interface ServiceFilters {
+    search?: string;
+    source?: ServiceSource | null;
+    status?: ServiceStatus | null;
+    // An image server's id: the services set to it or with images on it.
+    server?: string | null;
+    // An ISO date and time: services edited since then.
+    editedSince?: string | null;
+    order?: ServiceOrder;
+}
 
 // An image server a partner's service's images are on.
 export interface SourceServer {

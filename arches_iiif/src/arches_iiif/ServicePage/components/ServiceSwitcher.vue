@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref, useTemplateRef, watch } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import InputText from "openvue/inputtext";
 import Popover from "openvue/popover";
 
+import { useLibraryLink } from "@/arches_iiif/composables/use-library-link.ts";
 import { useServiceList } from "@/arches_iiif/LibraryPage/composables/use-service-list.ts";
-import { routeNames } from "@/arches_iiif/route-names.ts";
 import { useCurrentTab } from "@/arches_iiif/ServicePage/composables/use-current-tab.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
@@ -23,13 +23,15 @@ const props = defineProps<{
 }>();
 
 const { $gettext, interpolate, current } = useGettext();
+const libraryLink = useLibraryLink();
 
 const popover = useTemplateRef<InstanceType<typeof Popover>>("popover");
 const query = ref("");
 const search = ref("");
 const firstPage = ref(0);
 const isOpen = ref(false);
-const { services, error } = useServiceList(search, firstPage, LIST_SIZE);
+const filters = computed(() => ({ search: search.value }));
+const { services, error } = useServiceList(filters, firstPage, LIST_SIZE);
 const currentTab = useCurrentTab();
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -159,7 +161,7 @@ function imageCountLabel(service: Service): string {
                 </ul>
                 <router-link
                     class="all"
-                    :to="{ name: routeNames.library }"
+                    :to="libraryLink"
                     @click="close"
                 >
                     {{ $gettext("All image services") }}

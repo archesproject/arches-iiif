@@ -29,7 +29,7 @@ import {
     deleteService,
     deleteServiceImage,
     fetchImageServers,
-    fetchImageServer,
+    fetchServerServices,
     fetchImageServerSetup,
     createImageServer,
     updateImageServer,
@@ -256,9 +256,9 @@ describe("arches-iiif API client", () => {
             method: "GET",
         },
         {
-            name: "fetchImageServer",
-            call: () => fetchImageServer("i1"),
-            url: "arches_iiif:api_image_server/i1",
+            name: "fetchServerServices",
+            call: () => fetchServerServices("i1"),
+            url: "arches_iiif:api_image_server_services/i1?order=title",
             method: "GET",
         },
         {
@@ -445,7 +445,7 @@ describe("arches-iiif API client", () => {
             }),
         );
 
-        await fetchServices({ limit: 24, offset: 48 }, "ledger");
+        await fetchServices({ limit: 24, offset: 48 }, { search: "ledger" });
 
         expect(fetchMock.mock.calls[0][0]).toBe(
             "arches_iiif:api_services?search=ledger&limit=24&offset=48",
@@ -453,7 +453,7 @@ describe("arches-iiif API client", () => {
         expect(fetchMock.mock.calls[0][1].method).toBe("GET");
     });
 
-    it("asks for services from one source", async () => {
+    it("asks for the library's filters and order", async () => {
         fetchMock.mockResolvedValue(
             jsonResponse(200, {
                 count: 0,
@@ -463,10 +463,41 @@ describe("arches-iiif API client", () => {
             }),
         );
 
-        await fetchServices({}, "", "remote", "waiting");
+        await fetchServices(
+            {},
+            {
+                source: "remote",
+                status: "waiting",
+                server: "i1",
+                editedSince: "2027-01-01T00:00:00.000Z",
+                order: "title",
+            },
+        );
 
         expect(fetchMock.mock.calls[0][0]).toBe(
-            "arches_iiif:api_services?source=remote&status=waiting",
+            "arches_iiif:api_services?source=remote&status=waiting&server=i1&edited_since=2027-01-01T00%3A00%3A00.000Z&order=title",
+        );
+    });
+
+    it("asks for a page of a server's services, filtered and ordered", async () => {
+        fetchMock.mockResolvedValue(
+            jsonResponse(200, {
+                count: 0,
+                next: null,
+                previous: null,
+                results: [],
+            }),
+        );
+
+        await fetchServerServices(
+            "i1",
+            { limit: 25, offset: 25 },
+            "atlas",
+            "newest",
+        );
+
+        expect(fetchMock.mock.calls[0][0]).toBe(
+            "arches_iiif:api_image_server_services/i1?search=atlas&order=newest&limit=25&offset=25",
         );
     });
 

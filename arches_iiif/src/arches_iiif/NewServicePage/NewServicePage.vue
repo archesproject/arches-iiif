@@ -16,6 +16,7 @@ import LaterFeature from "@/arches_iiif/components/LaterFeature.vue";
 import PartnerServiceForm from "@/arches_iiif/components/PartnerServiceForm.vue";
 
 import { ApiError, createService } from "@/arches_iiif/api.ts";
+import { useLibraryLink } from "@/arches_iiif/composables/use-library-link.ts";
 import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.ts";
 import { usePendingUploads } from "@/arches_iiif/composables/use-pending-uploads.ts";
 import { useServerSetup } from "@/arches_iiif/composables/use-server-setup.ts";
@@ -40,6 +41,7 @@ const IMPORT_TAB = "import";
 
 const route = useRoute();
 const router = useRouter();
+const libraryLink = useLibraryLink();
 const { $gettext, $ngettext, interpolate, current } = useGettext();
 const laterFeatures = useLaterFeatures();
 const servicesChanged = useServicesChanged();
@@ -180,7 +182,7 @@ function drop(event: DragEvent): void {
 }
 
 function cancel(): void {
-    void router.push({ name: routeNames.library });
+    void router.push(libraryLink.value);
 }
 </script>
 
@@ -191,7 +193,7 @@ function cancel(): void {
                 class="crumbs"
                 :aria-label="$gettext('Breadcrumb')"
             >
-                <router-link :to="{ name: routeNames.library }">
+                <router-link :to="libraryLink">
                     {{ $gettext("Image services") }}
                 </router-link>
                 <span
@@ -476,7 +478,7 @@ function cancel(): void {
                         as="router-link"
                         variant="outlined"
                         :label="$gettext('Cancel')"
-                        :to="{ name: routeNames.library }"
+                        :to="libraryLink"
                     />
                     <Button
                         type="submit"

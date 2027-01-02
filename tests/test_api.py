@@ -83,13 +83,13 @@ class ServiceAPITests(APITestCase):
         self.assertEqual(len(body["results"]), 1)
         self.assertIsNotNone(body["next"])
 
-    def test_search_also_matches_summaries_and_image_file_names(self):
+    def test_search_matches_titles_and_summaries_but_not_image_names(self):
         by_summary = make_service("Specimens")
         by_summary.summary = {"en": ["Raking light views"]}
         by_summary.save()
+        by_title = make_service("Raking light plates")
         by_file = make_service("Plates")
-        images = add_images(by_file, 2)
-        for image in images:
+        for image in add_images(by_file, 2):
             image.file_name = f"raking_{image.position}.jpg"
             image.save()
         make_service("Unrelated")
@@ -98,9 +98,121 @@ class ServiceAPITests(APITestCase):
 
         self.assertEqual(
             sorted(service["id"] for service in body["results"]),
-            sorted([str(by_summary.pk), str(by_file.pk)]),
+            sorted([str(by_summary.pk), str(by_title.pk)]),
         )
-        self.assertEqual(body["count"], 2)
+
+    def test_search_reads_the_texts_not_their_language_keys(self):
+        make_service("Ledger")
+
+        body = self.client.get(reverse("api_services"), {"search": "en"}).json()
+
+        self.assertEqual(body["count"], 0)
+
+    def test_search_finds_services_by_the_status_and_source_words(self):
+        make_service("Ledger")
+        linked = make_service("Plates")
+        linked.source_url = "https://museum.example/manifest"
+        linked.is_linked = True
+        linked.save()
+        copied = make_service("Maps")
+        copied.source_url = "https://museum.example/maps"
+        copied.save()
+
+        def titles(search):
+            body = self.client.get(reverse("api_services"), {"search": search}).json()
+            return sorted(service["label"]["en"][0] for service in body["results"])
+
+        self.assertEqual(titles("draft"), ["Ledger", "Maps"])
+        self.assertEqual(titles("not published"), ["Ledger", "Maps"])
+        self.assertEqual(titles("Follows"), ["Plates"])
+        self.assertEqual(titles("partner copy"), ["Maps"])
+        self.assertEqual(titles("hosted"), ["Ledger"])
+        self.assertEqual(titles("remote"), ["Maps", "Plates"])
+        self.assertEqual(titles("up to date"), [])
+        # Too short to name a status: "a" is in most of them.
+        self.assertEqual(titles("a"), ["Maps", "Plates"])
+
+    def test_list_comes_in_the_order_asked_for(self):
+        for name in ("banner", "Atlas", "comet"):
+            make_service(name)
+        most = make_service("Dune")
+        add_images(most, 2)
+        untitled_elsewhere = make_service("x")
+        untitled_elsewhere.label = {"fr": ["Éclipse"]}
+        untitled_elsewhere.save()
+        untitled = make_service("x")
+        untitled.label = {}
+        untitled.save()
+
+        def titles(order):
+            body = self.client.get(reverse("api_services"), {"order": order}).json()
+            return [
+                next(iter(service["label"].values()), [""])[0]
+                for service in body["results"]
+            ]
+
+        # Untitled last, either way round.
+        self.assertEqual(
+            titles("title"), ["Atlas", "banner", "comet", "Dune", "Éclipse", ""]
+        )
+        self.assertEqual(
+            titles("title-desc"), ["Éclipse", "Dune", "comet", "banner", "Atlas", ""]
+        )
+        self.assertEqual(titles("oldest")[:2], ["banner", "Atlas"])
+        self.assertEqual(titles("newest")[0], "")
+        self.assertEqual(titles("images")[0], "Dune")
+        self.assertEqual(titles("edited")[0], "")
+        self.assertEqual(titles("nonsense"), titles("edited"))
+
+    def test_list_can_be_limited_to_services_using_a_server(self):
+        server = ImageServer.objects.create(
+            name="Local", kind="local", base_url="http://local/"
+        )
+        set_to_it = make_service("Set to it")
+        set_to_it.image_server = server
+        set_to_it.save()
+        with_images = make_service("Images on it")
+        for image in add_images(with_images, 2):
+            image.image_server = server
+            image.save()
+        make_service("Elsewhere")
+
+        body = self.client.get(reverse("api_services"), {"server": server.pk}).json()
+
+        self.assertEqual(
+            sorted(service["id"] for service in body["results"]),
+            sorted([str(set_to_it.pk), str(with_images.pk)]),
+        )
+        self.assertEqual(
+            body["results"][0]["image_count"] + body["results"][1]["image_count"], 2
+        )
+
+    def test_list_can_be_limited_to_services_edited_since(self):
+        old = make_service("Old")
+        Service.objects.filter(pk=old.pk).update(
+            updated_at=timezone.now() - timedelta(days=40)
+        )
+        recent = make_service("Recent")
+        since = (timezone.now() - timedelta(days=7)).isoformat()
+
+        body = self.client.get(reverse("api_services"), {"edited_since": since}).json()
+        naive = self.client.get(
+            reverse("api_services"), {"edited_since": "2000-01-01T00:00:00"}
+        ).json()
+
+        self.assertEqual(
+            [service["id"] for service in body["results"]], [str(recent.pk)]
+        )
+        self.assertEqual(naive["count"], 2)
+
+    def test_malformed_filters_are_refused(self):
+        bad_server = self.client.get(reverse("api_services"), {"server": "nope"})
+        bad_date = self.client.get(reverse("api_services"), {"edited_since": "soon"})
+
+        self.assertEqual(bad_server.status_code, 400)
+        self.assertIn("server", bad_server.json())
+        self.assertEqual(bad_date.status_code, 400)
+        self.assertIn("edited_since", bad_date.json())
 
     def test_list_can_be_limited_to_services_from_here_or_from_partners(self):
         hosted = make_service("Ledger")

@@ -19,8 +19,16 @@ import {
     makeService,
     mountPage,
 } from "@/arches_iiif/test-utils.ts";
+import { libraryLocation } from "@/arches_iiif/utils/library-query.ts";
 
-import type { ImageServer, Page, Service } from "@/arches_iiif/types.ts";
+import type { VueWrapper } from "@vue/test-utils";
+
+import type {
+    ImageServer,
+    Page,
+    Service,
+    ServiceFilters,
+} from "@/arches_iiif/types.ts";
 
 vi.mock("@/arches_iiif/api.ts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/arches_iiif/api.ts")>()),
@@ -50,10 +58,35 @@ function localServer(overrides: Partial<ImageServer> = {}): ImageServer {
     });
 }
 
-async function mountLibrary() {
-    const mounted = await mountPage(LibraryPage);
+// What the library asks for: everything unless the test changes it.
+function filtersOf(overrides: Partial<ServiceFilters> = {}): ServiceFilters {
+    return {
+        search: "",
+        source: null,
+        status: null,
+        server: null,
+        editedSince: null,
+        order: "edited",
+        ...overrides,
+    };
+}
+
+async function mountLibrary(path?: string) {
+    const mounted = await mountPage(LibraryPage, { path });
     await flushPromises();
     return mounted;
+}
+
+function select(wrapper: VueWrapper, inputId: string) {
+    return wrapper
+        .findAllComponents(Select)
+        .find((candidate) => candidate.props("inputId") === inputId)!;
+}
+
+function optionLabels(wrapper: VueWrapper, inputId: string): string[] {
+    return (
+        select(wrapper, inputId).props("options") as { label: string }[]
+    ).map((option) => option.label);
 }
 
 // The whole app, for the menu, confirm dialog and toasts it hosts.
@@ -86,6 +119,7 @@ enableAutoUnmount(afterEach);
 
 beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     fetchServicesMock.mockReset();
     fetchImageServersMock.mockReset();
     deleteServiceMock.mockReset();
@@ -138,9 +172,7 @@ describe("LibraryPage", () => {
         expect(wrapper.text()).toContain("Showing 1–1 of 1 image services");
         expect(fetchServicesMock).toHaveBeenCalledWith(
             { limit: 24, offset: 0 },
-            "",
-            null,
-            null,
+            filtersOf(),
         );
     });
 
@@ -316,9 +348,7 @@ describe("LibraryPage", () => {
 
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 0 },
-            "",
-            "remote",
-            null,
+            filtersOf({ source: "remote" }),
         );
         // Nothing from partners isn't a first visit.
         expect(wrapper.find(".get-started").exists()).toBe(false);
@@ -330,9 +360,7 @@ describe("LibraryPage", () => {
         await flushPromises();
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 0 },
-            "",
-            null,
-            null,
+            filtersOf(),
         );
     });
 
@@ -364,9 +392,7 @@ describe("LibraryPage", () => {
 
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 0 },
-            "",
-            null,
-            "waiting",
+            filtersOf({ status: "waiting" }),
         );
         // Nothing waiting isn't a first visit.
         expect(wrapper.find(".get-started").exists()).toBe(false);
@@ -378,9 +404,7 @@ describe("LibraryPage", () => {
         await flushPromises();
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 0 },
-            "",
-            null,
-            null,
+            filtersOf(),
         );
     });
 
@@ -518,9 +542,7 @@ describe("LibraryPage", () => {
         await flushPromises();
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 24 },
-            "",
-            null,
-            null,
+            filtersOf(),
         );
 
         fetchServicesMock.mockResolvedValue(page([]));
@@ -532,9 +554,7 @@ describe("LibraryPage", () => {
         expect(fetchServicesMock).toHaveBeenCalledTimes(3);
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 0 },
-            "ledger",
-            null,
-            null,
+            filtersOf({ search: "ledger" }),
         );
         expect(wrapper.find(".no-match").text()).toBe(
             "No image services match “ledger”.",
@@ -562,9 +582,7 @@ describe("LibraryPage", () => {
         expect(wrapper.find(".clear-search").exists()).toBe(false);
         expect(fetchServicesMock).toHaveBeenLastCalledWith(
             { limit: 24, offset: 0 },
-            "",
-            null,
-            null,
+            filtersOf(),
         );
     });
 
@@ -760,6 +778,184 @@ describe("LibraryPage", () => {
                 expect(toast).toContain("“Ledger” wasn't deleted");
                 expect(toast).toContain(reason);
             }
+        });
+    });
+
+    describe("large libraries", () => {
+        it("starts from what the address asks for", async () => {
+            fetchServicesMock.mockResolvedValue(page([makeService()], 60));
+
+            const { wrapper } = await mountLibrary(
+                "/plugins/arches-iiif?search=ledger&status=draft&server=local&edited=week&order=title&page=2&view=list",
+            );
+
+            expect(fetchServicesMock).toHaveBeenLastCalledWith(
+                { limit: 24, offset: 24 },
+                filtersOf({
+                    search: "ledger",
+                    status: "draft",
+                    server: "local",
+                    editedSince: expect.any(String),
+                    order: "title",
+                }),
+            );
+            expect(
+                wrapper.find<HTMLInputElement>("input[type='search']").element
+                    .value,
+            ).toBe("ledger");
+            expect(select(wrapper, "library-order").props("modelValue")).toBe(
+                "title",
+            );
+            expect(wrapper.find(".service-table").exists()).toBe(true);
+        });
+
+        it("keeps what it shows in the address, for links back to it", async () => {
+            fetchServicesMock.mockResolvedValue(page([makeService()], 60));
+            const { wrapper, router } = await mountLibrary();
+            expect(router.currentRoute.value.query).toEqual({});
+
+            select(wrapper, "library-order").vm.$emit(
+                "update:modelValue",
+                "title-desc",
+            );
+            await flushPromises();
+            await wrapper.find(".p-paginator-next").trigger("click");
+            await flushPromises();
+
+            const query = { order: "title-desc", page: "2" };
+            expect(router.currentRoute.value.query).toEqual(query);
+            expect(libraryLocation()).toEqual({ name: "library", query });
+        });
+
+        it("sorts from the first page", async () => {
+            fetchServicesMock.mockResolvedValue(page([makeService()], 60));
+            const { wrapper } = await mountLibrary(
+                "/plugins/arches-iiif?page=2",
+            );
+            expect(optionLabels(wrapper, "library-order")).toEqual([
+                "Recently edited",
+                "Title A to Z",
+                "Title Z to A",
+                "Newest first",
+                "Oldest first",
+                "Most images",
+            ]);
+
+            select(wrapper, "library-order").vm.$emit(
+                "update:modelValue",
+                "images",
+            );
+            await flushPromises();
+
+            expect(fetchServicesMock).toHaveBeenLastCalledWith(
+                { limit: 24, offset: 0 },
+                filtersOf({ order: "images" }),
+            );
+        });
+
+        it("filters by image server and by when they were edited", async () => {
+            vi.useFakeTimers({ toFake: ["Date"] });
+            vi.setSystemTime(new Date(2027, 0, 15, 14, 30));
+            fetchServicesMock.mockResolvedValue(page([makeService()]));
+            const { wrapper } = await mountLibrary();
+            expect(optionLabels(wrapper, "library-server")).toEqual([
+                "Any server",
+                "Local Cantaloupe",
+            ]);
+            expect(optionLabels(wrapper, "library-edited")).toEqual([
+                "Any time",
+                "Today",
+                "Past 7 days",
+                "Past 30 days",
+                "Past 12 months",
+            ]);
+
+            select(wrapper, "library-server").vm.$emit(
+                "update:modelValue",
+                "local",
+            );
+            select(wrapper, "library-edited").vm.$emit(
+                "update:modelValue",
+                "day",
+            );
+            await flushPromises();
+
+            expect(fetchServicesMock).toHaveBeenLastCalledWith(
+                { limit: 24, offset: 0 },
+                filtersOf({
+                    server: "local",
+                    editedSince: new Date(2027, 0, 15).toISOString(),
+                }),
+            );
+
+            select(wrapper, "library-server").vm.$emit(
+                "update:modelValue",
+                "any",
+            );
+            select(wrapper, "library-edited").vm.$emit(
+                "update:modelValue",
+                "any",
+            );
+            await flushPromises();
+            expect(fetchServicesMock).toHaveBeenLastCalledWith(
+                { limit: 24, offset: 0 },
+                filtersOf(),
+            );
+        });
+
+        it("offers only any server when the servers can't be loaded", async () => {
+            fetchImageServersMock.mockRejectedValue(new Error("offline"));
+            fetchServicesMock.mockResolvedValue(page([makeService()]));
+
+            const { wrapper } = await mountLibrary();
+
+            expect(optionLabels(wrapper, "library-server")).toEqual([
+                "Any server",
+            ]);
+        });
+
+        it("clears every filter, keeping the order", async () => {
+            vi.useFakeTimers();
+            fetchServicesMock.mockResolvedValue(page([]));
+            const { wrapper } = await mountLibrary(
+                "/plugins/arches-iiif?search=ledger&source=remote&status=draft&server=local&edited=year&order=title",
+            );
+
+            await wrapper.find(".clear-filters").trigger("click");
+            vi.advanceTimersByTime(300);
+            await flushPromises();
+
+            expect(fetchServicesMock).toHaveBeenLastCalledWith(
+                { limit: 24, offset: 0 },
+                filtersOf({ order: "title" }),
+            );
+            expect(wrapper.find(".clear-filters").exists()).toBe(false);
+        });
+
+        it("says nothing matches the filters, beyond the source", async () => {
+            fetchServicesMock.mockResolvedValue(page([]));
+
+            const { wrapper } = await mountLibrary(
+                "/plugins/arches-iiif?edited=day",
+            );
+
+            expect(wrapper.find(".no-match").text()).toBe(
+                "No image services match these filters.",
+            );
+        });
+
+        it("shows the last page for a page past the end", async () => {
+            fetchServicesMock.mockResolvedValue(page([makeService()], 30));
+
+            const { router } = await mountLibrary(
+                "/plugins/arches-iiif?page=9",
+            );
+
+            expect(fetchServicesMock).toHaveBeenLastCalledWith(
+                { limit: 24, offset: 24 },
+                filtersOf(),
+            );
+            expect(router.currentRoute.value.query).toEqual({ page: "2" });
         });
     });
 });

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -17,6 +18,12 @@ import { useServiceDeletion } from "@/arches_iiif/composables/use-service-deleti
 import { useServiceList } from "@/arches_iiif/LibraryPage/composables/use-service-list.ts";
 import { thumbnailUrl } from "@/arches_iiif/utils/iiif-image.ts";
 import { textIn } from "@/arches_iiif/utils/language-map.ts";
+import {
+    editedSince,
+    libraryQueryOf,
+    libraryStateOf,
+    rememberLibraryQuery,
+} from "@/arches_iiif/utils/library-query.ts";
 import { plainSummary } from "@/arches_iiif/utils/summary-html.ts";
 
 import type {
@@ -25,9 +32,12 @@ import type {
 } from "@/arches_iiif/LibraryPage/types.ts";
 import type {
     Service,
+    ServiceFilters,
+    ServiceOrder,
     ServiceSource,
     ServiceStatus,
 } from "@/arches_iiif/types.ts";
+import type { EditedWithin } from "@/arches_iiif/utils/library-query.ts";
 
 const PAGE_SIZE = 24;
 const SEARCH_DELAY_MS = 300;
@@ -35,23 +45,41 @@ const COVER_SIZE = 400;
 const LOADING_CARD_COUNT = 5;
 const LAYOUT_STORAGE_KEY = "arches-iiif.library-layout";
 
+const route = useRoute();
+const router = useRouter();
 const { $gettext, interpolate, current } = useGettext();
 
-const searchText = ref("");
-const search = ref("");
-const source = ref<ServiceSource | null>(null);
-const status = ref<ServiceStatus | null>(null);
-const page = ref(0);
+// What the address asks for: returning to the library shows it as it was.
+const asked = libraryStateOf(route.query);
+
+const searchText = ref(asked.search);
+const search = ref(asked.search);
+const source = ref<ServiceSource | null>(asked.source);
+const status = ref<ServiceStatus | null>(asked.status);
+const server = ref<string | null>(asked.server);
+const edited = ref<EditedWithin | null>(asked.edited);
+const order = ref<ServiceOrder>(asked.order);
+const page = ref(asked.page);
 const layout = ref<LibraryLayout>(
-    localStorage.getItem(LAYOUT_STORAGE_KEY) === "list" ? "list" : "gallery",
+    asked.layout ??
+        (localStorage.getItem(LAYOUT_STORAGE_KEY) === "list"
+            ? "list"
+            : "gallery"),
 );
 
+const filters = computed((): ServiceFilters => ({
+    search: search.value,
+    source: source.value,
+    status: status.value,
+    server: server.value,
+    editedSince: edited.value ? editedSince(edited.value, new Date()) : null,
+    order: order.value,
+}));
+
 const { services, count, isLoading, error, reload } = useServiceList(
-    search,
+    filters,
     page,
     PAGE_SIZE,
-    source,
-    status,
 );
 const deletion = useServiceDeletion(reload);
 
@@ -79,7 +107,22 @@ const isFiltering = computed(
     (): boolean =>
         search.value.trim() !== "" ||
         source.value !== null ||
-        status.value !== null,
+        status.value !== null ||
+        server.value !== null ||
+        edited.value !== null,
+);
+
+const libraryQuery = computed(() =>
+    libraryQueryOf({
+        search: search.value,
+        source: source.value,
+        status: status.value,
+        server: server.value,
+        edited: edited.value,
+        order: order.value,
+        page: page.value,
+        layout: layout.value,
+    }),
 );
 const isFirstVisit = computed(
     (): boolean =>
@@ -104,7 +147,9 @@ const noMatchText = computed((): string => {
             search: search.value.trim(),
         });
     }
-    return status.value === null
+    const onlySource =
+        status.value === null && server.value === null && edited.value === null;
+    return onlySource
         ? $gettext("No image services come from there.")
         : $gettext("No image services match these filters.");
 });
@@ -118,9 +163,27 @@ watch(searchText, (text) => {
     }, SEARCH_DELAY_MS);
 });
 
-watch([source, status], () => {
+watch([source, status, server, edited, order], () => {
     page.value = 0;
 });
+
+// A page past the end, say after deletions or from an old address: the
+// last page instead.
+watch([count, isLoading], () => {
+    const lastPage = Math.max(0, Math.ceil(count.value / PAGE_SIZE) - 1);
+    if (!isLoading.value && page.value > lastPage) {
+        page.value = lastPage;
+    }
+});
+
+watch(
+    libraryQuery,
+    (query) => {
+        rememberLibraryQuery(query);
+        void router.replace({ query });
+    },
+    { immediate: true },
+);
 
 watch(layout, (mode) => {
     localStorage.setItem(LAYOUT_STORAGE_KEY, mode);
@@ -169,6 +232,9 @@ function requestDelete(serviceId: string): void {
                 v-model:search="searchText"
                 v-model:source="source"
                 v-model:status="status"
+                v-model:server="server"
+                v-model:edited="edited"
+                v-model:order="order"
                 v-model:layout="layout"
             />
 

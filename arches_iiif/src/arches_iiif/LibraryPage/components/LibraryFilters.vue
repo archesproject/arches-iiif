@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from "vue";
+import { computed, ref, useTemplateRef, watchEffect } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import IconField from "openvue/iconfield";
@@ -8,8 +8,16 @@ import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 import SelectButton from "openvue/selectbutton";
 
+import { fetchImageServers } from "@/arches_iiif/api.ts";
+
 import type { LibraryLayout } from "@/arches_iiif/LibraryPage/types.ts";
-import type { ServiceSource, ServiceStatus } from "@/arches_iiif/types.ts";
+import type {
+    ImageServer,
+    ServiceOrder,
+    ServiceSource,
+    ServiceStatus,
+} from "@/arches_iiif/types.ts";
+import type { EditedWithin } from "@/arches_iiif/utils/library-query.ts";
 
 interface SearchInput {
     $el: HTMLInputElement;
@@ -17,6 +25,9 @@ interface SearchInput {
 
 const STATUS_SELECT_ID = "library-status";
 const SOURCE_SELECT_ID = "library-source";
+const SERVER_SELECT_ID = "library-server";
+const EDITED_SELECT_ID = "library-edited";
+const ORDER_SELECT_ID = "library-order";
 const ANY = "any";
 
 const search = defineModel<string>("search", { required: true });
@@ -25,10 +36,17 @@ const layout = defineModel<LibraryLayout>("layout", { required: true });
 const source = defineModel<ServiceSource | null>("source", { required: true });
 // null: any status.
 const status = defineModel<ServiceStatus | null>("status", { required: true });
+// null: any server. Otherwise a server's id.
+const server = defineModel<string | null>("server", { required: true });
+// null: any time.
+const edited = defineModel<EditedWithin | null>("edited", { required: true });
+const order = defineModel<ServiceOrder>("order", { required: true });
 
 const { $gettext } = useGettext();
 
 const searchInput = useTemplateRef<SearchInput>("searchInput");
+
+const servers = ref<ImageServer[]>([]);
 
 const layoutOptions = computed(() => [
     { label: $gettext("Gallery"), value: "gallery", icon: "pi pi-th-large" },
@@ -66,97 +84,234 @@ const sourceOptions = computed(() => [
     { label: $gettext("Remote (imported)"), value: "remote" },
 ]);
 
+const serverOptions = computed(() => [
+    { label: $gettext("Any server"), value: ANY },
+    ...servers.value.map((candidate) => ({
+        label: candidate.name,
+        value: candidate.id,
+    })),
+]);
+
+const serverChoice = computed({
+    get: (): string => server.value ?? ANY,
+    set: (value: string) => {
+        server.value = value === ANY ? null : value;
+    },
+});
+
+const editedOptions = computed(() => [
+    { label: $gettext("Any time"), value: ANY },
+    { label: $gettext("Today"), value: "day" },
+    { label: $gettext("Past 7 days"), value: "week" },
+    { label: $gettext("Past 30 days"), value: "month" },
+    { label: $gettext("Past 12 months"), value: "year" },
+]);
+
+const editedChoice = computed({
+    get: (): string => edited.value ?? ANY,
+    set: (value: string) => {
+        edited.value = value === ANY ? null : (value as EditedWithin);
+    },
+});
+
+const orderOptions = computed(() => [
+    { label: $gettext("Recently edited"), value: "edited" },
+    { label: $gettext("Title A to Z"), value: "title" },
+    { label: $gettext("Title Z to A"), value: "title-desc" },
+    { label: $gettext("Newest first"), value: "newest" },
+    { label: $gettext("Oldest first"), value: "oldest" },
+    { label: $gettext("Most images"), value: "images" },
+]);
+
+const isFiltering = computed(
+    (): boolean =>
+        search.value.trim() !== "" ||
+        status.value !== null ||
+        source.value !== null ||
+        server.value !== null ||
+        edited.value !== null,
+);
+
+watchEffect(async () => {
+    try {
+        servers.value = await fetchImageServers();
+    } catch {
+        // Only "Any server" then; the list itself still loads.
+        servers.value = [];
+    }
+});
+
 // Empties the search and puts the cursor back in it. The button shows only
 // beside the input, so the input is there.
 function clearSearch(): void {
     search.value = "";
     (searchInput.value as SearchInput).$el.focus();
 }
+
+// Every filter back to any; the order and layout stay.
+function clearFilters(): void {
+    search.value = "";
+    status.value = null;
+    source.value = null;
+    server.value = null;
+    edited.value = null;
+}
 </script>
 
 <template>
     <div class="library-filters">
-        <IconField class="search">
-            <InputIcon class="pi pi-search" />
-            <InputText
-                ref="searchInput"
-                v-model="search"
-                type="search"
-                :placeholder="
-                    $gettext('Search titles, descriptions, image names…')
-                "
-                :aria-label="$gettext('Search image services')"
-            />
-            <InputIcon
-                v-if="search !== ''"
-                class="clear-search"
-            >
-                <button
-                    type="button"
-                    :title="$gettext('Clear the search')"
-                    :aria-label="$gettext('Clear the search')"
-                    @click="clearSearch"
+        <div class="search-row">
+            <IconField class="search">
+                <InputIcon class="pi pi-search" />
+                <InputText
+                    ref="searchInput"
+                    v-model="search"
+                    type="search"
+                    :placeholder="
+                        $gettext('Search titles, summaries, status and source…')
+                    "
+                    :aria-label="$gettext('Search image services')"
+                />
+                <InputIcon
+                    v-if="search !== ''"
+                    class="clear-search"
                 >
+                    <button
+                        type="button"
+                        :title="$gettext('Clear the search')"
+                        :aria-label="$gettext('Clear the search')"
+                        @click="clearSearch"
+                    >
+                        <i
+                            class="pi pi-times"
+                            aria-hidden="true"
+                        />
+                    </button>
+                </InputIcon>
+            </IconField>
+
+            <span class="filter">
+                <label :for="ORDER_SELECT_ID">{{ $gettext("Sort") }}</label>
+                <Select
+                    v-model="order"
+                    option-label="label"
+                    option-value="value"
+                    :input-id="ORDER_SELECT_ID"
+                    :options="orderOptions"
+                />
+            </span>
+
+            <SelectButton
+                v-model="layout"
+                class="layout"
+                option-label="label"
+                option-value="value"
+                :options="layoutOptions"
+                :allow-empty="false"
+                :aria-label="$gettext('Layout')"
+            >
+                <template #option="{ option }">
                     <i
-                        class="pi pi-times"
+                        :class="option.icon"
                         aria-hidden="true"
                     />
-                </button>
-            </InputIcon>
-        </IconField>
+                    <span>{{ option.label }}</span>
+                </template>
+            </SelectButton>
+        </div>
 
-        <span class="filter">
-            <label :for="STATUS_SELECT_ID">{{ $gettext("Status") }}</label>
-            <Select
-                v-model="statusChoice"
-                option-label="label"
-                option-value="value"
-                :input-id="STATUS_SELECT_ID"
-                :options="statusOptions"
-            />
-        </span>
-
-        <span class="filter">
-            <label :for="SOURCE_SELECT_ID">{{ $gettext("Source") }}</label>
-            <Select
-                v-model="sourceChoice"
-                option-label="label"
-                option-value="value"
-                :input-id="SOURCE_SELECT_ID"
-                :options="sourceOptions"
-            />
-        </span>
-
-        <SelectButton
-            v-model="layout"
-            class="layout"
-            option-label="label"
-            option-value="value"
-            :options="layoutOptions"
-            :allow-empty="false"
-            :aria-label="$gettext('Layout')"
+        <div
+            class="filter-row"
+            role="group"
+            :aria-label="$gettext('Filters')"
         >
-            <template #option="{ option }">
-                <i
-                    :class="option.icon"
-                    aria-hidden="true"
+            <span class="filter">
+                <label :for="STATUS_SELECT_ID">{{ $gettext("Status") }}</label>
+                <Select
+                    v-model="statusChoice"
+                    option-label="label"
+                    option-value="value"
+                    :input-id="STATUS_SELECT_ID"
+                    :options="statusOptions"
                 />
-                <span>{{ option.label }}</span>
-            </template>
-        </SelectButton>
+            </span>
+
+            <span class="filter">
+                <label :for="SOURCE_SELECT_ID">{{ $gettext("Source") }}</label>
+                <Select
+                    v-model="sourceChoice"
+                    option-label="label"
+                    option-value="value"
+                    :input-id="SOURCE_SELECT_ID"
+                    :options="sourceOptions"
+                />
+            </span>
+
+            <span class="filter">
+                <label :for="SERVER_SELECT_ID">{{ $gettext("Server") }}</label>
+                <Select
+                    v-model="serverChoice"
+                    option-label="label"
+                    option-value="value"
+                    :input-id="SERVER_SELECT_ID"
+                    :options="serverOptions"
+                />
+            </span>
+
+            <span class="filter">
+                <label :for="EDITED_SELECT_ID">{{ $gettext("Edited") }}</label>
+                <Select
+                    v-model="editedChoice"
+                    option-label="label"
+                    option-value="value"
+                    :input-id="EDITED_SELECT_ID"
+                    :options="editedOptions"
+                />
+            </span>
+
+            <button
+                v-if="isFiltering"
+                class="clear-filters"
+                type="button"
+                @click="clearFilters"
+            >
+                {{ $gettext("Clear filters") }}
+            </button>
+        </div>
     </div>
 </template>
 
 <style scoped>
 .library-filters {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1.2rem;
+    flex-direction: column;
+    gap: 1rem;
     padding: 1rem 1.2rem;
     border: 0.1rem solid var(--iiif-card-border);
     border-radius: var(--p-content-border-radius);
     background: var(--p-content-background);
+}
+
+.library-filters .search-row,
+.library-filters .filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.2rem;
+}
+
+.library-filters .clear-filters {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-size: 1.3rem;
+    cursor: pointer;
+}
+
+.library-filters .clear-filters:hover {
+    text-decoration: underline;
 }
 
 .library-filters .search {

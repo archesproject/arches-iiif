@@ -19,6 +19,7 @@ import PreviewManifestDialog from "@/arches_iiif/ServicePage/components/PreviewM
 import ServiceHeader from "@/arches_iiif/ServicePage/components/ServiceHeader.vue";
 
 import { ApiError, fetchService, onServiceEdited } from "@/arches_iiif/api.ts";
+import { useLibraryLink } from "@/arches_iiif/composables/use-library-link.ts";
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { opensOnViewer } from "@/arches_iiif/ServicePage/size-bands.ts";
 import { noFilters } from "@/arches_iiif/ServicePage/image-filters.ts";
@@ -44,6 +45,7 @@ const props = defineProps<{
 const { $gettext, current } = useGettext();
 const route = useRoute();
 const router = useRouter();
+const libraryLink = useLibraryLink();
 const { hostOf, hostName, checkedText } = useSourceWording();
 
 const service = ref<Service | null>(null);
@@ -194,7 +196,7 @@ function applyService(changed: Service): void {
             v-else
             class="header-placeholder"
         >
-            <router-link :to="{ name: routeNames.library }">
+            <router-link :to="libraryLink">
                 {{ $gettext("Image services") }}
             </router-link>
             <Skeleton
