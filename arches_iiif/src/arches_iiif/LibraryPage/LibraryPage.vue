@@ -157,11 +157,7 @@ function requestDelete(serviceId: string): void {
             <div class="intro-text">
                 <h1 class="title">{{ $gettext("Image services") }}</h1>
                 <p class="subtitle">
-                    {{
-                        $gettext(
-                            "IIIF manifests, the images they serve, and the resources that use them.",
-                        )
-                    }}
+                    {{ $gettext("IIIF manifests and the images they serve.") }}
                 </p>
             </div>
         </div>
