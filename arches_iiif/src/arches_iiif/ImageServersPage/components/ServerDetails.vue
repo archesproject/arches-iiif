@@ -381,353 +381,367 @@ function showMoreUsed(): void {
         class="server-details"
         :aria-label="$gettext('Server details')"
     >
-        <div class="summary">
-            <div class="title-row">
-                <h2>{{ props.server.name }}</h2>
-                <span
-                    v-for="tag in tags"
-                    :key="tag.label"
-                    class="server-tag"
-                    :class="tag.kind"
+        <div class="details-body">
+            <div class="summary">
+                <div class="title-row">
+                    <h2>{{ props.server.name }}</h2>
+                    <span
+                        v-for="tag in tags"
+                        :key="tag.label"
+                        class="server-tag"
+                        :class="tag.kind"
+                    >
+                        {{ tag.label }}
+                    </span>
+                </div>
+                <div
+                    v-if="isPartner"
+                    class="partner-note"
+                    role="note"
                 >
-                    {{ tag.label }}
-                </span>
+                    {{ partnerNote }}
+                </div>
+
+                <div class="block">
+                    <h3>{{ $gettext("Connection") }}</h3>
+                    <CheckList
+                        v-if="checks.length"
+                        :checks="checks"
+                    />
+                    <span
+                        v-else
+                        class="muted"
+                    >
+                        {{ $gettext("Not tested yet.") }}
+                    </span>
+                </div>
             </div>
-            <div
-                v-if="isPartner"
-                class="partner-note"
-                role="note"
-            >
-                {{ partnerNote }}
+
+            <div class="fields">
+                <label class="field">
+                    <span>{{
+                        isPartner
+                            ? $gettext("Name in Arches")
+                            : $gettext("Name")
+                    }}</span>
+                    <InputText
+                        v-model="draft.name"
+                        :readonly="!props.canChange"
+                        :invalid="!!props.fieldErrors.name"
+                    />
+                    <span
+                        v-if="props.fieldErrors.name"
+                        class="error"
+                    >
+                        {{ props.fieldErrors.name }}
+                    </span>
+                    <span
+                        v-else-if="isPartner"
+                        class="hint"
+                    >
+                        {{ $gettext("Only used inside Arches") }}
+                    </span>
+                </label>
+                <label
+                    v-if="isPartner"
+                    class="field"
+                >
+                    <span>{{ $gettext("Owner") }}</span>
+                    <InputText
+                        v-model="draft.owner"
+                        :readonly="!props.canChange"
+                    />
+                </label>
+                <label
+                    v-else
+                    class="field"
+                >
+                    <span>{{ $gettext("Internal URL") }}</span>
+                    <InputText
+                        v-model="draft.internal_url"
+                        class="mono"
+                        :readonly="!props.canChange"
+                        :invalid="!!props.fieldErrors.internal_url"
+                    />
+                    <span
+                        v-if="props.fieldErrors.internal_url"
+                        class="error"
+                    >
+                        {{ props.fieldErrors.internal_url }}
+                    </span>
+                    <span
+                        v-else
+                        class="hint"
+                    >
+                        {{
+                            $gettext(
+                                "How Arches reaches the server, if not at its public URL",
+                            )
+                        }}
+                    </span>
+                </label>
+                <label class="field">
+                    <span>{{
+                        isPartner
+                            ? $gettext("Base URL")
+                            : $gettext("Public URL")
+                    }}</span>
+                    <InputText
+                        v-model="draft.base_url"
+                        class="mono"
+                        :readonly="!props.canChange"
+                        :invalid="!!props.fieldErrors.base_url"
+                    />
+                    <span
+                        v-if="props.fieldErrors.base_url"
+                        class="error"
+                    >
+                        {{ props.fieldErrors.base_url }}
+                    </span>
+                    <span
+                        v-else
+                        class="hint"
+                    >
+                        {{
+                            isPartner
+                                ? $gettext(
+                                      "Images are requested straight from here",
+                                  )
+                                : $gettext(
+                                      "What viewers and manifests use. Images already added keep their address.",
+                                  )
+                        }}
+                    </span>
+                </label>
+                <label
+                    v-if="isPartner"
+                    class="field"
+                >
+                    <span>{{ $gettext("Contact") }}</span>
+                    <InputText
+                        v-model="draft.contact"
+                        :readonly="!props.canChange"
+                    />
+                    <span class="hint">
+                        {{ $gettext("Who to ask about changes") }}
+                    </span>
+                </label>
+                <label
+                    v-else
+                    class="field"
+                >
+                    <span>{{ $gettext("Images are stored in") }}</span>
+                    <InputText
+                        v-model="draft.upload_directory"
+                        class="mono"
+                        :readonly="!props.canChange"
+                        :invalid="!!props.fieldErrors.upload_directory"
+                    />
+                    <span
+                        v-if="props.fieldErrors.upload_directory"
+                        class="error"
+                    >
+                        {{ props.fieldErrors.upload_directory }}
+                    </span>
+                    <span
+                        v-else
+                        class="hint"
+                    >
+                        {{
+                            $gettext(
+                                "Where new uploads go. Leave it empty if this server doesn’t take uploads.",
+                            )
+                        }}
+                    </span>
+                </label>
+                <label class="field">
+                    <span>{{ $gettext("Image API version") }}</span>
+                    <Select
+                        v-model="draft.api_version"
+                        option-label="label"
+                        option-value="value"
+                        :options="apiOptions"
+                        :disabled="!props.canChange"
+                    />
+                    <span class="hint">
+                        {{
+                            $gettext(
+                                "The version manifests ask this server for",
+                            )
+                        }}
+                    </span>
+                </label>
+                <div
+                    v-if="!isPartner"
+                    class="field default-field"
+                >
+                    <span>{{ $gettext("Default for new services") }}</span>
+                    <span class="checkbox-row">
+                        <Checkbox
+                            v-model="draft.is_default"
+                            input-id="server-default"
+                            :binary="true"
+                            :disabled="!props.canChange"
+                        />
+                        <label for="server-default">
+                            {{
+                                $gettext(
+                                    "New uploads go here when none is chosen",
+                                )
+                            }}
+                        </label>
+                    </span>
+                </div>
+                <div
+                    v-if="isPartner"
+                    class="field"
+                >
+                    <span>{{ $gettext("Login") }}</span>
+                    <LaterFeature :message="laterFeatures.partnerLogin">
+                        <InputText
+                            :model-value="$gettext('None')"
+                            :disabled="true"
+                            :aria-label="$gettext('Login')"
+                        />
+                    </LaterFeature>
+                    <span class="hint">
+                        {{ $gettext("Or API token, or IIIF Authentication") }}
+                    </span>
+                </div>
+                <div
+                    v-if="isPartner"
+                    class="field"
+                >
+                    <span>{{ $gettext("Check it every") }}</span>
+                    <LaterFeature :message="laterFeatures.scheduledChecks">
+                        <InputText
+                            :model-value="$gettext('Day')"
+                            :disabled="true"
+                            :aria-label="$gettext('Check it every')"
+                        />
+                    </LaterFeature>
+                    <span class="hint">
+                        {{ $gettext("Warns you if it goes offline") }}
+                    </span>
+                </div>
             </div>
 
             <div class="block">
-                <h3>{{ $gettext("Connection") }}</h3>
-                <CheckList
-                    v-if="checks.length"
-                    :checks="checks"
-                />
+                <h3>{{ $gettext("What Arches can do here") }}</h3>
+                <ul class="capabilities">
+                    <li
+                        v-for="capability in capabilities"
+                        :key="capability.text"
+                        :class="{ allowed: capability.allowed }"
+                    >
+                        <span
+                            class="capability-icon"
+                            aria-hidden="true"
+                        >
+                            {{ capability.allowed ? "✓" : "–" }}
+                        </span>
+                        <span>{{ capability.text }}</span>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="block">
+                <div class="used-header">
+                    <h3>{{ usedTitle }}</h3>
+                    <template v-if="props.server.service_count > 1">
+                        <IconField class="used-filter">
+                            <InputIcon class="pi pi-filter" />
+                            <InputText
+                                :id="USED_FILTER_ID"
+                                v-model="usedFilter"
+                                type="search"
+                                size="small"
+                                :placeholder="$gettext('Filter services')"
+                                :aria-label="$gettext('Filter the services')"
+                            />
+                            <InputIcon
+                                v-if="usedFilter !== ''"
+                                class="clear-filter"
+                            >
+                                <button
+                                    type="button"
+                                    :title="$gettext('Clear the filter')"
+                                    :aria-label="$gettext('Clear the filter')"
+                                    @click="clearUsedFilter"
+                                >
+                                    <i
+                                        class="pi pi-times"
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </InputIcon>
+                        </IconField>
+                        <span class="used-order">
+                            <label :for="USED_ORDER_ID">
+                                {{ $gettext("Order") }}
+                            </label>
+                            <Select
+                                v-model="usedOrder"
+                                class="order-select"
+                                option-label="label"
+                                option-value="value"
+                                size="small"
+                                :input-id="USED_ORDER_ID"
+                                :options="orderOptions"
+                            />
+                        </span>
+                    </template>
+                </div>
                 <span
-                    v-else
+                    v-if="props.server.service_count === 0"
                     class="muted"
                 >
-                    {{ $gettext("Not tested yet.") }}
-                </span>
-            </div>
-        </div>
-
-        <div class="fields">
-            <label class="field">
-                <span>{{
-                    isPartner ? $gettext("Name in Arches") : $gettext("Name")
-                }}</span>
-                <InputText
-                    v-model="draft.name"
-                    :readonly="!props.canChange"
-                    :invalid="!!props.fieldErrors.name"
-                />
-                <span
-                    v-if="props.fieldErrors.name"
-                    class="error"
-                >
-                    {{ props.fieldErrors.name }}
+                    {{ $gettext("No services use this server yet.") }}
                 </span>
                 <span
-                    v-else-if="isPartner"
-                    class="hint"
+                    v-else-if="isFilteredOut"
+                    class="muted no-match"
                 >
-                    {{ $gettext("Only used inside Arches") }}
+                    {{ noMatchText }}
                 </span>
-            </label>
-            <label
-                v-if="isPartner"
-                class="field"
-            >
-                <span>{{ $gettext("Owner") }}</span>
-                <InputText
-                    v-model="draft.owner"
-                    :readonly="!props.canChange"
-                />
-            </label>
-            <label
-                v-else
-                class="field"
-            >
-                <span>{{ $gettext("Internal URL") }}</span>
-                <InputText
-                    v-model="draft.internal_url"
-                    class="mono"
-                    :readonly="!props.canChange"
-                    :invalid="!!props.fieldErrors.internal_url"
-                />
-                <span
-                    v-if="props.fieldErrors.internal_url"
-                    class="error"
+                <ul
+                    v-else-if="used"
+                    class="used-list"
                 >
-                    {{ props.fieldErrors.internal_url }}
-                </span>
-                <span
-                    v-else
-                    class="hint"
-                >
-                    {{
-                        $gettext(
-                            "How Arches reaches the server, if not at its public URL",
-                        )
-                    }}
-                </span>
-            </label>
-            <label class="field">
-                <span>{{
-                    isPartner ? $gettext("Base URL") : $gettext("Public URL")
-                }}</span>
-                <InputText
-                    v-model="draft.base_url"
-                    class="mono"
-                    :readonly="!props.canChange"
-                    :invalid="!!props.fieldErrors.base_url"
-                />
-                <span
-                    v-if="props.fieldErrors.base_url"
-                    class="error"
-                >
-                    {{ props.fieldErrors.base_url }}
-                </span>
-                <span
-                    v-else
-                    class="hint"
-                >
-                    {{
-                        isPartner
-                            ? $gettext(
-                                  "Images are requested straight from here",
-                              )
-                            : $gettext(
-                                  "What viewers and manifests use. Images already added keep their address.",
-                              )
-                    }}
-                </span>
-            </label>
-            <label
-                v-if="isPartner"
-                class="field"
-            >
-                <span>{{ $gettext("Contact") }}</span>
-                <InputText
-                    v-model="draft.contact"
-                    :readonly="!props.canChange"
-                />
-                <span class="hint">
-                    {{ $gettext("Who to ask about changes") }}
-                </span>
-            </label>
-            <label
-                v-else
-                class="field"
-            >
-                <span>{{ $gettext("Images are stored in") }}</span>
-                <InputText
-                    v-model="draft.upload_directory"
-                    class="mono"
-                    :readonly="!props.canChange"
-                    :invalid="!!props.fieldErrors.upload_directory"
-                />
-                <span
-                    v-if="props.fieldErrors.upload_directory"
-                    class="error"
-                >
-                    {{ props.fieldErrors.upload_directory }}
-                </span>
-                <span
-                    v-else
-                    class="hint"
-                >
-                    {{
-                        $gettext(
-                            "Where new uploads go. Leave it empty if this server doesn’t take uploads.",
-                        )
-                    }}
-                </span>
-            </label>
-            <label class="field">
-                <span>{{ $gettext("Image API version") }}</span>
-                <Select
-                    v-model="draft.api_version"
-                    option-label="label"
-                    option-value="value"
-                    :options="apiOptions"
-                    :disabled="!props.canChange"
-                />
-                <span class="hint">
-                    {{ $gettext("The version manifests ask this server for") }}
-                </span>
-            </label>
-            <div
-                v-if="!isPartner"
-                class="field default-field"
-            >
-                <span>{{ $gettext("Default for new services") }}</span>
-                <span class="checkbox-row">
-                    <Checkbox
-                        v-model="draft.is_default"
-                        input-id="server-default"
-                        :binary="true"
-                        :disabled="!props.canChange"
-                    />
-                    <label for="server-default">
-                        {{
-                            $gettext("New uploads go here when none is chosen")
-                        }}
-                    </label>
-                </span>
-            </div>
-            <div
-                v-if="isPartner"
-                class="field"
-            >
-                <span>{{ $gettext("Login") }}</span>
-                <LaterFeature :message="laterFeatures.partnerLogin">
-                    <InputText
-                        :model-value="$gettext('None')"
-                        :disabled="true"
-                        :aria-label="$gettext('Login')"
-                    />
-                </LaterFeature>
-                <span class="hint">
-                    {{ $gettext("Or API token, or IIIF Authentication") }}
-                </span>
-            </div>
-            <div
-                v-if="isPartner"
-                class="field"
-            >
-                <span>{{ $gettext("Check it every") }}</span>
-                <LaterFeature :message="laterFeatures.scheduledChecks">
-                    <InputText
-                        :model-value="$gettext('Day')"
-                        :disabled="true"
-                        :aria-label="$gettext('Check it every')"
-                    />
-                </LaterFeature>
-                <span class="hint">
-                    {{ $gettext("Warns you if it goes offline") }}
-                </span>
-            </div>
-        </div>
-
-        <div class="block">
-            <h3>{{ $gettext("What Arches can do here") }}</h3>
-            <ul class="capabilities">
-                <li
-                    v-for="capability in capabilities"
-                    :key="capability.text"
-                    :class="{ allowed: capability.allowed }"
-                >
-                    <span
-                        class="capability-icon"
-                        aria-hidden="true"
+                    <li
+                        v-for="row in used"
+                        :key="row.id"
                     >
-                        {{ capability.allowed ? "✓" : "–" }}
-                    </span>
-                    <span>{{ capability.text }}</span>
-                </li>
-            </ul>
-        </div>
-
-        <div class="block">
-            <div class="used-header">
-                <h3>{{ usedTitle }}</h3>
-                <template v-if="props.server.service_count > 1">
-                    <IconField class="used-filter">
-                        <InputIcon class="pi pi-filter" />
-                        <InputText
-                            :id="USED_FILTER_ID"
-                            v-model="usedFilter"
-                            type="search"
-                            size="small"
-                            :placeholder="$gettext('Filter services')"
-                            :aria-label="$gettext('Filter the services')"
-                        />
-                        <InputIcon
-                            v-if="usedFilter !== ''"
-                            class="clear-filter"
+                        <router-link
+                            :to="{
+                                name: routeNames.service,
+                                params: { serviceId: row.id },
+                            }"
                         >
-                            <button
-                                type="button"
-                                :title="$gettext('Clear the filter')"
-                                :aria-label="$gettext('Clear the filter')"
-                                @click="clearUsedFilter"
-                            >
-                                <i
-                                    class="pi pi-times"
-                                    aria-hidden="true"
-                                />
-                            </button>
-                        </InputIcon>
-                    </IconField>
-                    <span class="used-order">
-                        <label :for="USED_ORDER_ID">
-                            {{ $gettext("Order") }}
-                        </label>
-                        <Select
-                            v-model="usedOrder"
-                            class="order-select"
-                            option-label="label"
-                            option-value="value"
-                            size="small"
-                            :input-id="USED_ORDER_ID"
-                            :options="orderOptions"
-                        />
-                    </span>
-                </template>
-            </div>
-            <span
-                v-if="props.server.service_count === 0"
-                class="muted"
-            >
-                {{ $gettext("No services use this server yet.") }}
-            </span>
-            <span
-                v-else-if="isFilteredOut"
-                class="muted no-match"
-            >
-                {{ noMatchText }}
-            </span>
-            <ul
-                v-else-if="used"
-                class="used-list"
-            >
-                <li
-                    v-for="row in used"
-                    :key="row.id"
+                            {{ row.title }}
+                        </router-link>
+                        <span class="muted">{{ row.how }}</span>
+                    </li>
+                </ul>
+                <div
+                    v-if="hasMoreUsed"
+                    class="used-more"
                 >
-                    <router-link
-                        :to="{
-                            name: routeNames.service,
-                            params: { serviceId: row.id },
-                        }"
-                    >
-                        {{ row.title }}
-                    </router-link>
-                    <span class="muted">{{ row.how }}</span>
-                </li>
-            </ul>
-            <div
-                v-if="hasMoreUsed"
-                class="used-more"
-            >
-                <span class="muted">{{ shownText }}</span>
-                <Button
-                    variant="outlined"
-                    size="small"
-                    :label="$gettext('Show more')"
-                    :loading="isLoadingMore"
-                    @click="showMoreUsed"
-                />
+                    <span class="muted">{{ shownText }}</span>
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        :label="$gettext('Show more')"
+                        :loading="isLoadingMore"
+                        @click="showMoreUsed"
+                    />
+                </div>
             </div>
         </div>
 
-        <div class="actions">
+        <!-- Stays in view at the bottom of the window, however long the
+             list of services using the server grows. -->
+        <footer class="actions">
             <Button
                 variant="outlined"
                 :label="$gettext('Test connection')"
@@ -758,7 +772,7 @@ function showMoreUsed(): void {
                     @click="emit(SAVE_REQUESTED_EVENT, changes)"
                 />
             </span>
-        </div>
+        </footer>
     </section>
 </template>
 
@@ -767,12 +781,17 @@ function showMoreUsed(): void {
     display: flex;
     flex: 999 1 52rem;
     flex-direction: column;
-    gap: 2rem;
     min-inline-size: 0;
-    padding: 1.8rem 2.2rem;
     border: 0.1rem solid var(--iiif-card-border);
     border-radius: 0.4rem;
     background: var(--p-content-background);
+}
+
+.server-details .details-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    padding: 1.8rem 2.2rem;
 }
 
 /* The title row sits right over the connection checks. */
@@ -1005,12 +1024,17 @@ function showMoreUsed(): void {
 }
 
 .server-details .actions {
+    position: sticky;
+    inset-block-end: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.8rem;
-    padding-block-start: 1.4rem;
+    padding: 1.2rem 2.2rem;
     border-block-start: 0.1rem solid var(--p-content-border-color);
+    border-end-start-radius: 0.4rem;
+    border-end-end-radius: 0.4rem;
+    background: var(--p-content-background);
 }
 
 .server-details .test-message {

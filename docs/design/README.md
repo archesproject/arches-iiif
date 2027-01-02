@@ -188,7 +188,7 @@ The header's **Preview manifest**, on every tab of a service made here, opens `P
 
 ## Image servers
 
-The Image servers page follows SrvLocal and SrvRemote: the servers in two groups on the left (managed by this Arches, partners), and the one picked on the right ([Image servers](../image-servers.md#the-image-servers-page)). The page tests every server when it opens, so a card shows "Checking…" until its result is in, then the app bar counts the servers online. A partner's card says Arches only reads from it, and its Login and scheduled-check fields are shown disabled until the releases that bring them.
+The Image servers page follows SrvLocal and SrvRemote: the servers in two groups on the left (managed by this Arches, partners), and the one picked on the right ([Image servers](../image-servers.md#the-image-servers-page)). The page tests every server when it opens, so a card shows "Checking…" until its result is in, then the app bar counts the servers online. A partner's card says Arches only reads from it, and its Login and scheduled-check fields are shown disabled until the releases that bring them. The details card's **Test connection**, **Remove** and **Save** sit in a footer that sticks to the bottom of the window, so a server used by hundreds of services can be changed without scrolling past its list.
 
 The boards give the delete capability as allowed for a local server; Arches never deletes image files (removing an image leaves its file, see [Uploading images](../uploads.md)), so the page says "Delete: Arches leaves image files in place". SrvAdd's "Route through Arches proxy" is shown disabled: Phase 6 checks CORS and warns, and the proxy comes later.
 
