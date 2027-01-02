@@ -6,10 +6,11 @@ import Button from "openvue/button";
 import TrashButton from "@/arches_iiif/components/TrashButton.vue";
 
 const SAVE_REQUESTED_EVENT = "save-requested" as const;
+const CANCEL_REQUESTED_EVENT = "cancel-requested" as const;
 const DELETE_REQUESTED_EVENT = "delete-requested" as const;
 
 // The selected section beside the outline: where it is, its name and
-// images, Save and Delete for an editable one, then its editor (the
+// images, Save, Cancel and Delete for an editable one, then its editor (the
 // default slot).
 const props = defineProps<{
     // The sections it is inside, such as "Vol. 2 › Letters"; blank at the
@@ -21,10 +22,13 @@ const props = defineProps<{
     isSaving: boolean;
     // Just saved by its Save.
     isSaved: boolean;
+    // The editor holds typing not saved yet, for Cancel to put back.
+    hasEdits: boolean;
 }>();
 
 const emit = defineEmits<{
     (event: typeof SAVE_REQUESTED_EVENT): void;
+    (event: typeof CANCEL_REQUESTED_EVENT): void;
     (event: typeof DELETE_REQUESTED_EVENT): void;
 }>();
 
@@ -78,6 +82,17 @@ const { $gettext, interpolate } = useGettext();
                     :disabled="props.isSaving"
                     @mousedown.prevent
                     @click="emit(SAVE_REQUESTED_EVENT)"
+                />
+                <!-- Also keeps the focus: leaving a field would save it. -->
+                <Button
+                    class="cancel"
+                    size="small"
+                    severity="secondary"
+                    variant="outlined"
+                    :label="$gettext('Cancel')"
+                    :disabled="!props.hasEdits || props.isSaving"
+                    @mousedown.prevent
+                    @click="emit(CANCEL_REQUESTED_EVENT)"
                 />
                 <TrashButton
                     class="delete"

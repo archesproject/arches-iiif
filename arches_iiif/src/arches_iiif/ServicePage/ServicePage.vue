@@ -186,10 +186,6 @@ function applyService(changed: Service): void {
             :is-publish-tab="route.name === routeNames.servicePublish"
             :is-linked="service.is_linked"
             :source-url="service.source_url"
-            :can-save="edits?.hasChanges.value ?? false"
-            :is-saving="edits?.isSaving.value ?? false"
-            :has-edits="edits !== null"
-            @save-requested="edits?.save()"
             @preview-requested="isPreviewOpen = true"
         />
         <div

@@ -16,6 +16,7 @@ import Skeleton from "openvue/skeleton";
 import { useToast } from "openvue/usetoast";
 
 import DeleteServiceDialog from "@/arches_iiif/components/DeleteServiceDialog.vue";
+import CardActions from "@/arches_iiif/ServicePage/DetailsTab/components/CardActions.vue";
 import DeleteServiceCard from "@/arches_iiif/ServicePage/DetailsTab/components/DeleteServiceCard.vue";
 import LeaveDialog from "@/arches_iiif/ServicePage/DetailsTab/components/LeaveDialog.vue";
 import ManifestPanel from "@/arches_iiif/ServicePage/DetailsTab/components/ManifestPanel.vue";
@@ -61,12 +62,16 @@ import type {
     ServiceChanges,
 } from "@/arches_iiif/types.ts";
 
+// The cards that save on their own: the Service card and Other fields.
+type SavePart = "service" | "fields";
+
 interface PendingLeave {
     destination: string;
     resolve: (canLeave: boolean) => void;
 }
 
 const TOAST_LIFE_MS = 4000;
+const EVERY_PART: SavePart[] = ["service", "fields"];
 const JSON_INDENT = 2;
 
 const props = defineProps<{
@@ -102,6 +107,7 @@ const {
     add: addFieldRow,
     remove: removeFieldRow,
     restore: restoreFieldRow,
+    reset: resetFieldRows,
     save: saveFields,
 } = useFieldEditing(
     toRef(props, "serviceId"),
@@ -116,7 +122,8 @@ const service = computed((): Service => loadedService.value as Service);
 
 const draft = ref<ServiceDraft>(draftOf(service.value, editingLanguage.value));
 const allServers = ref<ImageServer[]>([]);
-const isSaving = ref(false);
+// The cards being saved.
+const savingParts = ref<SavePart[]>([]);
 const fieldErrors = ref<Record<string, string>>({});
 const formError = ref("");
 const pendingLeave = ref<PendingLeave | null>(null);
@@ -149,15 +156,19 @@ const hints = computed((): DraftHints =>
     draftHints(service.value, editingLanguage.value, current),
 );
 
-// Saving waits for a title and for every field to have a name.
-const isComplete = computed(
-    (): boolean =>
-        titleError.value === "" &&
-        Object.keys(fieldRowErrors.value).length === 0,
+const isSaving = computed((): boolean => savingParts.value.length > 0);
+
+// Each card saves once it has changes and nothing is missing: the Service
+// card a title, Other fields a name for every field.
+const serviceCanSave = computed(
+    (): boolean => serviceHasChanges.value && titleError.value === "",
 );
 
-// What the header's Save offers to save.
-const canSave = computed((): boolean => hasChanges.value && isComplete.value);
+const fieldsCanSave = computed(
+    (): boolean =>
+        fieldsHaveChanges.value &&
+        Object.keys(fieldRowErrors.value).length === 0,
+);
 
 const errors = computed((): Record<string, string> => ({
     ...fieldErrors.value,
@@ -235,7 +246,7 @@ onBeforeRouteLeave((to) => askToLeave(to));
 onBeforeRouteUpdate((to) => askToLeave(to));
 
 onMounted(() => {
-    edits.value = { hasChanges: canSave, isSaving, save };
+    edits.value = { hasChanges };
     window.addEventListener("beforeunload", warnBeforeUnload);
 });
 
@@ -244,21 +255,27 @@ onUnmounted(() => {
     window.removeEventListener("beforeunload", warnBeforeUnload);
 });
 
-// Saves the Service card, then the Other fields step by step. A failure
-// stops there; what was saved stays saved.
-async function save(): Promise<boolean> {
-    if (!isComplete.value) {
+// Saves the cards asked for that have changes: the Service card, then the
+// Other fields step by step. A failure stops there; what was saved stays
+// saved.
+async function save(parts: SavePart[] = EVERY_PART): Promise<boolean> {
+    const savesService = parts.includes("service") && serviceHasChanges.value;
+    const savesFields = parts.includes("fields") && fieldsHaveChanges.value;
+    if (
+        (savesService && !serviceCanSave.value) ||
+        (savesFields && !fieldsCanSave.value)
+    ) {
         return false;
     }
-    isSaving.value = true;
+    savingParts.value = parts;
     formError.value = "";
     try {
-        if (serviceHasChanges.value) {
+        if (savesService) {
             const saved = await updateService(props.serviceId, changes.value);
             applyService(saved);
             fieldErrors.value = {};
         }
-        const fieldsError = await saveFields();
+        const fieldsError = savesFields ? await saveFields() : "";
         if (fieldsError) {
             formError.value = fieldsError;
             return false;
@@ -283,8 +300,21 @@ async function save(): Promise<boolean> {
             caught instanceof Error ? caught.message : String(caught);
         return false;
     } finally {
-        isSaving.value = false;
+        savingParts.value = [];
     }
+}
+
+// Puts the Service card back as saved.
+function cancelService(): void {
+    draft.value = draftOf(service.value, editingLanguage.value);
+    fieldErrors.value = {};
+    formError.value = "";
+}
+
+// Puts Other fields back as saved.
+function cancelFields(): void {
+    resetFieldRows();
+    formError.value = "";
 }
 
 function destinationOf(to: RouteLocationNormalized): string {
@@ -393,7 +423,21 @@ async function goToLibrary(): Promise<void> {
                 :errors="errors"
                 :read-only="isReadOnly"
                 :partner-server-id="partnerServerId"
-            />
+            >
+                <template
+                    v-if="!isReadOnly"
+                    #actions
+                >
+                    <CardActions
+                        :has-changes="serviceHasChanges"
+                        :can-save="serviceCanSave"
+                        :is-saving="savingParts.includes('service')"
+                        :is-busy="isSaving"
+                        @save-requested="save(['service'])"
+                        @cancel-requested="cancelService"
+                    />
+                </template>
+            </ServiceCard>
             <Skeleton
                 v-if="isLoading && images.length === 0"
                 height="12rem"
@@ -411,7 +455,21 @@ async function goToLibrary(): Promise<void> {
                     @row-removed="removeFieldRow($event.key)"
                     @row-restored="restoreFieldRow($event.key)"
                     @missing-requested="showMissing($event.fieldId)"
-                />
+                >
+                    <template
+                        v-if="!isReadOnly"
+                        #actions
+                    >
+                        <CardActions
+                            :has-changes="fieldsHaveChanges"
+                            :can-save="fieldsCanSave"
+                            :is-saving="savingParts.includes('fields')"
+                            :is-busy="isSaving"
+                            @save-requested="save(['fields'])"
+                            @cancel-requested="cancelFields"
+                        />
+                    </template>
+                </OtherFieldsCard>
                 <DeleteServiceCard
                     :image-count="service.image_count"
                     :section-count="sections.length"

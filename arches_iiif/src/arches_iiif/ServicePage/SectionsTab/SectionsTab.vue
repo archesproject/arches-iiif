@@ -552,6 +552,12 @@ function languageTitle(section: Section): string {
 
 // Its fields save when left; Save saves what is still being typed, in one
 // change, then says so.
+// Puts back what is typed in the open section and not saved yet.
+function cancelSelected(): void {
+    editorError.value = "";
+    (editor.value as InstanceType<typeof SectionEditor>).discard();
+}
+
 async function saveSelected(section: Section): Promise<void> {
     const edits = (
         editor.value as InstanceType<typeof SectionEditor>
@@ -1132,7 +1138,9 @@ function addImages(): void {
                 :can-edit="!isReadOnly"
                 :is-saving="isSaving"
                 :is-saved="savedId === selected.id"
+                :has-edits="editor?.hasEdits ?? false"
                 @save-requested="saveSelected(selected)"
+                @cancel-requested="cancelSelected"
                 @delete-requested="deleteDialogVisible = true"
             >
                 <SectionEditor

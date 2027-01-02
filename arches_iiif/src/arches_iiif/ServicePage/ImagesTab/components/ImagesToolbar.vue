@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTemplateRef } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import IconField from "openvue/iconfield";
@@ -10,6 +11,10 @@ import type {
     MissingChip,
     SectionOption,
 } from "@/arches_iiif/ServicePage/ImagesTab/types.ts";
+
+interface SearchInput {
+    $el: HTMLInputElement;
+}
 
 const props = defineProps<{
     total: number;
@@ -24,6 +29,13 @@ const sectionId = defineModel<string | null>("sectionId", { required: true });
 
 const { $gettext, $ngettext, interpolate } = useGettext();
 
+const searchInput = useTemplateRef<SearchInput>("searchInput");
+
+function clearSearch(): void {
+    search.value = "";
+    (searchInput.value as SearchInput).$el.focus();
+}
+
 function toggleMissing(key: string): void {
     missingKey.value = missingKey.value === key ? null : key;
 }
@@ -34,6 +46,7 @@ function toggleMissing(key: string): void {
         <IconField class="search">
             <InputIcon class="pi pi-search" />
             <InputText
+                ref="searchInput"
                 v-model="search"
                 type="search"
                 :placeholder="
@@ -48,6 +61,22 @@ function toggleMissing(key: string): void {
                 "
                 :aria-label="$gettext('Search images')"
             />
+            <InputIcon
+                v-if="search !== ''"
+                class="clear-search"
+            >
+                <button
+                    type="button"
+                    :title="$gettext('Clear the search')"
+                    :aria-label="$gettext('Clear the search')"
+                    @click="clearSearch"
+                >
+                    <i
+                        class="pi pi-times"
+                        aria-hidden="true"
+                    />
+                </button>
+            </InputIcon>
         </IconField>
         <label
             v-if="props.sectionOptions.length > 0"
@@ -111,6 +140,26 @@ function toggleMissing(key: string): void {
 
 .images-toolbar .search .p-inputtext {
     inline-size: 100%;
+}
+
+/* The clear button below replaces the browser's own. */
+.images-toolbar .search :deep(input::-webkit-search-cancel-button) {
+    appearance: none;
+}
+
+.images-toolbar .search .clear-search button {
+    display: flex;
+    padding: 0.2rem;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--p-text-muted-color);
+    cursor: pointer;
+}
+
+.images-toolbar .search .clear-search button:hover {
+    background: var(--p-content-hover-background);
+    color: var(--p-text-color);
 }
 
 .images-toolbar .section {

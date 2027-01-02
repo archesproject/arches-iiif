@@ -458,7 +458,7 @@ function onKeydown(event: KeyboardEvent): void {
                     v-if="!props.readOnly"
                     severity="secondary"
                     variant="outlined"
-                    :label="$gettext('Discard changes')"
+                    :label="$gettext('Cancel')"
                     :disabled="!isChanged || isSaving"
                     @click="discardChanges"
                 />

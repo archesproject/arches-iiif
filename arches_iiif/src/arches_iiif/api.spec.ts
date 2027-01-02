@@ -48,6 +48,9 @@ import {
     fetchServiceNeighbours,
     fetchServiceImages,
     fetchServices,
+    checkBulkSelection,
+    filterParams,
+    runBulkAction,
     onServiceEdited,
     reorderServiceImages,
     updateService,
@@ -238,6 +241,18 @@ describe("arches-iiif API client", () => {
             method: "POST",
         },
         {
+            name: "checkBulkSelection",
+            call: () => checkBulkSelection({ ids: ["s1"] }),
+            url: "arches_iiif:api_services_bulk_check",
+            method: "POST",
+        },
+        {
+            name: "runBulkAction",
+            call: () => runBulkAction("delete", ["s1"]),
+            url: "arches_iiif:api_services_bulk_action/delete",
+            method: "POST",
+        },
+        {
             name: "fetchChanges",
             call: () => fetchChanges("s1"),
             url: "arches_iiif:api_service_changes/s1",
@@ -406,6 +421,42 @@ describe("arches-iiif API client", () => {
             "arches_iiif:api_service_checks/s1",
         );
         expect(checks).toEqual([{ code: "no_images" }]);
+    });
+
+    it("sends a bulk selection and a batch", async () => {
+        fetchMock.mockImplementation(async () =>
+            jsonResponse(200, { done: [], failed: [] }),
+        );
+
+        await checkBulkSelection({
+            filters: { status: "draft" },
+            exclude: ["s2"],
+        });
+        await runBulkAction("publish", ["s1", "s3"]);
+
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+            filters: { status: "draft" },
+            exclude: ["s2"],
+        });
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+            ids: ["s1", "s3"],
+        });
+    });
+
+    it("names only the filters that are set, not the order", () => {
+        expect(
+            filterParams({
+                search: "",
+                source: null,
+                status: "draft",
+                server: undefined,
+                editedSince: "2027-01-01T00:00:00.000Z",
+                order: "title",
+            }),
+        ).toEqual({
+            status: "draft",
+            edited_since: "2027-01-01T00:00:00.000Z",
+        });
     });
 
     it("sends the publish note", async () => {

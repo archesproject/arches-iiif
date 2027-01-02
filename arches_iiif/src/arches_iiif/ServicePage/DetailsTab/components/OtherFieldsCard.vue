@@ -195,16 +195,20 @@ function restoreAll(column: Column): void {
         class="other-fields-card"
         :aria-label="$gettext('Other fields')"
     >
-        <h2>
-            <span>{{ $gettext("Other fields") }}</span>
-            <span class="muted">
-                {{
-                    $gettext(
-                        "IIIF “metadata”: label and value pairs that viewers show in order",
-                    )
-                }}
-            </span>
-        </h2>
+        <div class="card-heading">
+            <h2>
+                <span>{{ $gettext("Other fields") }}</span>
+                <span class="muted">
+                    {{
+                        $gettext(
+                            "IIIF “metadata”: label and value pairs that viewers show in order",
+                        )
+                    }}
+                </span>
+            </h2>
+            <!-- Save and Cancel, for an editable service. -->
+            <slot name="actions" />
+        </div>
         <div class="columns">
             <div
                 v-for="column in columns"
@@ -353,8 +357,16 @@ function restoreAll(column: Column): void {
     background: var(--p-content-background);
 }
 
+.other-fields-card .card-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+}
+
 .other-fields-card h2 {
     display: flex;
+    flex: 1;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.6rem;

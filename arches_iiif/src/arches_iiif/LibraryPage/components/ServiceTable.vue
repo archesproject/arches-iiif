@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useGettext } from "vue3-gettext";
 
+import Checkbox from "openvue/checkbox";
 import Column from "openvue/column";
 import DataTable from "openvue/datatable";
 
@@ -13,19 +14,32 @@ import { useLaterFeatures } from "@/arches_iiif/composables/use-later-features.t
 import { routeNames } from "@/arches_iiif/route-names.ts";
 import { formatShortDate } from "@/arches_iiif/utils/dates.ts";
 
+import type { BulkItemState } from "@/arches_iiif/LibraryPage/composables/use-bulk-actions.ts";
+import type { PageSelection } from "@/arches_iiif/LibraryPage/composables/use-service-selection.ts";
 import type { ServiceRow } from "@/arches_iiif/LibraryPage/types.ts";
+import type { BulkAction } from "@/arches_iiif/types.ts";
 
 const DELETE_REQUESTED_EVENT = "delete-requested" as const;
+const SELECTION_TOGGLED_EVENT = "selection-toggled" as const;
+const PAGE_TOGGLED_EVENT = "page-toggled" as const;
 
-defineProps<{
+const props = defineProps<{
     rows: ServiceRow[];
+    selectedIds: string[];
+    pageSelection: PageSelection;
+    // The bulk action under way, and each service's part in it. No service
+    // can be selected meanwhile.
+    bulkAction: BulkAction | null;
+    bulkStates: Record<string, BulkItemState>;
 }>();
 
 const emit = defineEmits<{
     (event: typeof DELETE_REQUESTED_EVENT, serviceId: string): void;
+    (event: typeof SELECTION_TOGGLED_EVENT, serviceId: string): void;
+    (event: typeof PAGE_TOGGLED_EVENT): void;
 }>();
 
-const { $gettext, current } = useGettext();
+const { $gettext, interpolate, current } = useGettext();
 const laterFeatures = useLaterFeatures();
 
 const sourceNames = computed((): Record<ServiceRow["source"], string> => ({
@@ -33,6 +47,36 @@ const sourceNames = computed((): Record<ServiceRow["source"], string> => ({
     linked: $gettext("Linked to a partner"),
     copy: $gettext("Partner copy"),
 }));
+
+const bulkStateWords = computed(
+    (): Record<BulkAction, Record<BulkItemState, string>> => ({
+        publish: {
+            done: $gettext("Published"),
+            busy: $gettext("Publishing…"),
+            queued: $gettext("Waiting"),
+        },
+        delete: {
+            done: $gettext("Deleted"),
+            busy: $gettext("Deleting…"),
+            queued: $gettext("Waiting"),
+        },
+    }),
+);
+
+function rowClass(row: ServiceRow): string {
+    return props.selectedIds.includes(row.serviceId) ? "is-selected" : "";
+}
+
+function bulkStateText(serviceId: string): string {
+    const state = props.bulkStates[serviceId];
+    return props.bulkAction && state
+        ? bulkStateWords.value[props.bulkAction][state]
+        : "";
+}
+
+function selectLabel(title: string): string {
+    return interpolate($gettext("Select “%{title}”"), { title });
+}
 
 function updatedText(isoDate: string): string {
     return formatShortDate(isoDate, current, {
@@ -48,7 +92,41 @@ function updatedText(isoDate: string): string {
             data-key="serviceId"
             table-class="services-table"
             :value="rows"
+            :row-class="rowClass"
         >
+            <Column header-class="select-column">
+                <template #header>
+                    <Checkbox
+                        v-if="props.bulkAction === null"
+                        :binary="true"
+                        :model-value="props.pageSelection === 'all'"
+                        :indeterminate="props.pageSelection === 'some'"
+                        :aria-label="
+                            $gettext('Select every service on this page')
+                        "
+                        @update:model-value="emit(PAGE_TOGGLED_EVENT)"
+                    />
+                </template>
+                <template #body="{ data }">
+                    <Checkbox
+                        v-if="props.bulkAction === null"
+                        :binary="true"
+                        :model-value="
+                            props.selectedIds.includes(data.serviceId)
+                        "
+                        :aria-label="selectLabel(data.title)"
+                        @update:model-value="
+                            emit(SELECTION_TOGGLED_EVENT, data.serviceId)
+                        "
+                    />
+                    <span
+                        v-else
+                        class="bulk-state"
+                    >
+                        {{ bulkStateText(data.serviceId) }}
+                    </span>
+                </template>
+            </Column>
             <Column
                 header-class="service-column"
                 :header="$gettext('Image service')"
@@ -177,8 +255,22 @@ function updatedText(isoDate: string): string {
     font-weight: 600;
 }
 
+.service-table :deep(.select-column) {
+    inline-size: 7%;
+}
+
+.service-table :deep(.is-selected > td) {
+    background: var(--iiif-selection-background);
+}
+
+.service-table .bulk-state {
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+
 .service-table :deep(.service-column) {
-    inline-size: 30%;
+    inline-size: 25%;
 }
 
 .service-table :deep(.images-column) {
@@ -186,7 +278,7 @@ function updatedText(isoDate: string): string {
 }
 
 .service-table :deep(.status-column) {
-    inline-size: 19%;
+    inline-size: 17%;
 }
 
 .service-table :deep(.updated-column) {

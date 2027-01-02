@@ -6,7 +6,7 @@ from django.db import transaction
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
-from arches_iiif import ordering, providers, publishing, zoom
+from arches_iiif import bulk, ordering, providers, publishing, zoom
 from arches_iiif.summary_html import clean_summary
 from arches_iiif.models import (
     FieldDefinition,
@@ -332,6 +332,30 @@ class ManifestImagesSerializer(PartnerCheckSerializer):
         allow_null=True,
         min_value=0,
         help_text=_("Add after the image at this position; omit to add at the end."),
+    )
+
+
+class BulkSelectionSerializer(serializers.Serializer):
+    """Services by id, or every one the library's filters match less those
+    in exclude. filters are the library list's query parameters."""
+
+    ids = serializers.ListField(child=serializers.UUIDField(), required=False)
+    filters = serializers.DictField(
+        child=serializers.CharField(allow_blank=True), required=False
+    )
+    exclude = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list
+    )
+
+    def validate(self, data):
+        if ("ids" in data) == ("filters" in data):
+            raise serializers.ValidationError(_("Send either ids or filters."))
+        return data
+
+
+class BulkBatchSerializer(serializers.Serializer):
+    ids = serializers.ListField(
+        child=serializers.UUIDField(), allow_empty=False, max_length=bulk.BATCH_SIZE
     )
 
 

@@ -58,8 +58,6 @@ const emit = defineEmits<{
     (event: typeof IMAGES_REQUESTED_EVENT): void;
 }>();
 
-defineExpose({ unsavedEdits });
-
 const { $gettext, interpolate } = useGettext();
 
 const labelText = ref(props.label);
@@ -96,15 +94,29 @@ const rangeWarning = computed((): string => {
     return "";
 });
 
+// Typed and not saved yet: a blank edge counts, as it isn't what's saved.
+const hasEdits = computed(
+    (): boolean =>
+        labelText.value.trim() !== props.label ||
+        first.value !== props.firstPosition ||
+        last.value !== props.lastPosition,
+);
+
+// After hasEdits, which it exposes.
+defineExpose({ hasEdits, unsavedEdits, discard });
+
 // What was saved, or put back after a failed save.
 watch(
     () => [props.label, props.firstPosition, props.lastPosition, props.error],
-    () => {
-        labelText.value = props.label;
-        first.value = props.firstPosition;
-        last.value = props.lastPosition;
-    },
+    discard,
 );
+
+// Puts the fields back as saved.
+function discard(): void {
+    labelText.value = props.label;
+    first.value = props.firstPosition;
+    last.value = props.lastPosition;
+}
 
 function labelEdit(): string | null {
     return labelText.value.trim() !== props.label ? labelText.value : null;

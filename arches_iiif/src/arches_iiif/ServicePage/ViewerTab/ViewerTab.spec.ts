@@ -727,6 +727,28 @@ describe("ViewerTab in a larger service", () => {
         expect(wrapper.find(".overview-bar .sections").exists()).toBe(false);
     });
 
+    it("puts the image's fields back with Cancel", async () => {
+        const { wrapper } = await mountTab(
+            imagesMissingLabels(30, [2, 5]),
+            "?image=2",
+        );
+        const cancel = wrapper.find<HTMLButtonElement>(
+            ".fix-image-panel .actions .cancel",
+        );
+        expect(cancel.text()).toBe("Cancel");
+        expect(cancel.element.disabled).toBe(true);
+
+        const label = wrapper.find<HTMLInputElement>("#fix-image-label");
+        await label.setValue("Two");
+        expect(cancel.element.disabled).toBe(false);
+        await cancel.trigger("click");
+        await flushPromises();
+
+        expect(label.element.value).toBe("");
+        expect(cancel.element.disabled).toBe(true);
+        expect(updateMock).not.toHaveBeenCalled();
+    });
+
     it("saves an image, then moves on to the next one missing the field", async () => {
         hostFilters.missingKey = "label";
         updateMock.mockImplementation(async (_service, imageId, changes) =>

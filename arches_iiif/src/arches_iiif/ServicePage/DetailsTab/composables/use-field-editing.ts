@@ -37,6 +37,8 @@ export interface FieldEditing {
     // Marks a saved field to be deleted on Save, or drops a new one.
     remove: (key: string) => void;
     restore: (key: string) => void;
+    // Puts every row back as saved, dropping new ones.
+    reset: () => void;
     // Runs the steps in order. Resolves to "" when all were saved, or to
     // what stopped it; the steps already done stay done.
     save: () => Promise<string>;
@@ -96,17 +98,21 @@ export function useFieldEditing(
         [fields, serviceValues, language],
         () => {
             if (rowsServiceId !== serviceId.value || !hasChanges.value) {
-                rowsServiceId = serviceId.value;
-                rows.value = fieldRowsOf(
-                    fields.value,
-                    serviceValues.value,
-                    language.value,
-                    current,
-                );
+                reset();
             }
         },
         { immediate: true },
     );
+
+    function reset(): void {
+        rowsServiceId = serviceId.value;
+        rows.value = fieldRowsOf(
+            fields.value,
+            serviceValues.value,
+            language.value,
+            current,
+        );
+    }
 
     function changeRow(key: string, changes: Partial<FieldRow>): void {
         rows.value = rows.value.map((row) =>
@@ -210,5 +216,5 @@ export function useFieldEditing(
         return "";
     }
 
-    return { rows, errors, hasChanges, add, remove, restore, save };
+    return { rows, errors, hasChanges, add, remove, restore, reset, save };
 }

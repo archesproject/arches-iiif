@@ -172,6 +172,11 @@ const applyLabel = computed((): string =>
           }),
 );
 
+// Empties what has been filled in; nothing has been applied yet.
+function clearValues(): void {
+    bulk.value = EMPTY_DRAFT;
+}
+
 function requestApply(): void {
     confirm.require({
         header: interpolate(
@@ -340,6 +345,14 @@ async function apply(): Promise<void> {
                 :disabled="!canApply"
                 :loading="isApplying"
                 @click="requestApply"
+            />
+            <Button
+                class="cancel"
+                severity="secondary"
+                variant="outlined"
+                :label="$gettext('Cancel')"
+                :disabled="!hasValues || isApplying"
+                @click="clearValues"
             />
         </div>
     </section>

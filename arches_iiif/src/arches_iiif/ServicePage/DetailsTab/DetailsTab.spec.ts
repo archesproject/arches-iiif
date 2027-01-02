@@ -148,10 +148,19 @@ async function mountTab(service: Service = makeService()) {
     return mounted;
 }
 
-function saveButton(wrapper: VueWrapper): DOMWrapper<HTMLButtonElement> {
-    return wrapper
-        .findAll<HTMLButtonElement>(".service-header .actions button")
-        .find((button) => button.text() === "Save")!;
+// A card's Save: the Service card's unless another card is named.
+function saveButton(
+    wrapper: VueWrapper,
+    card = ".service-card",
+): DOMWrapper<HTMLButtonElement> {
+    return wrapper.find<HTMLButtonElement>(`${card} .card-actions .save`);
+}
+
+function cancelButton(
+    wrapper: VueWrapper,
+    card = ".service-card",
+): DOMWrapper<HTMLButtonElement> {
+    return wrapper.find<HTMLButtonElement>(`${card} .card-actions .cancel`);
 }
 
 function selectOf(wrapper: VueWrapper, controlId: string) {
@@ -256,11 +265,10 @@ describe("DetailsTab", () => {
                 "English",
             );
             expect(saveButton(wrapper).element.disabled).toBe(true);
-            expect(
-                wrapper
-                    .find(".service-header .actions span[title]")
-                    .attributes("title"),
-            ).toBe("No changes to save.");
+            expect(cancelButton(wrapper).element.disabled).toBe(true);
+            expect(wrapper.find(".service-header .actions").text()).toBe(
+                "Preview manifest",
+            );
         });
 
         describe("uploads go to", () => {
@@ -1432,7 +1440,7 @@ describe("DetailsTab", () => {
         }
 
         async function saveAll(wrapper: VueWrapper): Promise<void> {
-            await saveButton(wrapper).trigger("click");
+            await saveButton(wrapper, ".other-fields-card").trigger("click");
             await flushPromises();
         }
 
@@ -1558,11 +1566,15 @@ describe("DetailsTab", () => {
             expect(rowTexts(wrapper, "image")[0]).toBe(
                 "Box Deleted on Save, with its values on 3 images",
             );
-            expect(saveButton(wrapper).element.disabled).toBe(false);
+            expect(
+                saveButton(wrapper, ".other-fields-card").element.disabled,
+            ).toBe(false);
 
             await rowOf(wrapper, "image", 0).find(".undo").trigger("click");
             expect(rowTexts(wrapper, "image")[0]).toBe("Box 3 of 3 filled");
-            expect(saveButton(wrapper).element.disabled).toBe(true);
+            expect(
+                saveButton(wrapper, ".other-fields-card").element.disabled,
+            ).toBe(true);
 
             await rowOf(wrapper, "image", 0)
                 .find(".remove button")
@@ -1724,7 +1736,9 @@ describe("DetailsTab", () => {
             expect(
                 column(wrapper, "section").findAll(".field-row"),
             ).toHaveLength(0);
-            expect(saveButton(wrapper).element.disabled).toBe(false);
+            expect(
+                saveButton(wrapper, ".other-fields-card").element.disabled,
+            ).toBe(false);
 
             vi.mocked(renameField).mockResolvedValue(
                 makeField("box", "image", "Boxes", 3),
@@ -1778,7 +1792,7 @@ describe("DetailsTab", () => {
             );
         });
 
-        it("saves the Service card and the fields together", async () => {
+        it("saves each card on its own", async () => {
             const { wrapper } = await mountWithFields();
             vi.mocked(updateService).mockResolvedValue(
                 makeService({ label: { en: ["Ledger 1"] } }),
@@ -1792,11 +1806,58 @@ describe("DetailsTab", () => {
             await flushPromises();
             await saveAll(wrapper);
 
+            // The fields are saved; the title waits for its own card's Save.
+            expect(renameField).toHaveBeenCalled();
+            expect(updateService).not.toHaveBeenCalled();
+            expect(
+                saveButton(wrapper, ".other-fields-card").element.disabled,
+            ).toBe(true);
+            expect(saveButton(wrapper).element.disabled).toBe(false);
+
+            await saveButton(wrapper).trigger("click");
+            await flushPromises();
             expect(updateService).toHaveBeenCalledWith("service-1", {
                 label: { en: ["Ledger 1"] },
             });
-            expect(renameField).toHaveBeenCalled();
             expect(saveButton(wrapper).element.disabled).toBe(true);
+        });
+
+        it("puts each card back as saved with its Cancel", async () => {
+            const { wrapper } = await mountWithFields();
+
+            await editTitle(wrapper, "Ledger 1");
+            await rowOf(wrapper, "image", 0).find("input").setValue("Boxes");
+            await add(wrapper, "image", "Shelf");
+            expect(cancelButton(wrapper).element.disabled).toBe(false);
+
+            await cancelButton(wrapper, ".other-fields-card").trigger("click");
+            await flushPromises();
+            expect(rowTexts(wrapper, "image")).toEqual([
+                "Box 3 of 3 filled",
+                "Folder 1 of 3 filled",
+            ]);
+            expect(
+                cancelButton(wrapper, ".other-fields-card").element.disabled,
+            ).toBe(true);
+            // The Service card keeps its change until its own Cancel.
+            expect(
+                (
+                    wrapper.find("#service-details-label")
+                        .element as HTMLInputElement
+                ).value,
+            ).toBe("Ledger 1");
+
+            await cancelButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(
+                (
+                    wrapper.find("#service-details-label")
+                        .element as HTMLInputElement
+                ).value,
+            ).toBe("Ledger");
+            expect(cancelButton(wrapper).element.disabled).toBe(true);
+            expect(updateService).not.toHaveBeenCalled();
+            expect(renameField).not.toHaveBeenCalled();
         });
 
         it("asks before leaving with field changes", async () => {

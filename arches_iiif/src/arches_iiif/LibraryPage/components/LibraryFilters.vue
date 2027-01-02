@@ -2,9 +2,11 @@
 import { computed, ref, useTemplateRef, watchEffect } from "vue";
 import { useGettext } from "vue3-gettext";
 
+import Button from "openvue/button";
 import IconField from "openvue/iconfield";
 import InputIcon from "openvue/inputicon";
 import InputText from "openvue/inputtext";
+import Popover from "openvue/popover";
 import Select from "openvue/select";
 import SelectButton from "openvue/selectbutton";
 
@@ -23,12 +25,27 @@ interface SearchInput {
     $el: HTMLInputElement;
 }
 
+// A filter that is on, as its chip says it.
+interface FilterChip {
+    key: "status" | "source" | "server" | "edited";
+    label: string;
+    value: string;
+}
+
 const STATUS_SELECT_ID = "library-status";
 const SOURCE_SELECT_ID = "library-source";
 const SERVER_SELECT_ID = "library-server";
 const EDITED_SELECT_ID = "library-edited";
 const ORDER_SELECT_ID = "library-order";
 const ANY = "any";
+const FILTERS_PANEL_ID = "library-filters-panel";
+
+// While services are selected the selection bar takes the search row's
+// place (the default slot), and the chips can't be changed: they say what
+// "all that match" covers.
+const props = defineProps<{
+    locked: boolean;
+}>();
 
 const search = defineModel<string>("search", { required: true });
 const layout = defineModel<LibraryLayout>("layout", { required: true });
@@ -42,11 +59,14 @@ const server = defineModel<string | null>("server", { required: true });
 const edited = defineModel<EditedWithin | null>("edited", { required: true });
 const order = defineModel<ServiceOrder>("order", { required: true });
 
-const { $gettext } = useGettext();
+const { $gettext, $ngettext, interpolate } = useGettext();
 
 const searchInput = useTemplateRef<SearchInput>("searchInput");
+const filtersPanel =
+    useTemplateRef<InstanceType<typeof Popover>>("filtersPanel");
 
 const servers = ref<ImageServer[]>([]);
+const isPanelOpen = ref(false);
 
 const layoutOptions = computed(() => [
     { label: $gettext("Gallery"), value: "gallery", icon: "pi pi-th-large" },
@@ -123,13 +143,48 @@ const orderOptions = computed(() => [
     { label: $gettext("Most images"), value: "images" },
 ]);
 
-const isFiltering = computed(
-    (): boolean =>
-        search.value.trim() !== "" ||
-        status.value !== null ||
-        source.value !== null ||
-        server.value !== null ||
-        edited.value !== null,
+const chips = computed((): FilterChip[] => {
+    const found: FilterChip[] = [];
+    if (status.value !== null) {
+        found.push({
+            key: "status",
+            label: $gettext("Status"),
+            value: labelOf(statusOptions.value, status.value),
+        });
+    }
+    if (source.value !== null) {
+        found.push({
+            key: "source",
+            label: $gettext("Source"),
+            value: labelOf(sourceOptions.value, source.value),
+        });
+    }
+    if (server.value !== null) {
+        found.push({
+            key: "server",
+            label: $gettext("Server"),
+            value: labelOf(serverOptions.value, server.value),
+        });
+    }
+    if (edited.value !== null) {
+        found.push({
+            key: "edited",
+            label: $gettext("Edited"),
+            value: labelOf(editedOptions.value, edited.value),
+        });
+    }
+    return found;
+});
+
+const filterCountLabel = computed((): string =>
+    interpolate(
+        $ngettext(
+            "%{count} filter on",
+            "%{count} filters on",
+            chips.value.length,
+        ),
+        { count: chips.value.length },
+    ),
 );
 
 watchEffect(async () => {
@@ -148,6 +203,33 @@ function clearSearch(): void {
     (searchInput.value as SearchInput).$el.focus();
 }
 
+function labelOf(
+    options: { label: string; value: string }[],
+    value: string,
+): string {
+    return options.find((option) => option.value === value)?.label ?? value;
+}
+
+function toggleFiltersPanel(event: Event): void {
+    filtersPanel.value?.toggle(event);
+}
+
+function closeFiltersPanel(): void {
+    filtersPanel.value?.hide();
+}
+
+function removeChip(key: FilterChip["key"]): void {
+    if (key === "status") {
+        status.value = null;
+    } else if (key === "source") {
+        source.value = null;
+    } else if (key === "server") {
+        server.value = null;
+    } else {
+        edited.value = null;
+    }
+}
+
 // Every filter back to any; the order and layout stay.
 function clearFilters(): void {
     search.value = "";
@@ -159,8 +241,15 @@ function clearFilters(): void {
 </script>
 
 <template>
-    <div class="library-filters">
-        <div class="search-row">
+    <div
+        class="library-filters"
+        :class="{ 'is-selecting': props.locked }"
+    >
+        <slot v-if="props.locked" />
+        <div
+            v-else
+            class="search-row"
+        >
             <IconField class="search">
                 <InputIcon class="pi pi-search" />
                 <InputText
@@ -189,6 +278,115 @@ function clearFilters(): void {
                     </button>
                 </InputIcon>
             </IconField>
+
+            <button
+                class="filters-button"
+                type="button"
+                aria-haspopup="dialog"
+                :aria-controls="FILTERS_PANEL_ID"
+                :aria-expanded="isPanelOpen"
+                :class="{ 'is-on': chips.length > 0 || isPanelOpen }"
+                @click="toggleFiltersPanel"
+            >
+                <i
+                    class="pi pi-filter"
+                    aria-hidden="true"
+                />
+                <span>{{ $gettext("Filters") }}</span>
+                <span
+                    v-if="chips.length > 0"
+                    class="filter-count"
+                    :aria-label="filterCountLabel"
+                >
+                    {{ chips.length }}
+                </span>
+                <i
+                    class="pi pi-chevron-down chevron"
+                    aria-hidden="true"
+                />
+            </button>
+            <Popover
+                :id="FILTERS_PANEL_ID"
+                ref="filtersPanel"
+                class="library-filters-panel"
+                role="dialog"
+                :aria-label="$gettext('Filters')"
+                @show="isPanelOpen = true"
+                @hide="isPanelOpen = false"
+            >
+                <div class="filters-panel-body">
+                    <div class="filters-panel-fields">
+                        <span class="filters-panel-field">
+                            <label :for="STATUS_SELECT_ID">{{
+                                $gettext("Status")
+                            }}</label>
+                            <Select
+                                v-model="statusChoice"
+                                option-label="label"
+                                option-value="value"
+                                append-to="self"
+                                :input-id="STATUS_SELECT_ID"
+                                :options="statusOptions"
+                            />
+                        </span>
+                        <span class="filters-panel-field">
+                            <label :for="SOURCE_SELECT_ID">{{
+                                $gettext("Source")
+                            }}</label>
+                            <Select
+                                v-model="sourceChoice"
+                                option-label="label"
+                                option-value="value"
+                                append-to="self"
+                                :input-id="SOURCE_SELECT_ID"
+                                :options="sourceOptions"
+                            />
+                        </span>
+                        <span class="filters-panel-field">
+                            <label :for="SERVER_SELECT_ID">{{
+                                $gettext("Server")
+                            }}</label>
+                            <Select
+                                v-model="serverChoice"
+                                option-label="label"
+                                option-value="value"
+                                append-to="self"
+                                :input-id="SERVER_SELECT_ID"
+                                :options="serverOptions"
+                            />
+                        </span>
+                        <span class="filters-panel-field">
+                            <label :for="EDITED_SELECT_ID">{{
+                                $gettext("Edited")
+                            }}</label>
+                            <Select
+                                v-model="editedChoice"
+                                option-label="label"
+                                option-value="value"
+                                append-to="self"
+                                :input-id="EDITED_SELECT_ID"
+                                :options="editedOptions"
+                            />
+                        </span>
+                    </div>
+                    <div class="filters-panel-footer">
+                        <button
+                            v-if="chips.length > 0"
+                            class="link-button clear-in-panel"
+                            type="button"
+                            @click="clearFilters"
+                        >
+                            {{ $gettext("Clear filters") }}
+                        </button>
+                        <Button
+                            class="done"
+                            size="small"
+                            :label="$gettext('Done')"
+                            @click="closeFiltersPanel"
+                        />
+                    </div>
+                </div>
+            </Popover>
 
             <span class="filter">
                 <label :for="ORDER_SELECT_ID">{{ $gettext("Sort") }}</label>
@@ -221,57 +419,55 @@ function clearFilters(): void {
         </div>
 
         <div
-            class="filter-row"
+            v-if="chips.length > 0"
+            class="chip-row"
             role="group"
-            :aria-label="$gettext('Filters')"
+            :aria-label="$gettext('Filters on')"
         >
-            <span class="filter">
-                <label :for="STATUS_SELECT_ID">{{ $gettext("Status") }}</label>
-                <Select
-                    v-model="statusChoice"
-                    option-label="label"
-                    option-value="value"
-                    :input-id="STATUS_SELECT_ID"
-                    :options="statusOptions"
-                />
+            <span
+                v-for="chip in chips"
+                :key="chip.key"
+                class="filter-chip"
+                :class="{ 'is-locked': props.locked }"
+            >
+                <span class="chip-label">{{
+                    interpolate($gettext("%{filter}:"), { filter: chip.label })
+                }}</span>
+                <strong>{{ chip.value }}</strong>
+                <button
+                    v-if="!props.locked"
+                    class="remove-chip"
+                    type="button"
+                    :aria-label="
+                        interpolate($gettext('Remove the %{filter} filter'), {
+                            filter: chip.label,
+                        })
+                    "
+                    @click="removeChip(chip.key)"
+                >
+                    <i
+                        class="pi pi-times"
+                        aria-hidden="true"
+                    />
+                </button>
             </span>
-
-            <span class="filter">
-                <label :for="SOURCE_SELECT_ID">{{ $gettext("Source") }}</label>
-                <Select
-                    v-model="sourceChoice"
-                    option-label="label"
-                    option-value="value"
-                    :input-id="SOURCE_SELECT_ID"
-                    :options="sourceOptions"
+            <span
+                v-if="props.locked"
+                class="locked-note"
+            >
+                <i
+                    class="pi pi-lock"
+                    aria-hidden="true"
                 />
+                <span>{{
+                    $gettext(
+                        "Filters are locked while services are selected. Clear the selection to change them.",
+                    )
+                }}</span>
             </span>
-
-            <span class="filter">
-                <label :for="SERVER_SELECT_ID">{{ $gettext("Server") }}</label>
-                <Select
-                    v-model="serverChoice"
-                    option-label="label"
-                    option-value="value"
-                    :input-id="SERVER_SELECT_ID"
-                    :options="serverOptions"
-                />
-            </span>
-
-            <span class="filter">
-                <label :for="EDITED_SELECT_ID">{{ $gettext("Edited") }}</label>
-                <Select
-                    v-model="editedChoice"
-                    option-label="label"
-                    option-value="value"
-                    :input-id="EDITED_SELECT_ID"
-                    :options="editedOptions"
-                />
-            </span>
-
             <button
-                v-if="isFiltering"
-                class="clear-filters"
+                v-else
+                class="link-button clear-filters"
                 type="button"
                 @click="clearFilters"
             >
@@ -292,15 +488,24 @@ function clearFilters(): void {
     background: var(--p-content-background);
 }
 
+.library-filters.is-selecting {
+    border-color: var(--p-primary-color);
+    background: var(--iiif-selection-background);
+}
+
 .library-filters .search-row,
-.library-filters .filter-row {
+.library-filters .chip-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 1.2rem;
 }
 
-.library-filters .clear-filters {
+.library-filters .chip-row {
+    gap: 0.8rem;
+}
+
+.library-filters .link-button {
     padding: 0;
     border: 0;
     background: none;
@@ -310,7 +515,7 @@ function clearFilters(): void {
     cursor: pointer;
 }
 
-.library-filters .clear-filters:hover {
+.library-filters .link-button:hover {
     text-decoration: underline;
 }
 
@@ -343,6 +548,49 @@ function clearFilters(): void {
     color: var(--p-text-color);
 }
 
+.library-filters .filters-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.8rem;
+    min-block-size: var(--iiif-control-height);
+    padding: 0 1.2rem;
+    border: 0.1rem solid var(--p-inputtext-border-color);
+    border-radius: var(--p-inputtext-border-radius);
+    background: var(--p-content-background);
+    color: var(--p-primary-color);
+    font: inherit;
+    font-size: 1.3rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.library-filters .filters-button:hover,
+.library-filters .filters-button.is-on {
+    border-color: var(--p-primary-color);
+}
+
+.library-filters .filters-button[aria-expanded="true"] {
+    background: var(--iiif-selection-background);
+}
+
+.library-filters .filters-button .chevron {
+    color: var(--p-text-muted-color);
+    font-size: 1.1rem;
+}
+
+.library-filters .filters-button .filter-count {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: 1.8rem;
+    block-size: 1.8rem;
+    padding: 0 0.5rem;
+    border-radius: 0.9rem;
+    background: var(--p-primary-color);
+    color: var(--p-primary-contrast-color);
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
 .library-filters .filter {
     display: inline-flex;
     align-items: center;
@@ -353,6 +601,65 @@ function clearFilters(): void {
     color: var(--iiif-subdued-title);
     font-size: 1.2rem;
     font-weight: 600;
+}
+
+.library-filters .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-block-size: 2.8rem;
+    padding: 0 0.4rem 0 1rem;
+    border: 0.1rem solid var(--p-primary-200);
+    border-radius: 1.4rem;
+    background: var(--iiif-selection-background);
+    font-size: 1.3rem;
+}
+
+.library-filters .filter-chip.is-locked {
+    padding-inline-end: 1rem;
+    border-color: var(--iiif-card-border);
+    background: var(--p-content-hover-background);
+}
+
+.library-filters .filter-chip .chip-label {
+    color: var(--iiif-subdued-title);
+}
+
+.library-filters .filter-chip strong {
+    font-weight: 600;
+}
+
+.library-filters .filter-chip .remove-chip {
+    display: grid;
+    place-items: center;
+    inline-size: 2.2rem;
+    block-size: 2.2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--p-primary-color);
+    cursor: pointer;
+}
+
+.library-filters .filter-chip .remove-chip:hover {
+    background: var(--p-content-hover-background);
+}
+
+.library-filters .filter-chip .remove-chip .pi {
+    font-size: 1rem;
+}
+
+.library-filters .locked-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+}
+
+.library-filters .locked-note .pi {
+    font-size: 1.2rem;
 }
 
 .library-filters .layout {
@@ -382,5 +689,53 @@ function clearFilters(): void {
     background: var(--p-content-background);
     color: var(--p-primary-color);
     font-weight: 600;
+}
+
+.library-filters-panel .filters-panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
+    inline-size: 40rem;
+    max-inline-size: 100%;
+}
+
+.library-filters-panel .filters-panel-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.2rem;
+}
+
+.library-filters-panel .filters-panel-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.library-filters-panel .filters-panel-field label {
+    color: var(--iiif-subdued-title);
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+
+.library-filters-panel .filters-panel-footer {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    padding-block-start: 1.2rem;
+    border-block-start: 0.1rem solid var(--p-content-border-color);
+}
+
+.library-filters-panel .filters-panel-footer .link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-primary-color);
+    font: inherit;
+    font-size: 1.3rem;
+    cursor: pointer;
+}
+
+.library-filters-panel .filters-panel-footer .done {
+    margin-inline-start: auto;
 }
 </style>

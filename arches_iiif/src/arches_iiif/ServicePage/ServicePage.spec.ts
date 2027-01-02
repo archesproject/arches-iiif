@@ -107,7 +107,7 @@ describe("ServicePage", () => {
         );
     });
 
-    it("offers Preview manifest, and Save only when a tab has changes", async () => {
+    it("offers Preview manifest, leaving Save to each tab", async () => {
         fetchServiceMock.mockResolvedValue(makeService({ section_count: 3 }));
 
         const { wrapper } = await mountService();
@@ -118,20 +118,7 @@ describe("ServicePage", () => {
         const buttons = wrapper.findAll(".service-header .actions button");
         expect(buttons.map((button) => button.text())).toEqual([
             "Preview manifest",
-            "Save",
         ]);
-        expect(
-            buttons.map(
-                (button) => button.attributes("disabled") !== undefined,
-            ),
-        ).toEqual([false, true]);
-        expect(
-            wrapper
-                .find(".service-header .actions span[title]")
-                .attributes("title"),
-        ).toBe(
-            "The Images, Viewer and Sections tabs save each change as you make it.",
-        );
         expect(wrapper.find(".service-header .status").text()).toBe("Draft");
     });
 

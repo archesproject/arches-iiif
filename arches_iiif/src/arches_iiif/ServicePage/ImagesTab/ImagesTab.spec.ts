@@ -524,6 +524,26 @@ describe("ImagesTab", () => {
             expect(wrapper.find(".no-match").text()).toBe("No images match.");
         });
 
+        it("clears the search from its clear button", async () => {
+            const { wrapper } = await mountTab(IMAGES);
+            const search = wrapper.find(".images-toolbar input");
+            expect(wrapper.find(".images-toolbar .clear-search").exists()).toBe(
+                false,
+            );
+
+            await search.setValue("page 1");
+            await wrapper
+                .find(".images-toolbar .clear-search button")
+                .trigger("click");
+
+            expect((search.element as HTMLInputElement).value).toBe("");
+            expect(barText(wrapper)).toBe("20 of 20 images");
+            expect(document.activeElement).toBe(search.element);
+            expect(wrapper.find(".images-toolbar .clear-search").exists()).toBe(
+                false,
+            );
+        });
+
         it("selects with the checkbox, or one image by clicking it", async () => {
             const { wrapper } = await mountTab(IMAGES);
             const cards = wrapper.findAll(".image-card");
@@ -1226,7 +1246,7 @@ describe("ImagesTab", () => {
                 "Front",
             );
 
-            await panelButton(wrapper, "Discard changes").trigger("click");
+            await panelButton(wrapper, "Cancel").trigger("click");
             expect(input(wrapper, "image-edit-label").element.value).toBe(
                 "Page 1",
             );
@@ -1935,6 +1955,29 @@ describe("ImagesTab", () => {
             expect(
                 bulkPanel(wrapper).find(".leave-out").attributes("aria-label"),
             ).toBe("Leave out #1 page-1.jpg");
+        });
+
+        it("empties what was filled in with Cancel, changing nothing", async () => {
+            const { wrapper } = await mountTab(makeImages(3));
+            await openCard(wrapper, 0);
+            await tick(wrapper, 1);
+            await button(wrapper, "Edit 2 together").trigger("click");
+            await flushPromises();
+            const cancel =
+                bulkPanel(wrapper).find<HTMLButtonElement>(".actions .cancel");
+            expect(cancel.text()).toBe("Cancel");
+            expect(cancel.element.disabled).toBe(true);
+
+            const label =
+                bulkPanel(wrapper).find<HTMLInputElement>("#bulk-edit-label");
+            await label.setValue("Plate");
+            expect(cancel.element.disabled).toBe(false);
+            await cancel.trigger("click");
+            await flushPromises();
+
+            expect(label.element.value).toBe("");
+            expect(cancel.element.disabled).toBe(true);
+            expect(updateMock).not.toHaveBeenCalled();
         });
 
         it("opens bulk edit from the panel's note", async () => {
