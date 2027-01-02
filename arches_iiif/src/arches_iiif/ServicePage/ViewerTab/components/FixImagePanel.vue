@@ -94,6 +94,7 @@ const {
     isChanged,
     canSave,
     updateDraft,
+    discard,
     save,
 } = useImageDraft(props, {
     onImageSaved: (image) => emit(IMAGE_SAVED_EVENT, { image }),
@@ -167,6 +168,14 @@ async function saveAndNext(): Promise<void> {
                 :disabled="isSaving || (isChanged && !canSave)"
                 :loading="isSaving"
                 @click="saveAndNext"
+            />
+            <Button
+                class="cancel"
+                severity="secondary"
+                variant="outlined"
+                :label="$gettext('Cancel')"
+                :disabled="!isChanged || isSaving"
+                @click="discard"
             />
         </div>
         <div class="service-links">
