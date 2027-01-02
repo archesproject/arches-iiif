@@ -274,6 +274,9 @@ describe("selecting services", () => {
             .findAllComponents(Checkbox)
             .find((box) => box.props("inputId") === "library-select-page")!;
         expect(pageBox.props("indeterminate")).toBe(true);
+        expect(wrapper.find("label[for='library-select-page']").text()).toBe(
+            "Select all",
+        );
 
         await tickCard(wrapper, 2, false);
         expect(barText(wrapper)).toContain("1 selected");
@@ -328,6 +331,22 @@ describe("selecting services", () => {
             "1 of 3 can be published. Skipped: 1 follows a partner’s manifest, 1 is already up to date, 2 have no images, and 1 has no title.",
             "1 can't be deleted: its images are annotated in Arches.",
         ]);
+    });
+
+    it("says all are selected when the page holds every match", async () => {
+        fetchServicesMock.mockResolvedValue(page(SERVICES));
+        const { wrapper } = await mountLibrary();
+
+        await tickCard(wrapper, 0);
+        expect(barText(wrapper)).toBe("1 selected | ");
+        await wrapper.find("#library-select-page").setValue(true);
+        await settle();
+
+        // Nothing lies beyond the page, so there's no wider selection to offer.
+        expect(barText(wrapper)).toBe(`All ${SERVICES.length} selected | `);
+        expect(checkMock).toHaveBeenLastCalledWith({
+            ids: SERVICES.map((service) => service.id),
+        });
     });
 
     it("selects the page, then all that match, then just the page", async () => {

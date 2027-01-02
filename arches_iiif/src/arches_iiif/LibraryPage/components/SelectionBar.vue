@@ -41,8 +41,15 @@ const emit = defineEmits<{
 const { $gettext, $ngettext, interpolate } = useGettext();
 const bulkWords = useBulkWords();
 
+// Every match is selected, whether by "select all that match" or because the
+// page already holds them all.
+const coversEveryMatch = computed(
+    (): boolean =>
+        props.isAllMatching || (props.total > 0 && props.count === props.total),
+);
+
 const countText = computed((): string =>
-    props.isAllMatching
+    coversEveryMatch.value
         ? interpolate($gettext("All %{count} selected"), { count: props.count })
         : interpolate($gettext("%{count} selected"), { count: props.count }),
 );
@@ -122,14 +129,18 @@ function partLabel(label: string, ready: number): string {
         :aria-label="$gettext('Selected image services')"
     >
         <div class="bar-row">
-            <Checkbox
-                input-id="library-select-page"
-                :binary="true"
-                :model-value="props.pageSelection === 'all'"
-                :indeterminate="props.pageSelection === 'some'"
-                :aria-label="$gettext('Select every service on this page')"
-                @update:model-value="emit(PAGE_TOGGLED_EVENT)"
-            />
+            <span class="bar-select-page">
+                <Checkbox
+                    input-id="library-select-page"
+                    :binary="true"
+                    :model-value="props.pageSelection === 'all'"
+                    :indeterminate="props.pageSelection === 'some'"
+                    @update:model-value="emit(PAGE_TOGGLED_EVENT)"
+                />
+                <label for="library-select-page">{{
+                    $gettext("Select all")
+                }}</label>
+            </span>
             <strong
                 class="selected-count"
                 aria-live="polite"
@@ -251,6 +262,18 @@ function partLabel(label: string, ready: number): string {
     align-items: center;
     gap: 1.2rem;
     min-block-size: var(--iiif-control-height);
+}
+
+.selection-bar .bar-select-page {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 1.3rem;
+    cursor: pointer;
+}
+
+.selection-bar .bar-select-page label {
+    cursor: pointer;
 }
 
 .selection-bar .selected-count {
